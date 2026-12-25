@@ -5,11 +5,13 @@ return view.extend({
   handleSave:null,handleSaveApply:null,handleReset:null,
   render:function(){
     const base=L.resource('veyra') + '/';
+    window.veyraMetrics=rpc.declare({object:'veyra',method:'metrics',reject:true});
+    window.veyraApply=rpc.declare({object:'veyra',method:'apply',reject:true});
     const status=rpc.declare({object:'veyra',method:'status',reject:true});
     const update=rpc.declare({object:'veyra',method:'update',params:['payload'],reject:true});
     const root=E('div',{id:'veyra'});
     window.veyraRequest=(action,args)=>action==='list'?status():update(JSON.stringify({...args,action}));
-    const script=E('script',{type:'module',src:base+'app.js?v=1'});
-    return E('div',{},[E('link',{rel:'stylesheet',href:base+'app.css?v=1'}),root,script]);
+    const script=E('script',{type:'module',src:base+'app.js?v=3'});
+    return E('div',{},[E('link',{rel:'stylesheet',href:base+'app.css?v=3'}),root,script]);
   }
 });

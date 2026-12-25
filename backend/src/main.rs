@@ -1,3 +1,4 @@
+mod metrics;
 use serde_json::{Value as V, json};
 use std::{
     env,
@@ -163,6 +164,7 @@ fn execute(action: &str, r: &V) -> Result<V> {
             "active.json",
             &serde_json::to_vec(&config).map_err(|_| "config")?,
         )?;
+        save(&runtime, "pid", std::process::id().to_string().as_bytes())?;
         drop(lock);
         let _ = Command::new("xray")
             .args(["run", "-config"])
@@ -197,6 +199,12 @@ fn rpc(input: &V) -> Result<V> {
 }
 fn main() {
     let action = env::args().nth(1).unwrap_or_default();
+    if action == "metrics" {
+        let dir =
+            PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
+        println!("{}", metrics::read(&dir));
+        return;
+    }
     let result = if matches!(
         action.as_str(),
         "run" | "list" | "due" | "check" | "rollback"

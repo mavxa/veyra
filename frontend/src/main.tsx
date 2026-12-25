@@ -32,6 +32,14 @@ type State = {
 };
 declare global {
   interface Window {
+    veyraMetrics?: () => Promise<{
+      running: boolean;
+      mode: string;
+      sockets: number;
+      bytes: number | null;
+      packets: number | null;
+    }>;
+    veyraApply?: () => Promise<{ started: boolean }>;
     veyraRequest?: (action: string, args: object) => Promise<State>;
   }
 }
@@ -92,6 +100,29 @@ function App() {
   useEffect(() => {
     void run("list");
   }, []);
+  const [metrics, stats] =
+    useState<Awaited<ReturnType<NonNullable<Window["veyraMetrics"]>>>>();
+  useEffect(() => {
+    const load = window.veyraMetrics;
+    if (!load) return;
+    let cancelled = false;
+    async function poll() {
+      try {
+        const response = await load!();
+        if (!cancelled) stats(response);
+      } catch {
+        if (!cancelled) stats(undefined);
+      }
+    }
+    void poll();
+    const timer = setInterval(() => {
+      if (!document.hidden) void poll();
+    }, 10000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
   const selected = data.nodes.find((n) => n.id === data.selected);
   const https =
     location.protocol === "https:" || location.hostname === "127.0.0.1";
@@ -115,6 +146,56 @@ function App() {
           </button>
         ))}
       </nav>
+      {window.veyraMetrics && (
+        <section>
+          <b>
+            {metrics
+              ? metrics.running
+                ? "Xray запущен"
+                : "Xray остановлен"
+              : "Статус недоступен"}
+          </b>
+          {metrics && (
+            <p>
+              Сокеты Xray · {metrics.sockets} · LAN ·{" "}
+              {metrics.mode || "отключено"}{" "}
+              {metrics.bytes != null && (
+                <>
+                  {" "}
+                  · {(metrics.bytes / 1048576).toFixed(2)} МиБ ·{" "}
+                  {metrics.packets} пакетов
+                </>
+              )}
+            </p>
+          )}
+          <button
+            disabled={busy || !data.outbounds}
+            onClick={async () => {
+              if (
+                !confirm(
+                  "Запустить или перезапустить Veyra? Текущие соединения прервутся.",
+                )
+              )
+                return;
+              wait(true);
+              try {
+                const result = await window.veyraApply!();
+                note(
+                  result.started
+                    ? "Запуск запрошен. Проверьте статус Xray."
+                    : "Не удалось запустить Veyra.",
+                );
+              } catch {
+                note("Нет ответа службы.");
+              } finally {
+                wait(false);
+              }
+            }}
+          >
+            Применить каталог
+          </button>
+        </section>
+      )}
       {!request && <p>Для управления откройте Veyra через LuCI.</p>}
       {msg && <p role="status">{msg}</p>}
       <fieldset disabled={busy || !request}>

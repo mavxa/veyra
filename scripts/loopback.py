@@ -159,6 +159,7 @@ with tempfile.TemporaryDirectory() as tmp:
         children.append(subprocess.Popen([cli, "run"]))
         time.sleep(0.6)
         assert all(p.poll() is None for p in children)
+        assert request("metrics")["running"]
         result = subprocess.check_output(
             [
                 "curl",

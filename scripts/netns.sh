@@ -26,6 +26,8 @@ peer ip -6 route add default via fd77::1
 export VEYRA_RUN=$(mktemp -d) VEYRA_LAN=lan0 VEYRA_TPROXY_BIND=10.77.0.1 VEYRA_TPROXY6=fd77::1 VEYRA_DNS=1
 packages/network up
 packages/network renew
+echo active > "$VEYRA_RUN/health"
+backend/target/debug/veyra metrics | grep -q '"mode":"active"'
 dnsmasq --no-daemon --conf-file=/dev/null --no-resolv --no-hosts --bind-interfaces --listen-address=10.77.0.1 --address=/veyra.test/192.0.2.77 --user=root --group=root &
 dns=$!
 sleep .3

@@ -29,6 +29,8 @@ esac
 lan=${VEYRA_LAN:?}
 case "$lan" in *[!A-Za-z0-9_.-]*|lo) exit 2;; esac
 ip link show dev "$lan" >/dev/null
+ip -4 addr show dev "$lan" | grep -Fq "inet $VEYRA_TPROXY_BIND/" || exit 1
+if [ -n "${VEYRA_TPROXY6:-}" ];then ip -6 addr show dev "$lan" | grep -Fq "inet6 $VEYRA_TPROXY6/" || exit 1;fi
 if [ "$1" = renew ]; then renew; exit; fi
 down
 if nft list table inet veyra >/dev/null 2>&1;then exit 1;fi

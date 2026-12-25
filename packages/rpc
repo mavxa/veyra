@@ -1,6 +1,13 @@
 #!/bin/sh
 case "$1:$2" in
-  list:) echo '{"status":{},"update":{"payload":"String"}}';;
+  list:) echo '{"metrics":{},"apply":{},"status":{},"update":{"payload":"String"}}';;
+  call:metrics) /usr/bin/veyra metrics;;
+  call:apply)
+    if /usr/bin/veyra check >/dev/null && /etc/init.d/veyra restart >/dev/null 2>&1; then
+      echo '{"started":true}'
+    else
+      echo '{"started":false}'
+    fi;;
   call:status) /usr/bin/veyra list || exit 0;;
   call:update) /usr/bin/veyra rpc || exit 0;;
   *) exit 1;;
