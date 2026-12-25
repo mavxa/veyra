@@ -13,13 +13,30 @@ fn native_config() {
         .unwrap()
         .remove(0);
     out.push(engine::outbound(&uri, "node-trojan").unwrap());
-    let cfg = engine::config(out).unwrap();
+    let cfg = engine::config(
+        out,
+        &engine::Routes {
+            block: vec!["ads.example".into()],
+            direct: vec!["local.example".into()],
+        },
+    )
+    .unwrap();
     assert_eq!(
         cfg["outbounds"][1]["streamSettings"]["xhttpSettings"]["path"],
         "/a"
     );
     assert_eq!(cfg["outbounds"][4]["settings"]["password"], "demo password");
-    assert!(engine::config(vec![]).is_err());
+    assert!(engine::config(vec![], &Default::default()).is_err());
+    assert_eq!(cfg["routing"]["rules"][0]["outboundTag"], "block");
+    assert_eq!(cfg["routing"]["rules"][2]["balancerTag"], "auto");
+    assert!(
+        engine::Routes {
+            block: vec!["regexp:.*".into()],
+            direct: vec![]
+        }
+        .validate()
+        .is_err()
+    );
     if let Ok(path) = std::env::var("XRAY") {
         use std::{
             io::Write,

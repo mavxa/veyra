@@ -130,7 +130,7 @@ fn execute(action: &str, r: &V) -> Result<V> {
         }
     }
     let (report, nodes) = catalog.build()?;
-    let config = engine::config(nodes)?;
+    let config = engine::config(nodes, &catalog.routes)?;
     check(&config)?;
     if action == "run" {
         use std::os::unix::process::CommandExt;

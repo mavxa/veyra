@@ -76,14 +76,64 @@ pub fn outbound(u: &Url, tag: &str) -> Result<V> {
     Ok(json!({"tag":tag,"protocol":protocol,"settings":settings,"streamSettings":stream}))
 }
 
-pub fn config(nodes: Vec<V>) -> Result<V> {
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Routes {
+    pub block: Vec<String>,
+    pub direct: Vec<String>,
+}
+impl Routes {
+    pub fn validate(&self) -> Result<()> {
+        if self.direct.len() + self.block.len() > 1024 {
+            return Err("route limit");
+        }
+        for d in self.direct.iter().chain(&self.block) {
+            if d.len() > 253
+                || !d.contains('.')
+                || d.split('.').any(|l| {
+                    l.is_empty()
+                        || l.len() > 63
+                        || l.starts_with('-')
+                        || l.ends_with('-')
+                        || !l.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+                })
+            {
+                return Err("invalid domain");
+            }
+        }
+        Ok(())
+    }
+}
+pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
     if nodes.is_empty() {
         return Err("no eligible servers");
     }
     let mut cfg = json!({"log":{"loglevel":"warning"},"inbounds":[{"listen":"127.0.0.1","port":10808,"protocol":"socks","tag":"local","settings":{"udp":true}}],"outbounds":nodes});
+    routes.validate()?;
+    let mut rules = vec![];
+    for (tag, protocol, list) in [
+        ("block", "blackhole", &routes.block),
+        ("direct", "freedom", &routes.direct),
+    ] {
+        if !list.is_empty() {
+            cfg["outbounds"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"tag":tag,"protocol":protocol}));
+            let domains: Vec<_> = list
+                .iter()
+                .map(|d| format!("domain:{}", d.to_ascii_lowercase()))
+                .collect();
+            rules.push(json!({"type":"field","domain":domains,"outboundTag":tag}));
+        }
+    }
     if nodes.len() > 1 {
         cfg["observatory"] = json!({"subjectSelector":["node-"],"probeURL":"https://www.gstatic.com/generate_204","probeInterval":"3m","enableConcurrency":false});
-        cfg["routing"] = json!({"balancers":[{"tag":"auto","selector":["node-"],"strategy":{"type":"leastPing"}}],"rules":[{"type":"field","inboundTag":["local"],"balancerTag":"auto"}]});
+        cfg["routing"] = json!({"balancers":[{"tag":"auto","selector":["node-"],"strategy":{"type":"leastPing"}}]});
+        rules.push(json!({"type":"field","inboundTag":["local"],"balancerTag":"auto"}));
+    }
+    if !rules.is_empty() {
+        cfg["routing"]["rules"] = json!(rules);
     }
     Ok(cfg)
 }

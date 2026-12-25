@@ -7,6 +7,8 @@ pub struct Catalog {
     sources: BTreeMap<String, Source>,
     disabled: BTreeSet<String>,
     selected: Option<String>,
+    #[serde(default)]
+    pub routes: engine::Routes,
 }
 #[derive(Default, Serialize, Deserialize)]
 struct Source {
@@ -74,6 +76,10 @@ fn compatible(row: &V) -> bool {
 impl Catalog {
     pub fn change(&mut self, action: &str, r: &V, now: u64) -> Result<()> {
         match action {
+            "routes" => {
+                self.routes = serde_json::from_value(r["routes"].clone()).map_err(|_| "routes")?;
+                self.routes.validate()?;
+            }
             "add" => {
                 let s = self.sources.entry(MANUAL.into()).or_default();
                 let input = text(r, "links")?.trim();
@@ -207,7 +213,7 @@ impl Catalog {
             }
         }
         Ok((
-            json!({"sources":sources,"nodes":rows,"selected":self.selected,"outbounds":nodes.len()}),
+            json!({"routes":self.routes,"sources":sources,"nodes":rows,"selected":self.selected,"outbounds":nodes.len()}),
             nodes.into_values().collect(),
         ))
     }
