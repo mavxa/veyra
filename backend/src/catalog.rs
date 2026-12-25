@@ -1,0 +1,214 @@
+use crate::{Result, V, engine, feed, json, parser};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct Catalog {
+    sources: BTreeMap<String, Source>,
+    disabled: BTreeSet<String>,
+    selected: Option<String>,
+}
+#[derive(Default, Serialize, Deserialize)]
+struct Source {
+    body: String,
+    url: Option<String>,
+    hours: u64,
+    updated: u64,
+    usage: V,
+    exclude: Vec<String>,
+    countries: Vec<String>,
+}
+const MANUAL: &str = "@manual";
+fn text<'a>(v: &'a V, k: &str) -> Result<&'a str> {
+    v[k].as_str()
+        .filter(|s| !s.trim().is_empty())
+        .ok_or("missing field")
+}
+fn list(v: &V) -> Result<Vec<String>> {
+    let a = v
+        .as_array()
+        .filter(|a| a.len() <= 64)
+        .ok_or("invalid list")?;
+    a.iter()
+        .map(|x| {
+            x.as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && s.len() <= 96)
+                .map(String::from)
+                .ok_or("invalid filter")
+        })
+        .collect()
+}
+impl Source {
+    fn excluded(&self, row: &V) -> bool {
+        let name = row["name"].as_str().unwrap_or("").to_lowercase();
+        self.countries
+            .iter()
+            .any(|c| row["region"] == c.to_ascii_uppercase())
+            || self
+                .exclude
+                .iter()
+                .any(|w| name.contains(&w.to_lowercase()))
+    }
+    fn replace(&mut self, body: String, usage: V, now: u64) -> Result<()> {
+        let profiles = parser::profiles(&body)?;
+        if !profiles
+            .iter()
+            .any(|(r, u)| compatible(r) && engine::outbound(u, "test").is_ok())
+        {
+            return Err("no supported nodes");
+        }
+        self.body = body;
+        self.updated = now;
+        self.usage = usage;
+        Ok(())
+    }
+    fn fetch(&mut self, now: u64) -> Result<()> {
+        let (body, usage) = feed::download(self.url.as_deref().ok_or("offline source")?)?;
+        self.replace(body, usage, now)
+    }
+}
+fn compatible(row: &V) -> bool {
+    row["reason"].is_null() || row["reason"] == "unverified"
+}
+impl Catalog {
+    pub fn change(&mut self, action: &str, r: &V, now: u64) -> Result<()> {
+        match action {
+            "add" => {
+                let s = self.sources.entry(MANUAL.into()).or_default();
+                let input = text(r, "links")?.trim();
+                for line in input.lines() {
+                    let u = url::Url::parse(line.trim()).map_err(|_| "invalid link")?;
+                    if !matches!(u.scheme(), "trojan" | "vless") {
+                        return Err("unsupported manual protocol");
+                    }
+                }
+                let mut body = s.body.clone();
+                for line in input.lines().map(str::trim) {
+                    if !body.lines().any(|x| x == line) {
+                        body.push_str(line);
+                        body.push('\n')
+                    }
+                }
+                s.replace(body, V::Null, now)?;
+            }
+            "select" | "toggle" => {
+                let id = text(r, "id")?;
+                if action == "select" && id == "auto" {
+                    self.selected = None;
+                    return Ok(());
+                }
+                let (report, _) = self.build()?;
+                if !report["nodes"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|n| n["id"] == id && n["eligible"] == true)
+                {
+                    return Err("not eligible");
+                }
+                if action == "select" {
+                    self.selected = Some(id.to_string())
+                } else if r["enabled"] == true {
+                    self.disabled.remove(id);
+                } else if r["enabled"] == false {
+                    self.disabled.insert(id.to_string());
+                } else {
+                    return Err("enabled must be boolean");
+                }
+            }
+            _ => {
+                let name = text(r, "name")?;
+                if name.len() > 64
+                    || !name
+                        .chars()
+                        .all(|c| c.is_alphanumeric() || " _-".contains(c))
+                {
+                    return Err("invalid source");
+                }
+                match action {
+                    "import" | "subscribe" => {
+                        if !self.sources.contains_key(name) && self.sources.len() >= 8 {
+                            return Err("source limit");
+                        }
+                        let s = self.sources.entry(name.into()).or_default();
+                        if action == "subscribe" {
+                            s.url = Some(text(r, "url")?.into());
+                            s.fetch(now)?
+                        } else {
+                            s.replace(text(r, "body")?.into(), V::Null, now)?
+                        }
+                    }
+                    "refresh" => self
+                        .sources
+                        .get_mut(name)
+                        .ok_or("unknown source")?
+                        .fetch(now)?,
+                    "policy" => {
+                        let s = self.sources.get_mut(name).ok_or("unknown source")?;
+                        s.hours = r["hours"]
+                            .as_u64()
+                            .filter(|h| matches!(h, 0 | 1 | 3 | 6 | 12 | 24))
+                            .ok_or("interval")?;
+                        s.exclude = list(&r["exclude"])?;
+                        s.countries = list(&r["countries"])?;
+                        if s.countries
+                            .iter()
+                            .any(|x| x.len() != 2 || !x.bytes().all(|b| b.is_ascii_alphabetic()))
+                        {
+                            return Err("country");
+                        }
+                    }
+                    _ => return Err("action"),
+                }
+            }
+        }
+        Ok(())
+    }
+    pub fn due(&self, now: u64) -> Vec<String> {
+        self.sources
+            .iter()
+            .filter(|(_, s)| {
+                s.url.is_some() && s.hours > 0 && now.saturating_sub(s.updated) >= 3600 * s.hours
+            })
+            .map(|(name, _)| name.clone())
+            .collect()
+    }
+    pub fn build(&self) -> Result<(V, Vec<V>)> {
+        let mut rows = vec![];
+        let mut nodes = BTreeMap::new();
+        let mut sources = vec![];
+        for (name, s) in &self.sources {
+            let profiles = parser::profiles(&s.body)?;
+            sources.push(json!({"name":name,"manual":name==MANUAL,"online":s.url.is_some(),"count":profiles.len(),"updated":s.updated,"usage":s.usage,"hours":s.hours,"countries":s.countries,"exclude":s.exclude}));
+            for (mut row, u) in profiles {
+                if rows.len() >= 2000 {
+                    return Err("total limit");
+                }
+                let id = row["id"].as_str().ok_or("id")?.to_owned();
+                let blocked = s.excluded(&row);
+                let result = engine::outbound(&u, &format!("node-{id}"));
+                let eligible = compatible(&row) && !blocked && result.is_ok();
+                let enabled = eligible && !self.disabled.contains(&id);
+                row["reason"] = if blocked {
+                    json!("excluded")
+                } else if compatible(&row) {
+                    json!(result.as_ref().err())
+                } else {
+                    row["reason"].clone()
+                };
+                row["eligible"] = json!(eligible);
+                row["enabled"] = json!(enabled);
+                row["source"] = json!(name);
+                if enabled && self.selected.as_ref().is_none_or(|x| x == &id) {
+                    nodes.insert(id, result?);
+                }
+                rows.push(row);
+            }
+        }
+        Ok((
+            json!({"sources":sources,"nodes":rows,"selected":self.selected,"outbounds":nodes.len()}),
+            nodes.into_values().collect(),
+        ))
+    }
+}
