@@ -26,6 +26,14 @@ peer ip -6 route add default via fd77::1
 export VEYRA_RUN=$(mktemp -d) VEYRA_LAN=lan0 VEYRA_TPROXY_BIND=10.77.0.1 VEYRA_TPROXY6=fd77::1 VEYRA_DNS=1
 packages/network up
 packages/network renew
+dnsmasq --no-daemon --conf-file=/dev/null --no-resolv --no-hosts --bind-interfaces --listen-address=10.77.0.1 --address=/veyra.test/192.0.2.77 --user=root --group=root &
+dns=$!
+sleep .3
+for mode in +tcp +notcp;do
+ test "$(peer dig @192.0.2.1 veyra.test A "$mode" +time=2 +tries=1 +short)" = 192.0.2.77
+done
+kill "$dns"
+echo DNS redirect OK
 VEYRA_TEST_CLIENT="$client" python3 scripts/loopback.py
 peer curl -q --noproxy '*' -s --max-time 1 http://192.0.2.1/ && exit 1
 nft list chain inet veyra proxy

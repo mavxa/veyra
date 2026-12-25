@@ -1,0 +1,48 @@
+#!/bin/sh
+# Renew only after a successful HTTPS request through Xray, never over WAN.
+set -eu
+umask 077
+run=${VEYRA_RUN:-/var/run/veyra}
+network=$(dirname "$0")/network
+mkdir -p "$run"
+status(){
+ echo "$1" >"$run/health.tmp"
+ mv "$run/health.tmp" "$run/health"
+}
+cleanup(){
+ "$network" down
+ status stopped
+}
+trap cleanup EXIT
+trap 'exit 0' TERM INT
+"$network" down
+status checking
+active=0
+failures=0
+while :; do
+ if [ "${VEYRA_DNS:-0}" != 1 ] || nslookup example.org "$VEYRA_TPROXY_BIND" >/dev/null 2>&1;then
+  code=$(curl -q -s --noproxy '' --proxy socks5h://127.0.0.1:10808 --connect-timeout 4 --max-time 8 -o /dev/null -w '%{http_code}' https://www.gstatic.com/generate_204) || code=0
+ else
+  code=0
+ fi
+ if [ "$code" = 204 ];then
+  failures=0
+  if [ "$active" = 0 ] || ! nft list table inet veyra >/dev/null 2>&1;then
+   "$network" up
+   active=1
+  else
+   "$network" renew
+  fi
+  status active
+ else
+  failures=$((failures+1))
+  if [ "$failures" -ge 2 ];then
+   "$network" down
+   active=0
+   status bypass
+  else
+   status checking
+  fi
+ fi
+ sleep 10
+done

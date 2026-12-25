@@ -3,13 +3,39 @@ USE_PROCD=1
 START=95
 
 start_service() {
+    local lan bind bind6 dns
+    config_load veyra
+    config_get lan main interface
+    config_get bind main ipv4
+    config_get bind6 main ipv6
+    config_get_bool dns main dns_redirect 0
+    unset VEYRA_TPROXY_BIND VEYRA_TPROXY6
+    if [ -n "$lan" ];then
+        [ -n "$bind" ] || return 1
+        export VEYRA_TPROXY_BIND="$bind"
+        [ -z "$bind6" ] || export VEYRA_TPROXY6="$bind6"
+    fi
     /usr/bin/veyra check >/dev/null || return 1
     procd_open_instance core
     procd_set_param command /usr/bin/veyra run
+    if [ -n "$lan" ];then
+        procd_set_param env VEYRA_TPROXY_BIND="$bind"
+        [ -z "$bind6" ] || procd_append_param env VEYRA_TPROXY6="$bind6"
+    fi
     procd_set_param respawn 3600 5 3
     procd_close_instance
+    if [ -n "$lan" ];then
+        procd_open_instance guard
+        procd_set_param command /usr/libexec/veyra/guard
+        procd_set_param env VEYRA_LAN="$lan" VEYRA_TPROXY_BIND="$bind" VEYRA_TPROXY6="$bind6" VEYRA_DNS="$dns"
+        procd_set_param respawn 3600 5 3
+        procd_close_instance
+    fi
     procd_open_instance refresh
     procd_set_param command /bin/sh -c 'while sleep 900; do /usr/bin/veyra due >/dev/null; done'
     procd_set_param respawn
     procd_close_instance
+}
+service_stopped() {
+    /usr/libexec/veyra/network down
 }

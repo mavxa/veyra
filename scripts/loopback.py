@@ -134,7 +134,6 @@ with tempfile.TemporaryDirectory() as tmp:
             threading.Thread(target=echo, daemon=True).start()
 
         serve("1.1.1.1", 9999)
-        serve("10.77.0.1", 53)
         server["outbounds"].append(
             {
                 "tag": "echo",
@@ -237,7 +236,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     "-c",
                     """
 import socket
-for port in (53,9999):
+for port in (9999,):
  with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
     sock.settimeout(4)
     sock.connect(("192.0.2.1",port))
