@@ -156,6 +156,30 @@ with tempfile.TemporaryDirectory() as tmp:
         )
         assert result == b"403", result
         print("XHTTP loopback OK")
+        if client := os.getenv("VEYRA_TEST_CLIENT"):
+            code = subprocess.check_output(
+                [
+                    "nsenter",
+                    "-t",
+                    client,
+                    "-n",
+                    "--",
+                    "curl",
+                    "-q",
+                    "--noproxy",
+                    "*",
+                    "-sS",
+                    "--max-time",
+                    "5",
+                    "-o",
+                    "/dev/null",
+                    "-w",
+                    "%{http_code}",
+                    "http://192.0.2.1/",
+                ]
+            )
+            assert code == b"403", code
+            print("LAN TProxy over XHTTP OK")
     finally:
         for p in children:
             p.terminate()

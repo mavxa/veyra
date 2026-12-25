@@ -50,3 +50,9 @@ Use `subscribe` with name, url and optional device UUID. A device UUID is sent t
 CI builds APKs for x86_64 and aarch64_cortex-a53 and a noarch LuCI package. Xray is an external dependency. Verify version compatibility before use. The initial package does not enable the service. Provision a catalog first and use `/etc/init.d/veyra start` in a test environment. The LuCI panel requires HTTPS for entering secrets. Store /etc/veyra and /var/run/veyra privately. Catalog and backup contain credentials in plain text with restricted filesystem permissions.
 
 Parser and HTTPS client adapted from mavxa's MIT Podkop Hub. No router migration or production installation is performed by this repository.
+
+## Isolated TProxy experiment
+
+On a Linux machine with unprivileged user and network namespaces, nftables, TProxy kernel support, iproute2 and nsenter, run `bash scripts/netns.sh` after the backend build. The test creates a router and a LAN client in disposable namespaces and checks a plain HTTP request over TCP, transparently routed to a local XHTTP/TLS endpoint. The only intercepted destination is the documentation IP 192.0.2.1.
+
+The experimental `VEYRA_TPROXY_BIND` variable adds a private IPv4 listener on port 12345 for this test. Never set it on a live router without ingress filtering. The CLI installs no nftables or policy routing rules. OpenWrt fw4 integration, UDP, IPv6 and recovery after loss of upstream connectivity remain unverified.

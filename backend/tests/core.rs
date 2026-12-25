@@ -15,7 +15,7 @@ fn native_config() {
     out.push(engine::outbound(&uri, "node-trojan").unwrap());
     let (_,reality)=parser::profiles("vless://00000000-0000-4000-8000-000000000001@example.org:443?security=reality&sni=example.org&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE&sid=1234&type=xhttp&path=%2Fa#Reality").unwrap().remove(0);
     out.push(engine::outbound(&reality, "node-reality").unwrap());
-    let cfg = engine::config(
+    let mut cfg = engine::config(
         out,
         &engine::Routes {
             block: vec!["ads.example".into()],
@@ -38,6 +38,12 @@ fn native_config() {
         }
         .validate()
         .is_err()
+    );
+    assert!(engine::tproxy(&mut cfg, [0, 0, 0, 0].into()).is_err());
+    engine::tproxy(&mut cfg, [10, 77, 0, 1].into()).unwrap();
+    assert_eq!(
+        cfg["routing"]["rules"][2]["inboundTag"],
+        serde_json::json!(["local", "lan"])
     );
     if let Ok(path) = std::env::var("XRAY") {
         use std::{

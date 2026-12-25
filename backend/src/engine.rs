@@ -137,3 +137,27 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
     }
     Ok(cfg)
 }
+
+// Opt-in test listener. Network policy and socket setup are separate operations.
+pub fn tproxy(config: &mut V, bind: std::net::Ipv4Addr) -> Result<()> {
+    if !bind.is_private() {
+        return Err("private LAN address required");
+    }
+    config["inbounds"]
+        .as_array_mut()
+        .ok_or("inbounds")?
+        .push(json!({
+        "tag":"lan","listen":bind.to_string(),"port":12345,"protocol":"dokodemo-door",
+        "settings":{"network":"tcp,udp","followRedirect":true},
+        "streamSettings":{"sockopt":{"tproxy":"tproxy"}},
+        "sniffing":{"enabled":true,"destOverride":["http","tls","quic"],"routeOnly":true}
+        }));
+    if let Some(rules) = config["routing"]["rules"].as_array_mut() {
+        for rule in rules {
+            if rule["balancerTag"] == "auto" {
+                rule["inboundTag"] = json!(["local", "lan"])
+            }
+        }
+    }
+    Ok(())
+}

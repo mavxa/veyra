@@ -130,7 +130,10 @@ fn execute(action: &str, r: &V) -> Result<V> {
         }
     }
     let (report, nodes) = catalog.build()?;
-    let config = engine::config(nodes, &catalog.routes)?;
+    let mut config = engine::config(nodes, &catalog.routes)?;
+    if let Ok(ip) = env::var("VEYRA_TPROXY_BIND") {
+        engine::tproxy(&mut config, ip.parse().map_err(|_| "invalid LAN address")?)?;
+    }
     check(&config)?;
     if action == "run" {
         use std::os::unix::process::CommandExt;
