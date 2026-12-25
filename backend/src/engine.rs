@@ -40,6 +40,9 @@ pub fn outbound(u: &Url, tag: &str) -> Result<V> {
             if !get("alpn").is_empty() {
                 tls["alpn"] = json!(get("alpn").split(',').collect::<Vec<_>>())
             }
+            if std::env::var_os("SSL_CERT_FILE").is_some() {
+                tls["useSystemCA"] = json!(true);
+            }
             stream["tlsSettings"] = tls;
         }
         "reality" => {

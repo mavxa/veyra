@@ -1,0 +1,199 @@
+use serde_json::{Value as V, json};
+use std::{
+    env,
+    fs::{self, DirBuilder, File, OpenOptions},
+    io::{Read, Write},
+    os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    time::{SystemTime, UNIX_EPOCH},
+};
+use veyra::{catalog::Catalog, engine};
+type Result<T> = std::result::Result<T, &'static str>;
+const MAX: u64 = 12 * 1024 * 1024;
+fn read(input: impl Read) -> Result<Vec<u8>> {
+    let mut data = vec![];
+    input
+        .take(MAX + 1)
+        .read_to_end(&mut data)
+        .map_err(|_| "read")?;
+    if data.len() as u64 > MAX {
+        return Err("size limit");
+    }
+    Ok(data)
+}
+fn save(dir: &Path, name: &str, data: &[u8]) -> Result<()> {
+    if data.len() as u64 > MAX {
+        return Err("size limit");
+    }
+    let temp = dir.join("pending");
+    if temp.exists() {
+        fs::remove_file(&temp).map_err(|_| "cleanup")?
+    }
+    let mut file = OpenOptions::new()
+        .mode(0o600)
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .map_err(|_| "create")?;
+    file.write_all(data)
+        .and_then(|_| file.sync_all())
+        .and_then(|_| fs::rename(temp, dir.join(name)))
+        .map_err(|_| "commit")
+}
+fn check(config: &V) -> Result<()> {
+    let mut child = Command::new("xray")
+        .args(["run", "-test", "-config", "stdin:"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| "Xray unavailable")?;
+    let written = serde_json::to_writer(child.stdin.take().ok_or("stdin")?, config);
+    if !child.wait().map_err(|_| "Xray failed")?.success() || written.is_err() {
+        return Err("Xray rejected candidate");
+    }
+    Ok(())
+}
+fn execute(action: &str, r: &V) -> Result<V> {
+    let dir = PathBuf::from(env::var_os("VEYRA_DIR").unwrap_or_else(|| "/etc/veyra".into()));
+    if !dir.exists() {
+        DirBuilder::new()
+            .mode(0o700)
+            .create(&dir)
+            .map_err(|_| "directory")?
+    }
+    let lock = File::open(&dir).map_err(|_| "directory")?;
+    if lock
+        .metadata()
+        .map_err(|_| "permissions")?
+        .permissions()
+        .mode()
+        & 0o077
+        != 0
+    {
+        return Err("private directory required");
+    }
+    lock.try_lock().map_err(|_| "busy")?;
+    let current = dir.join("catalog.json");
+    let original = match File::open(&current) {
+        Ok(f) => Some(read(f)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => return Err("storage"),
+    };
+    let decode = |v: &[u8]| serde_json::from_slice::<Catalog>(v).map_err(|_| "invalid snapshot");
+    let mut catalog = match &original {
+        Some(data) => decode(data)?,
+        None => Catalog::default(),
+    };
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| "time")?
+        .as_secs();
+    match action {
+        "list" => return Ok(catalog.build()?.0),
+        "due" => {
+            let names = catalog.due(now);
+            drop(lock);
+            let mut failed = 0;
+            for name in &names {
+                if execute("refresh", &json!({"name":name,"scheduled":true})).is_err() {
+                    failed += 1
+                }
+            }
+            return Ok(json!({"attempted":names.len(),"failed":failed}));
+        }
+        "rollback" => {
+            catalog = decode(&read(
+                File::open(dir.join("previous.json")).map_err(|_| "no backup")?,
+            )?)?
+        }
+        "run" | "check" => {}
+        _ => {
+            if r["scheduled"] == true && !catalog.due(now).iter().any(|name| r["name"] == *name) {
+                return Ok(json!({"skipped":true}));
+            }
+            if matches!(action, "subscribe" | "refresh") {
+                lock.unlock().map_err(|_| "lock")?;
+            }
+            catalog.change(action, r, now)?;
+            if matches!(action, "subscribe" | "refresh") {
+                lock.try_lock().map_err(|_| "busy")?;
+                if current.exists() != original.is_some()
+                    || original
+                        .as_ref()
+                        .is_some_and(|v| fs::read(&current).as_ref().ok() != Some(v))
+                {
+                    return Err("state changed");
+                }
+            }
+        }
+    }
+    let (report, nodes) = catalog.build()?;
+    let config = engine::config(nodes)?;
+    check(&config)?;
+    if action == "run" {
+        use std::os::unix::process::CommandExt;
+        let runtime =
+            PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
+        if !runtime.exists() {
+            DirBuilder::new()
+                .mode(0o700)
+                .create(&runtime)
+                .map_err(|_| "runtime")?
+        }
+        if runtime == dir
+            || fs::symlink_metadata(&runtime)
+                .map_err(|_| "runtime")?
+                .permissions()
+                .mode()
+                & 0o077
+                != 0
+        {
+            return Err("private runtime required");
+        }
+        save(
+            &runtime,
+            "active.json",
+            &serde_json::to_vec(&config).map_err(|_| "config")?,
+        )?;
+        drop(lock);
+        let _ = Command::new("xray")
+            .args(["run", "-config"])
+            .arg(runtime.join("active.json"))
+            .exec();
+        return Err("runtime failed");
+    }
+    if action != "check" && r["preview"] != true {
+        let bytes = serde_json::to_vec(&catalog).map_err(|_| "encode")?;
+        if let Some(old) = original {
+            if old == bytes {
+                return Ok(report);
+            }
+            save(&dir, "previous.json", &old)?
+        }
+        save(&dir, "catalog.json", &bytes)?;
+        lock.sync_all().map_err(|_| "sync")?;
+    }
+    Ok(report)
+}
+fn main() {
+    let action = env::args().nth(1).unwrap_or_default();
+    let result = if matches!(
+        action.as_str(),
+        "run" | "list" | "due" | "check" | "rollback"
+    ) {
+        execute(&action, &V::Null)
+    } else {
+        read(std::io::stdin())
+            .and_then(|v| serde_json::from_slice::<V>(&v).map_err(|_| "request"))
+            .and_then(|r| execute(&action, &r))
+    };
+    match result {
+        Ok(v) => println!("{v}"),
+        Err(e) => {
+            println!("{}", json!({"error":e}));
+            std::process::exit(1)
+        }
+    }
+}
