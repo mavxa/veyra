@@ -13,6 +13,8 @@ fn native_config() {
         .unwrap()
         .remove(0);
     out.push(engine::outbound(&uri, "node-trojan").unwrap());
+    let (_,reality)=parser::profiles("vless://00000000-0000-4000-8000-000000000001@example.org:443?security=reality&sni=example.org&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE&sid=1234&type=xhttp&path=%2Fa#Reality").unwrap().remove(0);
+    out.push(engine::outbound(&reality, "node-reality").unwrap());
     let cfg = engine::config(
         out,
         &engine::Routes {

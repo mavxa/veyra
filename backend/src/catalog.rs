@@ -14,6 +14,7 @@ pub struct Catalog {
 struct Source {
     body: String,
     url: Option<String>,
+    device: Option<String>,
     hours: u64,
     updated: u64,
     usage: V,
@@ -66,7 +67,10 @@ impl Source {
         Ok(())
     }
     fn fetch(&mut self, now: u64) -> Result<()> {
-        let (body, usage) = feed::download(self.url.as_deref().ok_or("offline source")?)?;
+        let (body, usage) = feed::download_as(
+            self.url.as_deref().ok_or("offline source")?,
+            self.device.as_deref(),
+        )?;
         self.replace(body, usage, now)
     }
 }
@@ -83,6 +87,9 @@ impl Catalog {
             "add" => {
                 let s = self.sources.entry(MANUAL.into()).or_default();
                 let input = text(r, "links")?.trim();
+                if input.len() > 65536 {
+                    return Err("manual input limit");
+                }
                 for line in input.lines() {
                     let u = url::Url::parse(line.trim()).map_err(|_| "invalid link")?;
                     if !matches!(u.scheme(), "trojan" | "vless") {
@@ -137,8 +144,20 @@ impl Catalog {
                         if !self.sources.contains_key(name) && self.sources.len() >= 8 {
                             return Err("source limit");
                         }
+                        if self
+                            .sources
+                            .get(name)
+                            .is_some_and(|s| action == "subscribe" || s.url.is_some())
+                        {
+                            return Err("source already exists");
+                        }
                         let s = self.sources.entry(name.into()).or_default();
                         if action == "subscribe" {
+                            s.device = r["device"]
+                                .as_str()
+                                .map(str::trim)
+                                .filter(|x| !x.is_empty())
+                                .map(String::from);
                             s.url = Some(text(r, "url")?.into());
                             s.fetch(now)?
                         } else {

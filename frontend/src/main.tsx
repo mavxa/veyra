@@ -236,6 +236,13 @@ function App() {
                     placeholder="https://…"
                     aria-label="Ссылка на подписку"
                   />
+                  <input
+                    name="device"
+                    type="password"
+                    autoComplete="off"
+                    placeholder="HWID · UUID, если нужен"
+                    aria-label="HWID для провайдера"
+                  />
                   <button className="accent">Добавить подписку</button>
                 </form>
                 <form
