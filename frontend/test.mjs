@@ -1,0 +1,93 @@
+import { chromium } from "playwright";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import assert from "node:assert/strict";
+const browser = await chromium.launch({ executablePath: process.env.CHROME });
+try {
+  for (const width of [390, 1440]) {
+    const state = mkdtempSync(resolve(tmpdir(), "veyra-test-"));
+    try {
+      function cli(action, r = {}) {
+        const result = spawnSync("../backend/target/debug/veyra", [action], {
+          env: { ...process.env, VEYRA_DIR: state },
+          input: JSON.stringify(r),
+          encoding: "utf8",
+        });
+        assert(!result.stdout.includes("secret-"));
+        return JSON.parse(result.stdout);
+      }
+      const page = await browser.newPage({
+        viewport: { width, height: 900 },
+        colorScheme: width === 390 ? "dark" : "light",
+      });
+      page.setDefaultTimeout(5000);
+      await page.route("**/*", (route) => {
+        const file = new URL(route.request().url()).pathname;
+        return ["/", "/app.js", "/app.css"].includes(file)
+          ? route.fulfill({
+              path: "dist" + (file === "/" ? "/index.html" : file),
+            })
+          : route.abort();
+      });
+      await page.exposeFunction("veyraRequest", (action, args) =>
+        action === "list"
+          ? cli("list")
+          : cli("rpc", { payload: JSON.stringify({ ...args, action }) }),
+      );
+      const link = (i, name) =>
+        "trojan://secret-" + i + "@example.org:443#" + name;
+      const seed = cli("import", {
+        name: "Primary",
+        body: [
+          link(1, "DE Berlin"),
+          link(2, "RU Moscow"),
+          link(3, "LTE Helsinki"),
+        ].join("\n"),
+      });
+      assert.equal(seed.outbounds, 3);
+      await page.goto("https://veyra.test/");
+      await page.getByText("DE Berlin", { exact: true }).waitFor();
+      const button = (name) => page.getByRole("button", { name, exact: true });
+      await button("Источники").click();
+      await page.getByLabel("Ключи", { exact: true }).fill(link(4, "FR Paris"));
+      await button("Добавить ключи").click();
+      await page.getByRole("status").waitFor();
+      await page.getByLabel("Исключить страны").fill("RU");
+      await page.getByLabel("Исключить по названию").fill("lte");
+      await button("Сохранить правила").click();
+      await page.getByRole("status").waitFor();
+      await button("Серверы").click();
+      await page.getByText("FR Paris", { exact: true }).waitFor();
+      assert.equal(cli("list").outbounds, 2);
+      assert.equal(
+        await page.getByRole("switch", { checked: true }).count(),
+        2,
+      );
+      assert(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      if (process.env.PREVIEW)
+        await page.screenshot({
+          path: process.env.PREVIEW + "-" + width + ".png",
+        });
+      await page.getByRole("switch", { name: "DE Berlin" }).click();
+      await page.getByRole("status").waitFor();
+      assert.equal(cli("list").outbounds, 1);
+      await button("Маршруты").click();
+      await page.getByLabel("Блокировать").fill("ads.example.org");
+      await button("Сохранить маршруты").click();
+      await page.getByRole("status").waitFor();
+      assert.deepEqual(cli("list").routes.block, ["ads.example.org"]);
+      await page.close();
+      console.log(width, "ok");
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  }
+} finally {
+  await browser.close();
+}
