@@ -1,0 +1,41 @@
+use veyra::{engine, parser};
+#[test]
+fn native_config() {
+    let mut out = vec![];
+    for net in ["raw", "splithttp", "ws", "grpc"] {
+        let input = format!(
+            "vless://00000000-0000-4000-8000-000000000001@example.org:443?security=tls&type={net}&path=%2Fa&encryption=none#DE"
+        );
+        let (_, uri) = parser::profiles(&input).unwrap().remove(0);
+        out.push(engine::outbound(&uri, &format!("node-{net}")).unwrap());
+    }
+    let (_, uri) = parser::profiles("trojan://demo%20password@example.org:443#FR")
+        .unwrap()
+        .remove(0);
+    out.push(engine::outbound(&uri, "node-trojan").unwrap());
+    let cfg = engine::config(out).unwrap();
+    assert_eq!(
+        cfg["outbounds"][1]["streamSettings"]["xhttpSettings"]["path"],
+        "/a"
+    );
+    assert_eq!(cfg["outbounds"][4]["settings"]["password"], "demo password");
+    assert!(engine::config(vec![]).is_err());
+    if let Ok(path) = std::env::var("XRAY") {
+        use std::{
+            io::Write,
+            process::{Command, Stdio},
+        };
+        let mut child = Command::new(path)
+            .args(["run", "-test", "-config", "stdin:"])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(cfg.to_string().as_bytes())
+            .unwrap();
+        assert!(child.wait().unwrap().success());
+    }
+}

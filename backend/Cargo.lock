@@ -269,18 +269,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
-name = "veyra"
-version = "0.1.0"
-dependencies = [
- "base64",
- "percent-encoding",
- "serde_json",
- "sha2",
- "url",
- "uuid",
-]
-
-[[package]]
 name = "potential_utf"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -463,6 +451,18 @@ checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
 dependencies = [
  "js-sys",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "veyra"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "percent-encoding",
+ "serde_json",
+ "sha2",
+ "url",
+ "uuid",
 ]
 
 [[package]]

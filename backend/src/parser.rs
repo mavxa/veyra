@@ -131,11 +131,19 @@ fn xray(item: &V) -> Result<(V, Url)> {
         return Err("no supported outbound");
     }
     let servers = &out["settings"][if trojan { "servers" } else { "vnext" }];
-    let server = &servers[0];
+    let server = if servers.is_null() {
+        &out["settings"]
+    } else {
+        &servers[0]
+    };
     if trojan && server["password"].as_str().is_none_or(str::is_empty) {
         return Err("no supported outbound");
     }
-    let user = &server["users"][0];
+    let user = if servers.is_null() {
+        server
+    } else {
+        &server["users"][0]
+    };
     let stream = &out["streamSettings"];
     let net = match stream["network"].as_str() {
         None | Some("raw") => "tcp",
