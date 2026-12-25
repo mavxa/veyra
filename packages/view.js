@@ -4,7 +4,7 @@
 return view.extend({
   handleSave:null,handleSaveApply:null,handleReset:null,
   render:function(){
-    const base=L.resource('veyra/');
+    const base=L.resource('veyra') + '/';
     const status=rpc.declare({object:'veyra',method:'status',reject:true});
     const update=rpc.declare({object:'veyra',method:'update',params:['payload'],reject:true});
     const root=E('div',{id:'veyra'});
