@@ -134,6 +134,9 @@ fn execute(action: &str, r: &V) -> Result<V> {
     if let Ok(ip) = env::var("VEYRA_TPROXY_BIND") {
         engine::tproxy(&mut config, ip.parse().map_err(|_| "invalid LAN address")?)?;
     }
+    if let Ok(ip) = env::var("VEYRA_TPROXY6") {
+        engine::tproxy6(&mut config, ip.parse().map_err(|_| "invalid LAN IPv6")?)?;
+    }
     check(&config)?;
     if action == "run" {
         use std::os::unix::process::CommandExt;

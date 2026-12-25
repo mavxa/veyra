@@ -1,0 +1,76 @@
+#!/bin/sh
+# Private nft table survives fw4 reloads. A timed set releases LAN on supervisor failure.
+set -eu
+mark=0x5645
+table=22085
+run=${VEYRA_RUN:-/var/run/veyra}
+umask 077
+mkdir -p "$run"
+down(){
+ [ -f "$run/owned" ] || return 0
+ if nft list table inet veyra >/dev/null 2>&1; then nft delete table inet veyra; fi
+ for family in $(cat "$run/owned");do
+  ip "-$family" rule del pref "$table" fwmark "$mark" table "$table" 2>/dev/null || :
+  ip "-$family" route del local default dev lo table "$table" 2>/dev/null || :
+ done
+ rm -f "$run/owned"
+}
+renew(){
+ nft -f - <<RULES
+flush set inet veyra live
+add element inet veyra live { "$lan" timeout 60s }
+RULES
+}
+case "$1" in
+ down) down;exit;;
+ up|renew) ;;
+ *) exit 2;;
+esac
+lan=${VEYRA_LAN:?}
+case "$lan" in *[!A-Za-z0-9_.-]*|lo) exit 2;; esac
+ip link show dev "$lan" >/dev/null
+if [ "$1" = renew ]; then renew; exit; fi
+down
+if nft list table inet veyra >/dev/null 2>&1;then exit 1;fi
+families=4
+v6=''
+if [ -n "${VEYRA_TPROXY6:-}" ];then
+ families="4 6"
+ v6="ip6 daddr 2000::/3 meta l4proto { tcp, udp } counter tproxy ip6 to [$VEYRA_TPROXY6]:12346 meta mark set $mark accept"
+fi
+for family in $families;do
+ if ip "-$family" rule show | grep -Eq "^$table:|lookup $table|fwmark $mark";then exit 1;fi
+ [ -z "$(ip "-$family" route show table "$table" 2>/dev/null)" ] || exit 1
+done
+dns=''
+if [ "${VEYRA_DNS:-0}" = 1 ];then
+ dns='chain dns { type nat hook prerouting priority dstnat - 1; policy accept; iifname @live meta l4proto { tcp, udp } th dport 53 counter redirect to :53; }'
+fi
+cat >"$run/rules.nft" <<RULES
+table inet veyra {
+ set live { type ifname; flags timeout; }
+ $dns
+ chain lan {
+  type filter hook prerouting priority mangle - 1; policy accept;
+  iifname @live jump proxy
+ }
+ chain proxy {
+  meta mark != 0 return
+  fib daddr type local return
+  meta l4proto { tcp, udp } th dport 53 return
+  ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } return
+  meta nfproto ipv4 meta l4proto { tcp, udp } counter tproxy ip to $VEYRA_TPROXY_BIND:12345 meta mark set $mark accept
+  $v6
+ }
+}
+RULES
+nft -c -f "$run/rules.nft"
+echo "$families" >"$run/owned"
+trap down EXIT
+for family in $families; do
+ ip "-$family" route add local default dev lo table "$table"
+ ip "-$family" rule add pref "$table" fwmark "$mark" table "$table"
+done
+nft -f "$run/rules.nft"
+renew
+trap - EXIT

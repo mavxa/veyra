@@ -19,16 +19,17 @@ peer(){ nsenter -t "$client" -n -- "$@"; }
 peer ip addr add 10.77.0.2/24 dev client0
 peer ip link set client0 up
 peer ip route add default via 10.77.0.1
-ip rule add fwmark 0x5645 table 104
-ip route add local 0.0.0.0/0 dev lo table 104
-nft -f - <<'NFT'
-table ip veyra {
- chain lan {
-  type filter hook prerouting priority mangle; policy accept;
-  iifname "lan0" ip daddr 192.0.2.1 meta l4proto { tcp, udp } counter tproxy to 10.77.0.1:12345 meta mark set 0x5645 accept
- }
-}
-NFT
-VEYRA_TPROXY_BIND=10.77.0.1 VEYRA_TEST_CLIENT="$client" python3 scripts/loopback.py
-nft list chain ip veyra lan
+ip addr add 1.1.1.1/32 dev lo
+ip -6 addr add fd77::1/64 dev lan0 nodad
+peer ip -6 addr add fd77::2/64 dev client0 nodad
+peer ip -6 route add default via fd77::1
+export VEYRA_RUN=$(mktemp -d) VEYRA_LAN=lan0 VEYRA_TPROXY_BIND=10.77.0.1 VEYRA_TPROXY6=fd77::1 VEYRA_DNS=1
+packages/network up
+packages/network renew
+VEYRA_TEST_CLIENT="$client" python3 scripts/loopback.py
+peer curl -q --noproxy '*' -s --max-time 1 http://192.0.2.1/ && exit 1
+nft list chain inet veyra proxy
+packages/network down
+! nft list table inet veyra 2>/dev/null
+rm -rf "$VEYRA_RUN"
 LAB

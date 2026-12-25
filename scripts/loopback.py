@@ -119,6 +119,30 @@ with tempfile.TemporaryDirectory() as tmp:
             {"protocol": "blackhole", "settings": {"response": {"type": "http"}}}
         ],
     }
+    if os.getenv("VEYRA_TEST_CLIENT"):
+        import threading
+
+        def serve(address, port):
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.bind((address, port))
+
+            def echo():
+                data, peer = sock.recvfrom(1024)
+                sock.sendto(data, peer)
+                sock.close()
+
+            threading.Thread(target=echo, daemon=True).start()
+
+        serve("1.1.1.1", 9999)
+        serve("10.77.0.1", 53)
+        server["outbounds"].append(
+            {
+                "tag": "echo",
+                "protocol": "freedom",
+                "settings": {"redirect": "1.1.1.1:9999"},
+            }
+        )
+        server["routing"] = {"rules": [{"network": "udp", "outboundTag": "echo"}]}
     pathlib.Path("server.json").write_text(json.dumps(server))
     link = f"vless://{uuid}@127.0.0.1:{port}?type=xhttp&mode=stream-one&security=tls&sni=localhost&path=%2Ftest#DE"
     one = request("add", links=link)
@@ -179,7 +203,51 @@ with tempfile.TemporaryDirectory() as tmp:
                 ]
             )
             assert code == b"403", code
-            print("LAN TProxy over XHTTP OK")
+            v6 = subprocess.check_output(
+                [
+                    "nsenter",
+                    "-t",
+                    client,
+                    "-n",
+                    "--",
+                    "curl",
+                    "-q",
+                    "--noproxy",
+                    "*",
+                    "-sS",
+                    "--max-time",
+                    "5",
+                    "-o",
+                    "/dev/null",
+                    "-w",
+                    "%{http_code}",
+                    "http://[2001:db8::1]/",
+                ]
+            )
+            assert v6 == b"403", v6
+            print("Dual-stack LAN TProxy over XHTTP OK")
+            subprocess.run(
+                [
+                    "nsenter",
+                    "-t",
+                    client,
+                    "-n",
+                    "--",
+                    "python3",
+                    "-c",
+                    """
+import socket
+for port in (53,9999):
+ with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
+    sock.settimeout(4)
+    sock.connect(("192.0.2.1",port))
+    sock.send(b"veyra")
+    assert sock.recv(32)==b"veyra"
+    print("UDP round trip",port,flush=True)
+""",
+                ],
+                check=True,
+            )
     finally:
         for p in children:
             p.terminate()

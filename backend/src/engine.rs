@@ -138,16 +138,25 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
     Ok(cfg)
 }
 
-// Opt-in test listener. Network policy and socket setup are separate operations.
+// Bind only LAN addresses. Network policy is installed by the supervisor.
 pub fn tproxy(config: &mut V, bind: std::net::Ipv4Addr) -> Result<()> {
     if !bind.is_private() {
         return Err("private LAN address required");
     }
+    listener(config, bind.to_string(), "lan", 12345)
+}
+pub fn tproxy6(config: &mut V, bind: std::net::Ipv6Addr) -> Result<()> {
+    if !bind.is_unique_local() {
+        return Err("ULA required");
+    }
+    listener(config, bind.to_string(), "lan6", 12346)
+}
+fn listener(config: &mut V, bind: String, tag: &str, port: u16) -> Result<()> {
     config["inbounds"]
         .as_array_mut()
         .ok_or("inbounds")?
         .push(json!({
-        "tag":"lan","listen":bind.to_string(),"port":12345,"protocol":"dokodemo-door",
+        "tag":tag,"listen":bind,"port":port,"protocol":"dokodemo-door",
         "settings":{"network":"tcp,udp","followRedirect":true},
         "streamSettings":{"sockopt":{"tproxy":"tproxy"}},
         "sniffing":{"enabled":true,"destOverride":["http","tls","quic"],"routeOnly":true}
@@ -155,7 +164,10 @@ pub fn tproxy(config: &mut V, bind: std::net::Ipv4Addr) -> Result<()> {
     if let Some(rules) = config["routing"]["rules"].as_array_mut() {
         for rule in rules {
             if rule["balancerTag"] == "auto" {
-                rule["inboundTag"] = json!(["local", "lan"])
+                rule["inboundTag"]
+                    .as_array_mut()
+                    .ok_or("tags")?
+                    .push(json!(tag))
             }
         }
     }
