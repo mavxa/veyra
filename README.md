@@ -5,12 +5,12 @@ Pre-alpha for isolated testing. No Podkop dependency.
 
 ## Scope
 
-- Local SOCKS on `127.0.0.1:10808`. No transparent LAN interception, DNS takeover or firewall changes.
+- Local SOCKS on `127.0.0.1:10808`. Optional LAN mode uses an isolated nftables table. Default installations leave LAN traffic untouched.
 - Manual VLESS and Trojan links, HTTPS feeds, Base64 and compatible Xray JSON. The parser reads legacy and flat settings. The generator targets Xray 26.12.22 and requires TLS or REALITY. Hysteria2, chains and nonempty advanced XHTTP extra objects are excluded from runtime generation.
 - Automatic selection uses Xray leastPing for multiple eligible endpoints. A pinned node takes precedence. Blocked domain suffixes win over direct routes. Other destinations use the proxy. Use SOCKS remote DNS to pass domain names.
 - Identical link identities share an outbound and a switch. Per-source filters do not remove a separate manual copy. Changed credentials produce new identities. Use country or name rules to exclude rotating nodes.
 - Configuration changes validate through Xray before atomic replacement. One previous catalog is retained. A catalog rollback is not an automatic connectivity rollback.
-- The service polls scheduled feeds every 15 minutes while running. Catalog changes take effect on service restart. The UI shows the saved plan, not live connectivity.
+- The service polls scheduled feeds every 15 minutes while running. Use Apply in LuCI to restart the service after catalog changes. Xray process state and open sockets are separate from the saved plan.
 
 ## Local development
 
@@ -51,8 +51,24 @@ CI builds APKs for x86_64 and aarch64_cortex-a53 and a noarch LuCI package. Xray
 
 Parser and HTTPS client adapted from mavxa's MIT Podkop Hub. No router migration or production installation is performed by this repository.
 
-## Isolated TProxy experiment
+## Optional LAN forwarding (lab)
 
-On a Linux machine with unprivileged user and network namespaces, nftables, TProxy kernel support, iproute2 and nsenter, run `bash scripts/netns.sh` after the backend build. The test creates a router and a LAN client in disposable namespaces and checks a plain HTTP request over TCP, transparently routed to a local XHTTP/TLS endpoint. The only intercepted destination is the documentation IP 192.0.2.1.
+Requires nft, kmod-nft-tproxy, ip-full, a trusted LAN interface accepted by fw4, and free policy table and preference 22085 and mark 0x5645. Disable competing transparent interceptors and flow offloading in the lab. Do not expose listener ports 12345/12346 to WAN. No firewall inputs are opened by the package.
 
-The experimental `VEYRA_TPROXY_BIND` variable adds a private IPv4 listener on port 12345 for this test. Never set it on a live router without ingress filtering. The CLI installs no nftables or policy routing rules. OpenWrt fw4 integration, UDP, IPv6 and recovery after loss of upstream connectivity remain unverified.
+Example /etc/config/veyra for an isolated test router with these exact LAN addresses:
+
+```
+config service 'main'
+    option interface 'br-lan'
+    option ipv4 '10.77.0.1'
+    option ipv6 'fd77::1'
+    option dns_redirect '1'
+```
+
+Omit ipv6 to leave IPv6 direct. Use a canonical ULA. With dns_redirect enabled, LAN TCP and UDP port 53 are redirected to the existing router resolver. This does not tunnel DNS or change encrypted DNS. The service probes that resolver and an HTTPS 204 endpoint through local SOCKS. Only a successful probe activates interception. Two failures remove interception, later success restores it. A 60-second nft lease also expires if supervision stops. **Fail-open** means traffic can leave directly. This restores default routing, not a previous proxy catalog. No kill switch. Remove the interface setting and restart to disable LAN mode.
+
+The inet veyra table is independent of fw4. Counters reflect inbound intercepted packets and bytes since activation. Socket counts include listeners. Restarting Veyra interrupts connections.
+
+## Linux lab checks
+
+Run `bash scripts/netns.sh` with unprivileged user/network namespaces, nftables, TProxy kernel support, iproute2, nsenter, dnsmasq and dig. An isolated LAN client exercises transparent IPv4 and IPv6 TCP, IPv4 UDP via XHTTP and DNS redirect over UDP and TCP. The echo IP exists only inside this namespace. Run `bash scripts/guard-test.sh` to simulate failed health checks and verify cleanup. No changes are made to the host firewall.
