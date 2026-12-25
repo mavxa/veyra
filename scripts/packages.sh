@@ -16,3 +16,10 @@ for cpu in x86_64 aarch64; do
  install -Dm755 packages/veyra.init "$root/$arch/etc/init.d/veyra"
  package veyra "$arch" "curl ca-bundle xray-core"
 done
+luci="$root/noarch"
+install -Dm755 packages/rpc "$luci/usr/libexec/rpcd/veyra"
+install -Dm644 packages/acl.json "$luci/usr/share/rpcd/acl.d/luci-app-veyra.json"
+install -Dm644 packages/menu.json "$luci/usr/share/luci/menu.d/luci-app-veyra.json"
+install -Dm644 packages/view.js "$luci/www/luci-static/resources/view/veyra.js"
+install -Dm644 frontend/dist/app.{js,css} -t "$luci/www/luci-static/resources/veyra"
+package luci-app-veyra noarch "luci-base rpcd veyra"

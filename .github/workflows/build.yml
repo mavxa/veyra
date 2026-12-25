@@ -22,6 +22,17 @@ jobs:
           export PATH="$PWD:$PATH" XRAY="$PWD/xray"
           (cd backend && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
           python3 scripts/loopback.py
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Build LuCI assets
+        working-directory: frontend
+        run: |
+          bun install --frozen-lockfile
+          bun run tsc --noEmit
+          bun run vite build
+          bun run playwright install --with-deps chromium
+          PATH="$GITHUB_WORKSPACE:$PATH" bun test.mjs
       - name: Build APKs
         env:
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
