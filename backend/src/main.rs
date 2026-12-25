@@ -177,6 +177,18 @@ fn execute(action: &str, r: &V) -> Result<V> {
     }
     Ok(report)
 }
+fn rpc(input: &V) -> Result<V> {
+    let raw = input["payload"]
+        .as_str()
+        .filter(|s| s.len() <= 131072)
+        .ok_or("payload")?;
+    let req: V = serde_json::from_str(raw).map_err(|_| "payload")?;
+    match req["action"].as_str().ok_or("action")? {
+        action @ ("toggle" | "select" | "policy" | "refresh" | "subscribe" | "add" | "routes"
+        | "rollback") => execute(action, &req),
+        _ => Err("action"),
+    }
+}
 fn main() {
     let action = env::args().nth(1).unwrap_or_default();
     let result = if matches!(
@@ -187,7 +199,13 @@ fn main() {
     } else {
         read(std::io::stdin())
             .and_then(|v| serde_json::from_slice::<V>(&v).map_err(|_| "request"))
-            .and_then(|r| execute(&action, &r))
+            .and_then(|r| {
+                if action == "rpc" {
+                    rpc(&r)
+                } else {
+                    execute(&action, &r)
+                }
+            })
     };
     match result {
         Ok(v) => println!("{v}"),

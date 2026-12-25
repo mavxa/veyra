@@ -1,0 +1,1 @@
+{"admin/services/veyra":{"title":"Veyra","order":54,"action":{"type":"view","path":"veyra"},"depends":{"acl":["luci-app-veyra"]}}}

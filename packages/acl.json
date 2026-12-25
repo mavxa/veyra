@@ -1,0 +1,1 @@
+{"luci-app-veyra":{"description":"Manage Veyra proxy catalog","read":{"ubus":{"veyra":["status"]}},"write":{"ubus":{"veyra":["update"]}}}}
