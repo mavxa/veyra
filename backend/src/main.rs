@@ -138,6 +138,10 @@ fn execute(action: &str, r: &V) -> Result<V> {
     if let Ok(ip) = env::var("VEYRA_TPROXY6") {
         engine::tproxy6(&mut config, ip.parse().map_err(|_| "invalid LAN IPv6")?)?;
     }
+    if config["routing"]["balancers"].is_array() && env::var("VEYRA_STABLE").as_deref() == Ok("1") {
+        config["api"] =
+            json!({"tag":"control","listen":"127.0.0.1:10990","services":["RoutingService"]});
+    }
     check(&config)?;
     if action == "run" {
         use std::os::unix::process::CommandExt;

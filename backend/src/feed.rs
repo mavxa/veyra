@@ -81,7 +81,7 @@ pub fn download_as(raw: &str, device: Option<&str>) -> Result<(String, V)> {
             "--max-filesize",
             &FEED_LIMIT.to_string(),
             "--write-out",
-            "\n%{http_code}:%header{subscription-userinfo}",
+            "\n%{http_code}:%header{subscription-userinfo}\n%header{profile-title}",
             "--config",
             "-",
         ])
@@ -102,9 +102,13 @@ pub fn download_as(raw: &str, device: Option<&str>) -> Result<(String, V)> {
         return Err("fetch");
     }
     let data = String::from_utf8(out.stdout).map_err(|_| "encoding")?;
+    let (data, title) = data.rsplit_once('\n').ok_or("fetch")?;
     let (body, status) = data.rsplit_once('\n').ok_or("fetch")?;
     let info = status.strip_prefix("200:").ok_or("fetch")?;
     let mut usage = json!({});
+    if let Some(title) = profile_title(title) {
+        usage["title"] = json!(title);
+    }
     for part in info.split(';') {
         if let Some((key, value)) = part.trim().split_once('=')
             && matches!(key, "upload" | "download" | "total" | "expire")
@@ -137,4 +141,33 @@ fn rejects_local_and_config_injection() {
         assert!(!public(ip.parse().unwrap()))
     }
     assert!(public("1.1.1.1".parse().unwrap()))
+}
+
+fn profile_title(value: &str) -> Option<String> {
+    use base64::{
+        Engine,
+        engine::general_purpose::{STANDARD, STANDARD_NO_PAD},
+    };
+    let name = match value.trim().strip_prefix("base64:") {
+        Some(s) => String::from_utf8(
+            STANDARD
+                .decode(s)
+                .or_else(|_| STANDARD_NO_PAD.decode(s))
+                .ok()?,
+        )
+        .ok()?,
+        None => value.trim().to_owned(),
+    };
+    let name = name.trim();
+    (!name.is_empty()
+        && name.len() <= 256
+        && !name.contains(char::is_control)
+        && !name.contains("://"))
+    .then(|| name.to_owned())
+}
+#[test]
+fn titles() {
+    assert_eq!(profile_title("base64:VGVzdA==").as_deref(), Some("Test"));
+    assert_eq!(profile_title("base64:?"), None);
+    assert_eq!(profile_title("https://example.org"), None);
 }
