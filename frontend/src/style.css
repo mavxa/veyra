@@ -743,7 +743,7 @@
 }
 #veyra {
   & .brand .power {
-    margin-left: auto;
+    margin-left: 0;
     font-size: 13px;
     width: auto;
     letter-spacing: normal;
@@ -801,8 +801,41 @@
     }
   }
 }
-#veyra .boot {
-  margin-bottom: 10px;
+#veyra .brand {
+  flex-wrap: wrap;
+}
+#veyra .headerControls {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#veyra .headerControls button {
+  font-size: 13px;
+  width: auto;
+  letter-spacing: normal;
+  margin: 0;
+}
+@container (max-width:680px) {
+  #veyra .headerControls {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 4px;
+  }
+  #veyra .headerControls button {
+    font-size: 12px;
+    padding: 6px 2px;
+    white-space: normal;
+    justify-content: center;
+    line-height: 1.35;
+    min-width: 0;
+  }
+  #veyra .headerControls .power svg {
+    display: none;
+  }
 }
 #veyra .boot[aria-checked="true"] {
   color: var(--accent);
@@ -816,7 +849,7 @@
   margin: 12px 0;
   color: var(--muted);
 }
-#veyra .selection button[aria-pressed="true"] {
+#veyra .headerControls button[aria-pressed="true"] {
   opacity: 1;
   color: var(--accent);
   border-color: var(--accent);

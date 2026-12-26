@@ -19,7 +19,15 @@ declare global {
     veyraConfigure?: (payload: string) => Promise<Options>;
   }
 }
-export function Settings() {
+export function Settings({
+  mode,
+  count,
+  changeMode,
+}: {
+  mode: string;
+  count: number;
+  changeMode: (mode: string) => void;
+}) {
   const [options, set] = useState<Options>(),
     [message, note] = useState(""),
     [saving, wait] = useState(false);
@@ -63,6 +71,37 @@ export function Settings() {
         }
       }}
     >
+      <h2>
+        {t("Избранные серверы", "Favorite servers")} · {count}
+      </h2>
+      <label>
+        {t("Автовыбор серверов", "Automatic server pool")}
+        <select
+          disabled={saving}
+          value={mode}
+          onChange={(e) => changeMode(e.target.value)}
+        >
+          <option value="all">{t("Все на равных", "All equally")}</option>
+          <option value="prefer" disabled={!options.stable}>
+            {t("Приоритет избранных", "Prefer favorites")}
+          </option>
+          <option value="only" disabled={!count}>
+            {t("Только избранные", "Favorites only")}
+          </option>
+        </select>
+      </label>
+      <span>
+        {!count
+          ? t(
+              "Поставьте звезду рядом с включённым сервером. ",
+              "Star an enabled server. ",
+            )
+          : ""}
+        {t(
+          "Приоритет уменьшает оценку задержки на 15% при стабильном автовыборе. Режим сохраняется сразу. Для запуска нажмите «Применить каталог». Ручное закрепление важнее автовыбора.",
+          "Stable selection discounts favorite latency by 15%. Mode saves immediately. Apply the catalog to activate it. A manual pin takes precedence.",
+        )}
+      </span>
       <h2>{t("Локальная сеть", "Local network")}</h2>
       <span>
         {options.iface || t("Интерфейс не задан", "No interface configured")}{" "}
@@ -104,7 +143,9 @@ export function Settings() {
             type="checkbox"
             role="switch"
             disabled={
-              saving || (key !== "lan" && key !== "stable" && !options.lan)
+              saving ||
+              (key === "stable" && mode === "prefer" && options.stable) ||
+              (key !== "lan" && key !== "stable" && !options.lan)
             }
             checked={options[key]}
             onChange={(e) => set({ ...options, [key]: e.target.checked })}

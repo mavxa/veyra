@@ -84,3 +84,11 @@ Interactive tests use enabled servers matching the current filters, even while a
 The stable selector probes in groups of 1, 3, 5 or 10, retaining 12 samples per node in runtime storage. Every sweep ranks the latest five samples by mean delay, jitter and failed requests. Two consecutive failures remove the node from consideration until recovery. Healthy choices have a five-minute hold and require a 20% plus 25 ms improvement for replacement. If no candidate remains, Xray resumes leastPing. Manual pinning disables automatic ranking. Probes use gstatic and consume traffic. The dashboard checks proxy exit IP and country through Cloudflare trace while running. The local RoutingService listens on 127.0.0.1:10990 for automatic groups only.
 
 Server flags use bundled flag-icons (MIT). Browser favorites, filters and collapsed groups are local to the current origin.
+
+### Favorites
+
+Starred servers appear in a separate collapsible group. Stars and pool mode are saved on the router. Existing browser stars are imported on the first change in that browser. Choose a pool in Settings and apply the catalog to restart Xray.
+
+- All equally keeps normal ranking.
+- Prefer favorites multiplies mean delay by 0.85 for starred candidates during stable ranking. Failure penalties, jitter, the switching threshold and the hold time stay unchanged. Initial Xray leastPing and recovery before a stable choice do not apply the discount.
+- Favorites only limits automatic routing to enabled starred nodes. Removing the last viable favorite is rejected. Manual connections still take precedence and interactive tests can check other enabled servers.

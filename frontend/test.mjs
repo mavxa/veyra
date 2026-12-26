@@ -63,6 +63,7 @@ try {
         window.veyraSettings = async () => ({
           iface: "br-lan",
           parallel: 0,
+          stable: true,
           ip: "192.168.2.1",
           lan: true,
           dns: true,
@@ -214,11 +215,25 @@ try {
           .evaluate((img) => img.naturalWidth > 0),
       );
       await button("Favorite FR Paris").click();
+      await page.locator("summary", { hasText: "Favorites" }).waitFor();
+      await button("Settings").click();
+      const pool = page.getByLabel("Automatic server pool");
+      for (const mode of ["prefer", "only", "all"]) {
+        await pool.selectOption(mode);
+        await page.waitForFunction(
+          (mode) =>
+            document.querySelector(".settings select")?.value === mode &&
+            !document.querySelector("fieldset").disabled,
+          mode,
+        );
+        assert.equal(cli("list").favoriteMode, mode);
+      }
+      await button("Servers").click();
       await page.getByLabel("State", { exact: true }).selectOption("favorite");
       assert.equal(await page.locator(".node").count(), 1);
       await page.locator("summary").first().click();
       await page.waitForFunction(() =>
-        localStorage.getItem("veyra:pref:closed")?.includes("@manual"),
+        localStorage.getItem("veyra:pref:closed")?.includes("@favorites"),
       );
       await page.reload();
       await page.locator("summary").first().waitFor();

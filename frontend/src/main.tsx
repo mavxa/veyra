@@ -32,6 +32,8 @@ type Source = {
   updated: number;
 };
 type State = {
+  favorites?: string[] | null;
+  favoriteMode?: string;
   nodes: NodeRow[];
   sources: Source[];
   selected: string | null;
@@ -74,6 +76,10 @@ const tabs = [
   t("Диагностика", "Diagnostics"),
 ];
 const errors: Record<string, string> = {
+  "no enabled favorites": t(
+    "Оставьте хотя бы один включённый сервер в избранном или смените режим в настройках.",
+    "Keep one enabled favorite or change the mode in Settings.",
+  ),
   "no eligible servers": t(
     "Оставьте хотя бы один доступный узел. Если закреплён сервер, сначала включите автовыбор.",
     "Keep at least one available server. Unpin the selected server first.",
@@ -154,7 +160,14 @@ function App() {
       }
       if (!Array.isArray(result.nodes)) throw Error();
       set(result);
-      if (action !== "list")
+      if (
+        action !== "list" &&
+        !(
+          action === "favorites" &&
+          result.favoriteMode === "all" &&
+          (!data.favoriteMode || data.favoriteMode === "all")
+        )
+      )
         note(
           t(
             "Каталог сохранён. Нажмите «Применить каталог», чтобы перезапустить Veyra.",
@@ -278,7 +291,9 @@ function App() {
             (node === "auto"
               ? m.autoPool != null &&
                 (m.autoPool > 1 ||
-                  data.nodes.filter((n) => n.enabled).length === 1)
+                  (mode === "only"
+                    ? enabledFavorites
+                    : data.nodes.filter((n) => n.enabled).length) === 1)
               : m.autoPool === 1 && m.activeId === node.id))
         )
           return;
@@ -309,7 +324,16 @@ function App() {
   const latency = useLatency();
   const label = (s: string) =>
     data.sources.find((x) => x.name === s)?.usage?.title || fallbackLabel(s);
-  const [favorites, fav] = usePreference<string[]>("favorites", []);
+  const [legacy] = usePreference<string[]>("favorites", []);
+  const favorites = data.favorites ?? legacy;
+  const mode = data.favoriteMode || "all";
+  const starred = new Set(favorites);
+  const enabledFavorites = new Set(
+    data.nodes.filter((n) => n.enabled && starred.has(n.id)).map((n) => n.id),
+  ).size;
+  const updateFavorites = (ids: string[], next = mode) =>
+    run("favorites", { ids, mode: next });
+
   const [closed, collapse] = usePreference<string[]>("closed", []);
   const [exit, setExit] = useState("");
   useEffect(() => {
@@ -352,7 +376,7 @@ function App() {
       (!filter.state ||
         (
           {
-            favorite: favorites.includes(n.id),
+            favorite: starred.has(n.id),
             on: n.enabled,
             off: n.eligible && !n.enabled,
             excluded: !n.eligible,
@@ -366,10 +390,14 @@ function App() {
     visible.sort((a, b) =>
       a.name.localeCompare(b.name, document.documentElement.lang || undefined),
     );
-  const groups = data.sources
+  const groups = [{ name: "@favorites" }, ...data.sources]
     .map((source) => ({
       source,
-      rows: visible.filter((n) => n.source === source.name),
+      rows: visible.filter((n) =>
+        starred.has(n.id)
+          ? source.name === "@favorites"
+          : n.source === source.name,
+      ),
     }))
     .filter((g) => g.rows.length);
   const targets = visible.filter((n) => n.enabled).map((n) => n.id);
@@ -388,20 +416,80 @@ function App() {
           <path d="M7 9h6l6 12 6-12h5L19 29h-2Z" fill="var(--bg)" />
         </svg>
         <strong>Veyra</strong>
-        {window.veyraApply && (
+        <div className="headerControls">
           <button
-            className="power"
-            disabled={busy || !metrics || (!metrics.running && !data.outbounds)}
-            onClick={() => control(!!metrics?.running)}
+            aria-pressed={automatic}
+            aria-label={t("Автовыбор", "Automatic")}
+            disabled={
+              busy ||
+              !window.veyraApply ||
+              !data.outbounds ||
+              (automatic && !selected) ||
+              (!selected && data.outbounds === 1 && metrics?.autoPool === 1)
+            }
+            onClick={() => control(false, "auto")}
           >
-            <Icon path="M12 2v10 M6 5a9 9 0 1 0 12 0" />
-            {!metrics
-              ? "…"
-              : metrics.running
-                ? t("Выключить Veyra", "Stop Veyra")
-                : t("Включить Veyra", "Start Veyra")}
+            {automatic
+              ? t("Автовыбор включён", "Auto-select on")
+              : t("Включить автовыбор", "Enable auto-select")}
           </button>
-        )}
+          {window.veyraBoot && metrics?.boot != null && (
+            <button
+              className="boot"
+              disabled={busy}
+              role="switch"
+              aria-checked={metrics.boot}
+              aria-label={t("Автозапуск Veyra", "Start Veyra on boot")}
+              onClick={async () => {
+                const enabled = !metrics.boot;
+                wait(true);
+                note("");
+                try {
+                  const result = await window.veyraBoot!(enabled);
+                  if (result.conflict) {
+                    note(
+                      t(
+                        "Сначала отключите автозапуск Podkop.",
+                        "Disable Podkop on boot first.",
+                      ),
+                    );
+                    return;
+                  }
+                  if (result.boot !== enabled) throw Error();
+                  stats((old) => old && { ...old, boot: enabled });
+                } catch {
+                  note(
+                    t(
+                      "Не удалось изменить автозапуск.",
+                      "Could not change startup.",
+                    ),
+                  );
+                } finally {
+                  wait(false);
+                }
+              }}
+            >
+              {t("Автозапуск", "Start on boot")} ·{" "}
+              {metrics.boot ? t("Вкл", "On") : t("Выкл", "Off")}
+            </button>
+          )}
+          {window.veyraApply && (
+            <button
+              className="power"
+              disabled={
+                busy || !metrics || (!metrics.running && !data.outbounds)
+              }
+              onClick={() => control(!!metrics?.running)}
+            >
+              <Icon path="M12 2v10 M6 5a9 9 0 1 0 12 0" />
+              {!metrics
+                ? "…"
+                : metrics.running
+                  ? t("Выключить Veyra", "Stop Veyra")
+                  : t("Включить Veyra", "Start Veyra")}
+            </button>
+          )}
+        </div>
       </div>
       <nav aria-label={t("Разделы Veyra", "Veyra sections")}>
         {tabs.map((t, i) => (
@@ -481,23 +569,6 @@ function App() {
                 )}
               </div>
               <div className="selection">
-                <button
-                  aria-pressed={automatic}
-                  aria-label={t("Автовыбор", "Automatic")}
-                  disabled={
-                    !window.veyraApply ||
-                    !data.outbounds ||
-                    (automatic && !selected) ||
-                    (!selected &&
-                      data.outbounds === 1 &&
-                      metrics?.autoPool === 1)
-                  }
-                  onClick={() => control(false, "auto")}
-                >
-                  {automatic
-                    ? t("Автовыбор включён", "Auto-select on")
-                    : t("Включить автовыбор", "Enable auto-select")}
-                </button>
                 <span>
                   {!metrics
                     ? t("Проверяем режим…", "Checking mode…")
@@ -520,45 +591,6 @@ function App() {
                           : t("Режим неизвестен", "Unknown mode")}
                 </span>
               </div>
-              {window.veyraBoot && metrics?.boot != null && (
-                <button
-                  className="boot"
-                  role="switch"
-                  aria-checked={metrics.boot}
-                  aria-label={t("Автозапуск Veyra", "Start Veyra on boot")}
-                  onClick={async () => {
-                    const enabled = !metrics.boot;
-                    wait(true);
-                    note("");
-                    try {
-                      const result = await window.veyraBoot!(enabled);
-                      if (result.conflict) {
-                        note(
-                          t(
-                            "Сначала отключите автозапуск Podkop.",
-                            "Disable Podkop on boot first.",
-                          ),
-                        );
-                        return;
-                      }
-                      if (result.boot !== enabled) throw Error();
-                      stats((old) => old && { ...old, boot: enabled });
-                    } catch {
-                      note(
-                        t(
-                          "Не удалось изменить автозапуск.",
-                          "Could not change startup.",
-                        ),
-                      );
-                    } finally {
-                      wait(false);
-                    }
-                  }}
-                >
-                  {t("Автозапуск", "Start on boot")} ·{" "}
-                  {metrics.boot ? t("Вкл", "On") : t("Выкл", "Off")}
-                </button>
-              )}
               <section className="overview">
                 <div>
                   <small>{t("Статус Xray", "Xray status")}</small>
@@ -773,7 +805,10 @@ function App() {
                   }}
                 >
                   <summary>
-                    {label(source.name)} <span>{rows.length}</span>
+                    {source.name === "@favorites"
+                      ? t("★ Избранные", "★ Favorites")
+                      : label(source.name)}{" "}
+                    <span>{rows.length}</span>
                   </summary>
                   {rows.map((n) => {
                     const pinned = data.selected === n.id;
@@ -785,7 +820,7 @@ function App() {
                     return (
                       <div
                         className="node"
-                        key={n.id}
+                        key={n.source + ":" + n.id}
                         data-current={active?.id === n.id}
                         data-eligible={n.eligible}
                       >
@@ -801,16 +836,16 @@ function App() {
                           <button
                             className="star"
                             aria-label={t("Избранное ", "Favorite ") + n.name}
-                            aria-pressed={favorites.includes(n.id)}
+                            aria-pressed={starred.has(n.id)}
                             onClick={() =>
-                              fav((old) =>
-                                old.includes(n.id)
-                                  ? old.filter((v) => v !== n.id)
-                                  : [...old, n.id],
+                              void updateFavorites(
+                                starred.has(n.id)
+                                  ? favorites.filter((id) => id !== n.id)
+                                  : [...favorites, n.id],
                               )
                             }
                           >
-                            {favorites.includes(n.id) ? "★" : "☆"}
+                            {starred.has(n.id) ? "★" : "☆"}
                           </button>
                           {flag && (
                             <img
@@ -1054,7 +1089,11 @@ function App() {
           ) : page === 4 ? (
             <Diagnostics running={metrics?.running} />
           ) : page === 3 ? (
-            <Settings />
+            <Settings
+              mode={mode}
+              count={enabledFavorites}
+              changeMode={(next) => void updateFavorites(favorites, next)}
+            />
           ) : (
             <Routes
               key={JSON.stringify(data.routes)}
