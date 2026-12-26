@@ -48,6 +48,10 @@ dns=''
 if [ "${VEYRA_DNS:-0}" = 1 ];then
  dns='chain dns { type nat hook prerouting priority dstnat - 1; policy accept; iifname @live meta l4proto { tcp, udp } th dport 53 counter redirect to :53; }'
 fi
+quic=""
+ntp=""
+if [ "$(uci -q get veyra.main.block_quic || :)" = 1 ];then quic="meta nfproto ipv4 udp dport 443 drop";fi
+if [ "$(uci -q get veyra.main.direct_ntp || :)" = 1 ];then ntp="udp dport 123 return";fi
 cat >"$run/rules.nft" <<RULES
 table inet veyra {
  set live { type ifname; flags timeout; }
@@ -61,6 +65,8 @@ table inet veyra {
   fib daddr type local return
   meta l4proto { tcp, udp } th dport 53 return
   ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } return
+  $ntp
+  $quic
   meta nfproto ipv4 meta l4proto { tcp, udp } counter tproxy ip to $VEYRA_TPROXY_BIND:12345 meta mark set $mark accept
   $v6
  }

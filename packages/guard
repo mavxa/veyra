@@ -17,6 +17,10 @@ trap cleanup EXIT
 trap 'exit 0' TERM INT
 "$network" down
 status checking
+interval=$(uci -q get veyra.main.interval || :)
+case "$interval" in 5|10|15) ;; *) interval=10;; esac
+limit=$(uci -q get veyra.main.failures || :)
+case "$limit" in 2|3|4) ;; *) limit=2;; esac
 active=0
 failures=0
 while :; do
@@ -36,7 +40,7 @@ while :; do
   status active
  else
   failures=$((failures+1))
-  if [ "$failures" -ge 2 ];then
+  if [ "$failures" -ge "$limit" ];then
    "$network" down
    active=0
    status bypass
@@ -44,5 +48,5 @@ while :; do
    status checking
   fi
  fi
- sleep 10
+ sleep "$interval"
 done

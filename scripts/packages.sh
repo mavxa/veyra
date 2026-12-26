@@ -18,6 +18,7 @@ for cpu in x86_64 aarch64; do
  package veyra "$arch" "curl ca-bundle xray-core"
 done
 luci="$root/noarch"
+install -Dm755 packages/settings "$luci/usr/libexec/veyra/settings"
 install -Dm755 packages/probe "$luci/usr/libexec/veyra/probe"
 install -Dm755 packages/rpc "$luci/usr/libexec/rpcd/veyra"
 install -Dm644 packages/acl.json "$luci/usr/share/rpcd/acl.d/luci-app-veyra.json"

@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+umask 077
+get(){ uci -q get "veyra.main.$1" || echo "$2"; }
+fail(){ echo '{"error":true}'; exit 0; }
+if [ "$1" = configure ]; then
+ values=$(jq -er '.payload|fromjson|[.lan,.dns,.quic,.ntp,.interval,.failures]|
+ select(all(.[:4][];type=="boolean") and (.[4]==5 or .[4]==10 or .[4]==15) and (.[5]==2 or .[5]==3 or .[5]==4))|
+ map(if .==true then 1 elif .==false then 0 else . end)|@tsv') || fail
+ set -- $values
+ [ "$#" = 6 ] || fail
+ [ -z "$(uci changes veyra)" ] || fail
+ [ -n "$(get interface '')" ] && [ -n "$(get ipv4 '')" ] || fail
+ uci batch >/dev/null <<UCI
+set veyra.main.lan_enabled=$1
+set veyra.main.dns_redirect=$2
+set veyra.main.block_quic=$3
+set veyra.main.direct_ntp=$4
+set veyra.main.interval=$5
+set veyra.main.failures=$6
+commit veyra
+UCI
+fi
+jq -n --arg iface "$(get interface '')" --arg ip "$(get ipv4 '')" --arg lan "$(get lan_enabled 1)" --arg dns "$(get dns_redirect 0)" --arg quic "$(get block_quic 0)" --arg ntp "$(get direct_ntp 0)" --arg interval "$(get interval 10)" --arg failures "$(get failures 2)" '{iface:$iface,ip:$ip,lan:($lan=="1" and $iface!=""),dns:($dns=="1"),quic:($quic=="1"),ntp:($ntp=="1"),interval:($interval|tonumber),failures:($failures|tonumber)}'

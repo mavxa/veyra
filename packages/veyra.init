@@ -3,9 +3,11 @@ USE_PROCD=1
 START=95
 
 start_service() {
-    local lan bind bind6 dns
+    local enabled lan bind bind6 dns
     config_load veyra
     config_get lan main interface
+    config_get_bool enabled main lan_enabled 1
+    [ "$enabled" = 1 ] || lan=""
     config_get bind main ipv4
     config_get bind6 main ipv6
     config_get_bool dns main dns_redirect 0
