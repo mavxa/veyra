@@ -17,3 +17,21 @@ export function save(key: string, value: unknown) {
     );
   } catch {}
 }
+
+import { useState, useEffect } from "react";
+export function usePreference<T>(name: string, initial: T) {
+  const key = "veyra:pref:" + name;
+  const [value, set] = useState<T>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(key) ?? "null") ?? initial;
+    } catch {
+      return initial;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {}
+  }, [key, value]);
+  return [value, set] as const;
+}

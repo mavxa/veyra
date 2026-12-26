@@ -2,6 +2,8 @@ import { t } from "./lang";
 import { useEffect, useState } from "react";
 type Options = {
   iface: string;
+  parallel: number;
+  stable: boolean;
   ip: string;
   lan: boolean;
   dns: boolean;
@@ -68,6 +70,7 @@ export function Settings() {
       </span>
       {(
         [
+          ["stable", t("Стабильный автовыбор", "Stable automatic selection")],
           [
             "lan",
             t(
@@ -100,7 +103,9 @@ export function Settings() {
           <input
             type="checkbox"
             role="switch"
-            disabled={saving || (key !== "lan" && !options.lan)}
+            disabled={
+              saving || (key !== "lan" && key !== "stable" && !options.lan)
+            }
             checked={options[key]}
             onChange={(e) => set({ ...options, [key]: e.target.checked })}
           />
@@ -115,6 +120,11 @@ export function Settings() {
       </span>
       {(
         [
+          [
+            "parallel",
+            t("Одновременные проверки", "Parallel checks"),
+            [1, 3, 5, 10],
+          ],
           [
             "interval",
             t("Интервал проверок, с", "Probe interval, seconds"),
@@ -133,7 +143,7 @@ export function Settings() {
         <label key={key}>
           {title}
           <select
-            disabled={saving || !options.lan}
+            disabled={saving || (key !== "parallel" && !options.lan)}
             value={options[key]}
             onChange={(e) => set({ ...options, [key]: Number(e.target.value) })}
           >

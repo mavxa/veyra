@@ -1,16 +1,19 @@
 import { t } from "./lang";
 import { read, save, ttl } from "./history";
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
+type Measurement = {
+  ms?: number;
+  error?: string;
+  cold?: number;
+  reused?: boolean;
+};
+type History = Record<string, [number, number | null][]>;
 declare global {
   interface Window {
     veyraProbe?: (
-      id: string,
-    ) => Promise<{
-      ms?: number;
-      error?: string;
-      cold?: number;
-      reused?: boolean;
-    }>;
+      ids: string[],
+    ) => Promise<Record<string, Measurement> & { error?: string }>;
+    veyra_history?: () => Promise<History>;
   }
 }
 export function useLatency() {
@@ -62,58 +65,87 @@ export function useLatency() {
     set(next);
   }
   const samplesRef = useRef(samples);
+  const [past, update] = useState<History>({});
+  function refresh() {
+    window
+      .veyra_history?.()
+      .then(update)
+      .catch(() => {});
+  }
+  useEffect(() => {
+    refresh();
+    const id = setInterval(refresh, 60000);
+    return () => clearInterval(id);
+  }, []);
+  function history(id: string) {
+    const rows = past[id];
+    if (!rows?.length) return "";
+    return (
+      rows
+        .slice(-5)
+        .map(([, ms]) => ms ?? "×")
+        .join("  ") +
+      " · " +
+      t("сбоев ", "failed ") +
+      rows.filter(([, ms]) => ms == null).length +
+      "/" +
+      rows.length
+    );
+  }
   const [current, show] = useState(""),
     [progress, report] = useState("");
   const stop = useRef(false);
   async function check(ids: string[]) {
     if (!window.veyraProbe || current) return;
-    stop.current = false;
     const unique = [...new Set(ids)];
+    stop.current = false;
     let done = 0;
-    for (const id of unique) {
-      if (stop.current) break;
-      show(id);
-      report(done + " / " + unique.length);
-      try {
-        let r = await window.veyraProbe(id);
-        for (let retry = 0; r.error === "busy" && retry < 8; retry++) {
+    show("starting");
+    try {
+      const size = (await window.veyraSettings?.())?.parallel ?? 5;
+      if (![1, 3, 5, 10].includes(size)) throw Error();
+      while (done < unique.length && !stop.current) {
+        const batch = unique.slice(done, done + size);
+        show(batch.join(","));
+        report(done + " / " + unique.length);
+        let result = await window.veyraProbe(batch);
+        for (
+          let retry = 0;
+          result.error === "busy" && retry < 8 && !stop.current;
+          retry++
+        ) {
           report(
             t("Ожидание очереди ", "Queued ") + done + " / " + unique.length,
           );
           await new Promise((resolve) => setTimeout(resolve, 750));
-          if (stop.current) break;
-          r = await window.veyraProbe(id);
+          if (!stop.current) result = await window.veyraProbe(batch);
         }
-        if (r.error === "busy") {
-          show("");
-          report(
-            (stop.current
-              ? t("Остановлено", "Stopped")
-              : t(
-                  "Измеритель занят, повторите позже",
-                  "Probe busy, retry later",
-                )) +
-              " " +
-              done +
-              " / " +
-              unique.length,
-          );
+        if (result.error === "busy") {
+          report(t("Измеритель занят", "Probe busy"));
           return;
         }
-        record(id, { ...r, time: Date.now() });
-      } catch {
-        record(id, { error: "rpc", time: Date.now() });
+        for (const id of batch)
+          record(id, {
+            ...(result[id] ?? { error: result.error ?? "inactive" }),
+            time: Date.now(),
+          });
+        done += batch.length;
       }
-      done++;
+      report(
+        (stop.current
+          ? t("Остановлено", "Stopped")
+          : t("Проверено", "Checked")) +
+          " " +
+          done +
+          " / " +
+          unique.length,
+      );
+    } catch {
+      report(t("Ошибка RPC", "RPC error") + " " + done + " / " + unique.length);
+    } finally {
+      show("");
+      refresh();
     }
-    show("");
-    report(
-      (stop.current ? t("Остановлено", "Stopped") : t("Проверено", "Checked")) +
-        " " +
-        done +
-        " / " +
-        unique.length,
-    );
   }
   return {
     results,
@@ -121,6 +153,7 @@ export function useLatency() {
     current,
     progress,
     check,
+    history,
     cancel: () => {
       stop.current = true;
     },

@@ -1,3 +1,5 @@
+import { Routes, type Rules } from "./Routes";
+import { usePreference } from "./history";
 import { t } from "./lang";
 import { read, save } from "./history";
 import { Settings } from "./Settings";
@@ -18,6 +20,7 @@ type NodeRow = {
   reason?: string;
 };
 type Source = {
+  usage?: { title?: string };
   name: string;
   count: number;
   manual: boolean;
@@ -32,7 +35,7 @@ type State = {
   sources: Source[];
   selected: string | null;
   outbounds: number;
-  routes: { block: string[]; direct: string[] };
+  routes: Rules;
   error?: string;
 };
 declare global {
@@ -44,7 +47,7 @@ declare global {
       bytes: number | null;
       packets: number | null;
     }>;
-    veyraApply?: () => Promise<{ started: boolean }>;
+    veyraApply?: () => Promise<{ started: boolean; conflict?: boolean }>;
     veyraRequest?: (action: string, args: object) => Promise<State>;
   }
 }
@@ -54,7 +57,8 @@ const split = (s: string) =>
     .split(/[,\n]/)
     .map((v) => v.trim())
     .filter(Boolean);
-const label = (s: string) => (s === "@manual" ? t("Мои ключи", "My keys") : s);
+const fallbackLabel = (s: string) =>
+  s === "@manual" ? t("Мои ключи", "My keys") : s;
 const tabs = [
   t("Серверы", "Servers"),
   t("Источники", "Sources"),
@@ -127,7 +131,7 @@ function App() {
     routes: { block: [], direct: [] },
   });
   const [page, go] = useState(0),
-    [q, search] = useState(""),
+    [q, search] = usePreference("search", ""),
     [busy, wait] = useState(false),
     [msg, note] = useState("");
   async function run(action: string, args: object = {}) {
@@ -224,7 +228,23 @@ function App() {
 
   const query = q.trim().toLowerCase();
   const latency = useLatency();
-  const [filter, change] = useState({
+  const label = (s: string) =>
+    data.sources.find((x) => x.name === s)?.usage?.title || fallbackLabel(s);
+  const [favorites, fav] = usePreference<string[]>("favorites", []);
+  const [closed, collapse] = usePreference<string[]>("closed", []);
+  const [exit, setExit] = useState("");
+  useEffect(() => {
+    if (!metrics?.running) return;
+    const load = () =>
+      window
+        .veyra_exitinfo?.()
+        .then((r) => setExit(r.ip ? [r.ip, r.loc].join(" · ") : ""))
+        .catch(() => setExit(""));
+    void load();
+    const timer = setInterval(load, 120000);
+    return () => clearInterval(timer);
+  }, [metrics?.running]);
+  const [filter, change] = usePreference("filter", {
     region: "",
     transport: "",
     source: "",
@@ -248,6 +268,7 @@ function App() {
       (!filter.state ||
         (
           {
+            favorite: favorites.includes(n.id),
             on: n.enabled,
             off: n.eligible && !n.enabled,
             excluded: !n.eligible,
@@ -334,15 +355,17 @@ function App() {
                 try {
                   const result = await window.veyraApply!();
                   note(
-                    result.started
-                      ? t(
-                          "Запуск запрошен. Проверьте статус Xray.",
-                          "Start requested. Check Xray status.",
-                        )
-                      : t(
-                          "Не удалось запустить Veyra.",
-                          "Could not start Veyra.",
-                        ),
+                    result.conflict
+                      ? t("Сначала остановите Podkop.", "Stop Podkop first.")
+                      : result.started
+                        ? t(
+                            "Запуск запрошен. Проверьте статус Xray.",
+                            "Start requested. Check Xray status.",
+                          )
+                        : t(
+                            "Не удалось запустить Veyra.",
+                            "Could not start Veyra.",
+                          ),
                   );
                 } catch {
                   note(t("Нет ответа службы.", "Service did not respond."));
@@ -371,6 +394,11 @@ function App() {
               <section className="overview">
                 <div>
                   <small>{t("Статус Xray", "Xray status")}</small>
+                  {exit && metrics?.running && (
+                    <span>
+                      {t("Выход прокси", "Proxy exit")} {exit}
+                    </span>
+                  )}
                   <b className={metrics?.running ? "running" : ""}>
                     {!metrics
                       ? t("Нет данных", "No data")
@@ -500,6 +528,9 @@ function App() {
                       <option value="">
                         {t("Все состояния", "All states")}
                       </option>
+                      <option value="favorite">
+                        {t("Избранное", "Favorites")}
+                      </option>
                       <option value="on">{t("Включены", "Enabled")}</option>
                       <option value="off">{t("Отключены", "Disabled")}</option>
                       <option value="excluded">
@@ -564,7 +595,20 @@ function App() {
                 </section>
               )}
               {groups.map(({ source, rows }) => (
-                <details open key={source.name}>
+                <details
+                  open={!closed.includes(source.name)}
+                  key={source.name}
+                  onToggle={(e) => {
+                    const open = e.currentTarget.open;
+                    collapse((old) =>
+                      open
+                        ? old.filter((v) => v !== source.name)
+                        : old.includes(source.name)
+                          ? old
+                          : [...old, source.name],
+                    );
+                  }}
+                >
                   <summary>
                     {label(source.name)} <span>{rows.length}</span>
                   </summary>
@@ -582,7 +626,32 @@ function App() {
                         data-eligible={n.eligible}
                       >
                         <div className="name">
-                          {flag && <i aria-hidden="true">{flag}</i>}
+                          <button
+                            className="star"
+                            aria-label={t("Избранное ", "Favorite ") + n.name}
+                            aria-pressed={favorites.includes(n.id)}
+                            onClick={() =>
+                              fav((old) =>
+                                old.includes(n.id)
+                                  ? old.filter((v) => v !== n.id)
+                                  : [...old, n.id],
+                              )
+                            }
+                          >
+                            {favorites.includes(n.id) ? "★" : "☆"}
+                          </button>
+                          {flag && (
+                            <img
+                              className="country"
+                              alt={n.region}
+                              src={
+                                new URL(
+                                  "./flags/" + n.region.toLowerCase() + ".svg",
+                                  import.meta.url,
+                                ).href
+                              }
+                            />
+                          )}
                           <b>
                             {(flag &&
                               n.name.startsWith(flag) &&
@@ -591,6 +660,11 @@ function App() {
                           </b>
                         </div>
                         <div className="tags">
+                          {latency.history(n.id) && (
+                            <span className="samples">
+                              {latency.history(n.id)}
+                            </span>
+                          )}
                           <small>{n.protocol}</small>
                           <small>{n.transport}</small>
                           {n.reason && (
@@ -609,7 +683,7 @@ function App() {
                           title={latency.title(n.id)}
                           onClick={() => latency.check([n.id])}
                         >
-                          {latency.current === n.id
+                          {latency.current.includes(n.id)
                             ? t("Замер…", "Testing\u2026")
                             : isFinite(ms(n))
                               ? ms(n) + t(" мс", " ms")
@@ -759,7 +833,7 @@ function App() {
                     }}
                   >
                     <h2>
-                      {s.name} · {s.count}
+                      {label(s.name)} · {s.count}
                     </h2>
                     <span>
                       {new Date(s.updated * 1000).toLocaleString(
@@ -813,42 +887,11 @@ function App() {
           ) : page === 3 ? (
             <Settings />
           ) : (
-            <form
+            <Routes
               key={JSON.stringify(data.routes)}
-              onSubmit={(e) => {
-                e.preventDefault();
-                const f = new FormData(e.currentTarget);
-                void run("routes", {
-                  routes: {
-                    direct: split(String(f.get("direct"))),
-                    block: split(String(f.get("block"))),
-                  },
-                });
-              }}
-            >
-              <h2>{t("Доменные правила", "Domain rules")}</h2>
-              <p>
-                {t(
-                  "Только для запросов через SOCKS на 127.0.0.1:10808. Блокировка имеет приоритет. Остальные домены идут через прокси.",
-                  "SOCKS requests on 127.0.0.1:10808 only. Blocking wins. Other domains use the proxy.",
-                )}
-              </p>
-              {(["block", "direct"] as const).map((key) => (
-                <label key={key}>
-                  {key === "block"
-                    ? t("Блокировать", "Block")
-                    : t("Напрямую", "Direct")}
-                  <textarea
-                    name={key}
-                    placeholder="example.org"
-                    defaultValue={data.routes[key].join("\n")}
-                  />
-                </label>
-              ))}
-              <button className="accent">
-                {t("Сохранить маршруты", "Save routes")}
-              </button>
-            </form>
+              routes={data.routes}
+              save={(routes) => void run("routes", { routes })}
+            />
           )}
         </fieldset>
       </div>

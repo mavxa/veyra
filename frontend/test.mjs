@@ -25,6 +25,10 @@ try {
       page.setDefaultTimeout(5000);
       await page.route("**/*", (route) => {
         const file = new URL(route.request().url()).pathname;
+        if (/^\/flags\/[a-z]{2}\.svg$/.test(file))
+          return route.fulfill({
+            path: "node_modules/flag-icons/flags/4x3/" + file.split("/").pop(),
+          });
         return ["/", "/app.js", "/app.css"].includes(file)
           ? route.fulfill({
               path: "dist" + (file === "/" ? "/index.html" : file),
@@ -49,12 +53,12 @@ try {
       assert.equal(seed.outbounds, 3);
       await page.addInitScript(() => {
         let first = true;
-        window.veyraProbe = async () => {
+        window.veyraProbe = async (ids) => {
           if (first) {
             first = false;
             return { error: "busy" };
           }
-          return { ms: 172 };
+          return Object.fromEntries(ids.map((id) => [id, { ms: 172 }]));
         };
         window.veyraSettings = async () => ({
           iface: "br-lan",
@@ -131,7 +135,7 @@ try {
       await page.getByRole("status").waitFor();
       assert.equal(cli("list").outbounds, 1);
       await button("Маршруты").click();
-      await page.getByLabel("Блокировать").fill("ads.example.org");
+      await page.getByLabel("Блокировать · домены").fill("ads.example.org");
       await button("Сохранить маршруты").click();
       await page.getByRole("status").waitFor();
       assert.deepEqual(cli("list").routes.block, ["ads.example.org"]);
@@ -170,6 +174,27 @@ try {
           .evaluate((el) => getComputedStyle(el).fill),
         "rgb(23, 100, 54)",
       );
+      assert(
+        await page
+          .locator("img.country")
+          .first()
+          .evaluate((img) => img.naturalWidth > 0),
+      );
+      await button("Favorite FR Paris").click();
+      await page.getByLabel("State", { exact: true }).selectOption("favorite");
+      assert.equal(await page.locator(".node").count(), 1);
+      await page.locator("summary").first().click();
+      await page.waitForFunction(() =>
+        localStorage.getItem("veyra:pref:closed")?.includes("@manual"),
+      );
+      await page.reload();
+      await page.locator("summary").first().waitFor();
+      assert.equal(await page.locator("details[open]").count(), 0);
+      assert.equal(
+        await page.getByLabel("State", { exact: true }).inputValue(),
+        "favorite",
+      );
+      assert.equal(await page.locator(".star[aria-pressed=true]").count(), 1);
       await page.close();
       console.log(width, "ok");
     } finally {
