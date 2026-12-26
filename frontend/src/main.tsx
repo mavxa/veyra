@@ -1,3 +1,5 @@
+import { Settings } from "./Settings";
+import { useLatency } from "./useLatency";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
@@ -51,7 +53,7 @@ const split = (s: string) =>
     .map((v) => v.trim())
     .filter(Boolean);
 const label = (s: string) => (s === "@manual" ? "Мои ключи" : s);
-const tabs = ["Серверы", "Источники", "Маршруты"];
+const tabs = ["Серверы", "Источники", "Маршруты", "Настройки"];
 const errors: Record<string, string> = {
   "no eligible servers":
     "Оставьте хотя бы один доступный узел. Если закреплён сервер, сначала включите автовыбор.",
@@ -183,14 +185,51 @@ function App() {
     location.protocol === "https:" || location.hostname === "127.0.0.1";
 
   const query = q.trim().toLowerCase();
+  const latency = useLatency();
+  const [filter, change] = useState({
+    region: "",
+    transport: "",
+    source: "",
+    state: "",
+    sort: "",
+  });
+  const reset = () => {
+    search("");
+    change({ region: "", transport: "", source: "", state: "", sort: "" });
+  };
+  const ms = (n: NodeRow) =>
+    typeof latency.results[n.id] === "number"
+      ? Number(latency.results[n.id])
+      : Infinity;
+  const visible = data.nodes.filter(
+    (n) =>
+      n.name.toLowerCase().includes(query) &&
+      (!filter.region || n.region === filter.region) &&
+      (!filter.transport || n.transport === filter.transport) &&
+      (!filter.source || n.source === filter.source) &&
+      (!filter.state ||
+        (
+          {
+            on: n.enabled,
+            off: n.eligible && !n.enabled,
+            excluded: !n.eligible,
+            ok: isFinite(ms(n)),
+            fail: latency.results[n.id] === "Нет ответа",
+          } as Record<string, boolean>
+        )[filter.state]),
+  );
+  if (filter.sort === "ms") visible.sort((a, b) => ms(a) - ms(b));
+  if (filter.sort === "name")
+    visible.sort((a, b) => a.name.localeCompare(b.name, "ru"));
   const groups = data.sources
     .map((source) => ({
       source,
-      rows: data.nodes.filter(
-        (n) => n.source === source.name && n.name.toLowerCase().includes(query),
-      ),
+      rows: visible.filter((n) => n.source === source.name),
     }))
     .filter((g) => g.rows.length);
+  const targets = visible
+    .filter((n) => n.enabled && (!selected || selected.id === n.id))
+    .map((n) => n.id);
   const peak = Math.max(1, ...rates);
   const lan: Record<string, string> = {
     active: "включён",
@@ -202,15 +241,14 @@ function App() {
     <div className="shell">
       <div className="brand">
         <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
-          <rect width="36" height="36" rx="11" fill="#45e2b1" />
-          <path d="M7 9h6l6 12 6-12h5L19 29h-2Z" fill="#08231e" />
+          <rect width="36" height="36" rx="11" fill="var(--accent)" />
+          <path d="M7 9h6l6 12 6-12h5L19 29h-2Z" fill="var(--bg)" />
         </svg>
         <strong>Veyra</strong>
       </div>
       <nav aria-label="Разделы Veyra">
         {tabs.map((t, i) => (
           <button key={t} aria-pressed={page === i} onClick={() => go(i)}>
-            <Icon path={[icons.servers, icons.sources, icons.routes][i]} />
             {t}
           </button>
         ))}
@@ -296,7 +334,7 @@ function App() {
                   <b>
                     {metrics?.bytes != null
                       ? (metrics.bytes / 1048576).toFixed(2) + " МиБ"
-                      : "—"}
+                      : "Нет данных"}
                   </b>
                   <span>
                     {metrics?.packets != null
@@ -360,10 +398,94 @@ function App() {
                 </section>
               )}
 
-              {query && !groups.length && (
+              {!!data.nodes.length && (
+                <>
+                  <div className="filters">
+                    {(
+                      [
+                        ["region", "Все страны"],
+                        ["transport", "Транспорт"],
+                        ["source", "Источники"],
+                      ] as const
+                    ).map(([key, title]) => (
+                      <select
+                        key={key}
+                        aria-label={title}
+                        value={filter[key]}
+                        onChange={(e) =>
+                          change({ ...filter, [key]: e.target.value })
+                        }
+                      >
+                        <option value="">{title}</option>
+                        {[
+                          ...new Set(
+                            data.nodes.map((n) => n[key]).filter(Boolean),
+                          ),
+                        ]
+                          .sort()
+                          .map((v) => (
+                            <option key={v} value={v}>
+                              {key === "source" ? label(v) : v.toUpperCase()}
+                            </option>
+                          ))}
+                      </select>
+                    ))}
+                    <select
+                      aria-label="Состояние"
+                      value={filter.state}
+                      onChange={(e) =>
+                        change({ ...filter, state: e.target.value })
+                      }
+                    >
+                      <option value="">Все состояния</option>
+                      <option value="on">Включены</option>
+                      <option value="off">Отключены</option>
+                      <option value="excluded">Недоступны</option>
+                      <option value="ok">Ответили</option>
+                      <option value="fail">Нет ответа</option>
+                    </select>
+                    <select
+                      aria-label="Сортировка"
+                      value={filter.sort}
+                      onChange={(e) =>
+                        change({ ...filter, sort: e.target.value })
+                      }
+                    >
+                      <option value="">По умолчанию</option>
+                      <option value="ms">По задержке</option>
+                      <option value="name">По названию</option>
+                    </select>
+                    <button onClick={reset}>Сбросить</button>
+                  </div>
+                  <div className="checks">
+                    <button
+                      disabled={
+                        !window.veyraProbe ||
+                        (!targets.length && !latency.current)
+                      }
+                      onClick={() =>
+                        latency.current
+                          ? latency.cancel()
+                          : latency.check(targets)
+                      }
+                    >
+                      {latency.current
+                        ? "Остановить"
+                        : visible.length === data.nodes.length
+                          ? "Проверить все"
+                          : "Проверить выборку"}
+                    </button>
+                    <span aria-live="polite">
+                      {latency.progress || "HTTPS через Xray"} ·{" "}
+                      {visible.length} из {data.nodes.length}
+                    </span>
+                  </div>
+                </>
+              )}
+              {(query || data.nodes.length > 0) && !groups.length && (
                 <section>
                   Серверы не найдены{" "}
-                  <button onClick={() => search("")}>Сбросить поиск</button>
+                  <button onClick={reset}>Сбросить поиск</button>
                 </section>
               )}
               {groups.map(({ source, rows }) => (
@@ -400,6 +522,27 @@ function App() {
                             <span>{reasons[n.reason] ?? n.reason}</span>
                           )}
                         </div>
+                        <button
+                          className="latency"
+                          disabled={
+                            !window.veyraProbe ||
+                            !!latency.current ||
+                            !n.enabled ||
+                            (!!selected && !pinned)
+                          }
+                          aria-label={"Проверить " + n.name}
+                          title="Время HTTPS-запроса через применённый узел"
+                          onClick={() => latency.check([n.id])}
+                        >
+                          {latency.current === n.id
+                            ? "Замер…"
+                            : isFinite(ms(n))
+                              ? ms(n) + " мс"
+                              : (latency.results[n.id] ??
+                                (n.enabled && (!selected || pinned)
+                                  ? "Замерить"
+                                  : ""))}
+                        </button>
                         <button
                           className="pin"
                           disabled={!n.enabled}
@@ -564,6 +707,8 @@ function App() {
                   </form>
                 ))}
             </>
+          ) : page === 3 ? (
+            <Settings />
           ) : (
             <form
               key={JSON.stringify(data.routes)}

@@ -1,11 +1,11 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 #veyra {
-  --bg: #10131b;
-  --panel: #191f2c;
-  --line: #30394a;
-  --ink: #eef2ff;
-  --muted: #a3b2cc;
-  --accent: #859cff;
+  --bg: var(--mavxa-bg, #10131b);
+  --panel: var(--mavxa-surface, #191f2c);
+  --line: var(--mavxa-border, #30394a);
+  --ink: var(--mavxa-text, #eef2ff);
+  --muted: var(--mavxa-muted, #a3b2cc);
+  --accent: var(--mavxa-accent, #859cff);
   background: var(--bg);
   color: var(--ink);
   font:
@@ -14,12 +14,12 @@
   min-height: 90vh;
   color-scheme: dark;
   @media (prefers-color-scheme: light) {
-    --bg: #f4f7fa;
-    --panel: white;
-    --line: #dce4ea;
-    --ink: #142934;
-    --muted: #536875;
-    --accent: #3455c7;
+    --bg: var(--mavxa-bg, #f4f7fa);
+    --panel: var(--mavxa-surface, white);
+    --line: var(--mavxa-border, #dce4ea);
+    --ink: var(--mavxa-text, #142934);
+    --muted: var(--mavxa-muted, #536875);
+    --accent: var(--mavxa-accent, #3455c7);
     color-scheme: light;
   }
   & * {
@@ -172,7 +172,7 @@
     appearance: none;
     cursor: pointer;
     border: none;
-    background: #617080;
+    background: var(--muted);
     border-radius: 30px;
     width: 40px;
     height: 24px;
@@ -192,11 +192,11 @@
     content: "";
     width: 18px;
     height: 18px;
-    background: white;
+    background: var(--bg);
     border-radius: 50%;
   }
   & input[role="switch"]:checked {
-    background: #5975df;
+    background: var(--accent);
   }
   & input[role="switch"]:checked:before {
     transform: translateX(16px);
@@ -263,7 +263,7 @@
     display: inline-block;
     width: 8px;
     height: 8px;
-    background: #31cc9b;
+    background: var(--accent);
     border-radius: 50%;
     margin-right: 8px;
   }
@@ -304,7 +304,7 @@
   }
   & .node {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 96px auto auto;
     gap: 16px;
     align-items: center;
     border: 1px solid var(--line);
@@ -504,4 +504,162 @@
       padding: 6px;
     }
   }
+
+  & .shell {
+    display: block;
+    background: var(--bg);
+    min-height: 0;
+  }
+  & .workspace {
+    border: 0;
+    padding: 16px 0;
+  }
+  & .brand {
+    padding: 8px 0 12px;
+  }
+  & nav,
+  & .checks,
+  & .undo,
+  & .settings label {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  & nav {
+    justify-content: start;
+    padding: 0;
+    border-bottom: 1px solid var(--line);
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  & nav button {
+    width: auto;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    border-bottom: 2px solid transparent;
+    padding: 8px 12px;
+  }
+  & nav button[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: none;
+  }
+  & .undo,
+  & .settings label {
+    justify-content: space-between;
+  }
+  & .undo button,
+  & .settings select {
+    width: auto;
+  }
+  & .settings label {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  & .settings {
+    max-width: 760px;
+  }
+  & .filters {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+    gap: 8px;
+  }
+  & .filters select {
+    font-size: 13px;
+    background: var(--panel);
+    padding: 6px 8px;
+    min-height: 40px;
+  }
+  & .checks {
+    margin-top: 12px;
+  }
+  & .checks button {
+    color: var(--accent);
+    background: var(--tint);
+  }
+  & .latency {
+    font-variant-numeric: tabular-nums;
+    color: var(--accent);
+    background: none;
+    border: none;
+    padding: 4px;
+    font-size: 12px;
+  }
+  & .latency:empty {
+    visibility: hidden;
+  }
+  & button.accent {
+    background: var(--mavxa-fill, var(--accent));
+    color: var(--mavxa-on-fill, var(--bg));
+  }
+  & input::placeholder,
+  & textarea::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+  & .overview,
+  & form {
+    border-radius: 10px;
+  }
+  & .tools,
+  & .overview {
+    margin-bottom: 16px;
+  }
+  & .node {
+    gap: 10px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    & button,
+    & input[role="switch"]:before {
+      transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    & button:enabled:active {
+      transform: scale(0.98);
+    }
+  }
+  @container (max-width:900px) {
+    & .filters {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @container (max-width:760px) {
+    & .latency {
+      grid-column: 1;
+      grid-row: 3;
+      justify-self: start;
+      min-height: 28px;
+      padding: 0 4px;
+    }
+    & .latency:empty {
+      display: none;
+    }
+    & .node {
+      gap: 4px 8px;
+    }
+    & .node input,
+    & .pin {
+      grid-row: 1/4;
+    }
+  }
+  @container (max-width:540px) {
+    & .filters,
+    & nav {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    & nav button {
+      justify-content: center;
+    }
+    & .checks {
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    & .overview div {
+      padding: 0 8px;
+    }
+  }
+}
+:root[data-color-scheme] #veyra {
+  color-scheme: inherit;
+  --mavxa-on-fill: #09090b;
 }

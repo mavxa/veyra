@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 try {
-  for (const width of [320, 390, 1280, 1440]) {
+  for (const width of [320, 390, 768, 1024, 1440]) {
     const state = mkdtempSync(resolve(tmpdir(), "veyra-test-"));
     try {
       function cli(action, r = {}) {
@@ -48,6 +48,18 @@ try {
       });
       assert.equal(seed.outbounds, 3);
       await page.addInitScript(() => {
+        window.veyraProbe = async () => ({ ms: 172 });
+        window.veyraSettings = async () => ({
+          iface: "br-lan",
+          ip: "192.168.2.1",
+          lan: true,
+          dns: true,
+          quic: false,
+          ntp: false,
+          interval: 10,
+          failures: 2,
+        });
+        window.veyraConfigure = async (payload) => JSON.parse(payload);
         window.veyraMetrics = async () => ({
           running: true,
           sockets: 18,
@@ -89,6 +101,21 @@ try {
       await button("Открепить DE Berlin").waitFor();
       await button("Автовыбор").click();
       await button("Закрепить DE Berlin").waitFor();
+      await button("Проверить все").click();
+      await page.getByText("172 мс").first().waitFor();
+      await page.getByLabel("Все страны").selectOption("DE");
+      assert.equal(await page.locator(".node").count(), 1);
+      await button("Сбросить").click();
+      await button("Настройки").click();
+      await page.getByLabel("Интервал проверок, с").selectOption("15");
+      await button("Сохранить настройки").click();
+      await page.getByText(/Сохранено в UCI/).waitFor();
+      await button("Серверы").click();
+      assert(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
       if (process.env.PREVIEW)
         await page.screenshot({
           path: process.env.PREVIEW + "-" + width + ".png",
