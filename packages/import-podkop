@@ -1,0 +1,24 @@
+#!/bin/sh
+# Read-only preview. No subscription data or UCI writes.
+set -eu
+umask 077
+fail(){ echo '{"error":"import failed"}';exit 0; }
+[ "$(uci -q get podkop.main.connection_type)" = proxy ] || fail
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+cd "$dir"
+for key in user_domains user_subnets;do
+ uci -q get "podkop.main.$key" >"$key" || :
+done
+echo '{"rules":[]}' >empty.json
+for name in $(uci -q get podkop.main.community_lists || :);do
+ case "$name" in ''|*[!a-zA-Z0-9_-]*) fail;;esac
+ curl -qfsSL --proto '=https' --max-time 8 --max-filesize 5000000 "https://github.com/itdoginfo/allow-domains/releases/latest/download/$name.srs" -o list.srs || fail
+ sing-box rule-set decompile list.srs -o "list-$name.json" >/dev/null 2>&1 || fail
+done
+jq -es --rawfile domains user_domains --rawfile ips user_subnets '
+ def words: split("\n")|map(split(" ")[])|map(select(length>0));
+ [.[].rules[]] as $r |
+ select(all($r[]; (keys-["domain_suffix","ip_cidr"])==[])) |
+ {proxy:((($domains|words)+[$r[].domain_suffix[]?])|unique),
+ networks:((($ips|words)+[$r[].ip_cidr[]?])|unique)}' ./*.json || fail

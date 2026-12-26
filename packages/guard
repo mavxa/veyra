@@ -43,6 +43,10 @@ while :; do
   if [ "$failures" -ge "$limit" ];then
    "$network" down
    active=0
+   if [ -s "$run/choice" ];then
+    xray api bo -s 127.0.0.1:10990 -b auto -r >/dev/null 2>&1 || :
+    rm -f "$run/choice"
+   fi
    status bypass
   else
    status checking

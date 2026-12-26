@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+umask 077
+cd /var/run/veyra
+base=/usr/libexec/veyra
+while :; do
+ sleep 10
+ jq -e '.api and .routing.balancers' active.json >/dev/null 2>&1 || continue
+ size=$(uci -q get veyra.main.parallel || echo 5)
+ case "$size" in 1|3|5|10) ;; *) size=5;; esac
+ jq -c --argjson n "$size" '[.outbounds[].tag|select(startswith("node-"))|.[5:]] as $ids|range(0;$ids|length;$n) as $i|{ids:$ids[$i:$i+$n]}' active.json |
+ while read -r batch;do
+  printf '%s' "$batch" | "$base/probe" >/dev/null || :
+  sleep 1
+ done
+ now=$(date +%s)
+ old='';since=0
+ if [ -s choice ];then read -r old since <choice;fi
+ best=$(jq -r --slurpfile history history.json --arg current "$old" --argjson now "$now" --argjson age "$((now-since))" -f "$base/rank.jq" active.json) || continue
+ if [ -n "$best" ];then
+  if xray api bo -s 127.0.0.1:10990 -b auto "node-$best" >/dev/null;then
+   [ "$old" = "$best" ] || echo "$best $now" >choice
+  fi
+ else
+  xray api bo -s 127.0.0.1:10990 -b auto -r >/dev/null || :
+  rm -f choice
+ fi
+ sleep 290
+done

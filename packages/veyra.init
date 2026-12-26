@@ -3,8 +3,9 @@ USE_PROCD=1
 START=95
 
 start_service() {
-    local enabled lan bind bind6 dns
+    local stable enabled lan bind bind6 dns
     config_load veyra
+    config_get_bool stable main stable 1
     config_get lan main interface
     config_get_bool enabled main lan_enabled 1
     [ "$enabled" = 1 ] || lan=""
@@ -14,14 +15,16 @@ start_service() {
     unset VEYRA_TPROXY_BIND VEYRA_TPROXY6
     if [ -n "$lan" ];then
         [ -n "$bind" ] || return 1
+        if nft list table inet PodkopTable >/dev/null 2>&1;then return 1;fi
         export VEYRA_TPROXY_BIND="$bind"
         [ -z "$bind6" ] || export VEYRA_TPROXY6="$bind6"
     fi
     /usr/bin/veyra check >/dev/null || return 1
     procd_open_instance core
     procd_set_param command /usr/bin/veyra run
+    procd_set_param env VEYRA_STABLE="$stable"
     if [ -n "$lan" ];then
-        procd_set_param env VEYRA_TPROXY_BIND="$bind"
+        procd_append_param env VEYRA_TPROXY_BIND="$bind"
         [ -z "$bind6" ] || procd_append_param env VEYRA_TPROXY6="$bind6"
     fi
     procd_set_param respawn 3600 5 3
@@ -31,6 +34,12 @@ start_service() {
         procd_set_param command /usr/libexec/veyra/guard
         procd_set_param env VEYRA_LAN="$lan" VEYRA_TPROXY_BIND="$bind" VEYRA_TPROXY6="$bind6" VEYRA_DNS="$dns"
         procd_set_param respawn 3600 5 3
+        procd_close_instance
+    fi
+    if [ "$stable" = 1 ];then
+        procd_open_instance stable
+        procd_set_param command /usr/libexec/veyra/stable
+        procd_set_param respawn
         procd_close_instance
     fi
     procd_open_instance refresh
