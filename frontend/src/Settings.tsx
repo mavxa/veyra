@@ -1,3 +1,4 @@
+import { t } from "./lang";
 import { useEffect, useState } from "react";
 type Options = {
   iface: string;
@@ -24,9 +25,12 @@ export function Settings() {
     window
       .veyraSettings?.()
       .then(set)
-      .catch(() => note("Не удалось прочитать UCI"));
+      .catch(() => note(t("Не удалось прочитать UCI", "Could not read UCI")));
   }, []);
-  if (!options) return <p>{message || "Загрузка настроек…"}</p>;
+  if (!options)
+    return (
+      <p>{message || t("Загрузка настроек…", "Loading settings\u2026")}</p>
+    );
   return (
     <form
       className="settings"
@@ -40,25 +44,55 @@ export function Settings() {
           if (response.error) throw Error();
           set(response);
           note(
-            "Сохранено в UCI. Нажмите «Применить каталог» для перезапуска Veyra.",
+            t(
+              "Сохранено в UCI. Нажмите «Применить каталог» для перезапуска Veyra.",
+              "Saved to UCI. Choose Apply catalog to restart Veyra.",
+            ),
           );
         } catch {
-          note("Не удалось сохранить настройки. Проверьте конфигурацию LAN.");
+          note(
+            t(
+              "Не удалось сохранить настройки. Проверьте конфигурацию LAN.",
+              "Could not save settings. Check LAN configuration.",
+            ),
+          );
         } finally {
           wait(false);
         }
       }}
     >
-      <h2>Локальная сеть</h2>
+      <h2>{t("Локальная сеть", "Local network")}</h2>
       <span>
-        {options.iface || "Интерфейс не задан"} {options.ip}
+        {options.iface || t("Интерфейс не задан", "No interface configured")}{" "}
+        {options.ip}
       </span>
       {(
         [
-          ["lan", "Направлять трафик LAN через Xray"],
-          ["dns", "Перенаправлять DNS на роутер (порт 53)"],
-          ["quic", "Блокировать UDP 443 (QUIC, IPv4)"],
-          ["ntp", "Направлять NTP напрямую (UDP 123)"],
+          [
+            "lan",
+            t(
+              "Направлять трафик LAN через Xray",
+              "Route LAN traffic through Xray",
+            ),
+          ],
+          [
+            "dns",
+            t(
+              "Перенаправлять DNS на роутер (порт 53)",
+              "Redirect DNS to router (port 53)",
+            ),
+          ],
+          [
+            "quic",
+            t("Блокировать UDP 443 (QUIC, IPv4)", "Block UDP 443 (QUIC, IPv4)"),
+          ],
+          [
+            "ntp",
+            t(
+              "Направлять NTP напрямую (UDP 123)",
+              "Route NTP directly (UDP 123)",
+            ),
+          ],
         ] as const
       ).map(([key, title]) => (
         <label key={key}>
@@ -72,15 +106,28 @@ export function Settings() {
           />
         </label>
       ))}
-      <h2>Контроль связи</h2>
+      <h2>{t("Контроль связи", "Health checks")}</h2>
       <span>
-        При сбое трафик пойдёт напрямую до восстановления прокси. Отключение LAN
-        оставит только локальный SOCKS.
+        {t(
+          "При сбое трафик пойдёт напрямую до восстановления прокси. Отключение LAN оставит только локальный SOCKS.",
+          "Traffic goes direct during outages. Disabling LAN leaves only local SOCKS.",
+        )}
       </span>
       {(
         [
-          ["interval", "Интервал проверок, с", [5, 10, 15]],
-          ["failures", "Ошибок подряд до обхода прокси", [2, 3, 4]],
+          [
+            "interval",
+            t("Интервал проверок, с", "Probe interval, seconds"),
+            [5, 10, 15],
+          ],
+          [
+            "failures",
+            t(
+              "Ошибок подряд до обхода прокси",
+              "Failures before direct fallback",
+            ),
+            [2, 3, 4],
+          ],
         ] as const
       ).map(([key, title, values]) => (
         <label key={key}>
@@ -97,7 +144,7 @@ export function Settings() {
         </label>
       ))}
       <button className="accent" disabled={saving || !options.iface}>
-        Сохранить настройки
+        {t("Сохранить настройки", "Save settings")}
       </button>
       <span aria-live="polite">{message}</span>
     </form>

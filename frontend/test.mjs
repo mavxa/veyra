@@ -135,6 +135,41 @@ try {
       await button("Сохранить маршруты").click();
       await page.getByRole("status").waitFor();
       assert.deepEqual(cli("list").routes.block, ["ads.example.org"]);
+      await page.evaluate(() =>
+        sessionStorage.setItem(
+          "veyra:traffic",
+          JSON.stringify({
+            time: Date.now(),
+            value: { bytes: 4411200, time: Date.now(), rates: [10, 20, 5] },
+          }),
+        ),
+      );
+      await page.route("https://veyra.test/", async (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          body: (await Bun.file("dist/index.html").text()).replace(
+            'lang="ru"',
+            'lang="en"',
+          ),
+        }),
+      );
+      await page.reload();
+      await button("Servers").waitFor();
+      await page.getByText("172 ms").first().waitFor();
+      assert.equal(
+        await page.getByLabel("Sort", { exact: true }).inputValue(),
+        "ms",
+      );
+      await page.locator(".trend polyline").waitFor();
+      await page.addStyleTag({
+        content: ":root{--mavxa-accent:rgb(23, 100, 54)}",
+      });
+      assert.equal(
+        await page
+          .locator(".brand rect")
+          .evaluate((el) => getComputedStyle(el).fill),
+        "rgb(23, 100, 54)",
+      );
       await page.close();
       console.log(width, "ok");
     } finally {

@@ -7,7 +7,7 @@ mkdir -p dist
 package(){
  local name=$1 arch=$2 depends=$3
  install -Dm644 LICENSE "$root/$arch/usr/share/licenses/$name/LICENSE"
- "$STAGING_DIR_HOST/bin/fakeroot" -- bash -c 'chown -R 0:0 "$1" && shift && exec "$@"' _ "$root/$arch" "$STAGING_DIR_HOST/bin/apk" mkpkg --files "$root/$arch" --info "name:$name" --info "version:0.1.0_alpha1-r7" --info "arch:$arch" --info "license:MIT" --info "depends:$depends" --info "description:Veyra proxy manager" --output "dist/$name-0.1.0_alpha1-r7.$arch.apk"
+ "$STAGING_DIR_HOST/bin/fakeroot" -- bash -c 'chown -R 0:0 "$1" && shift && exec "$@"' _ "$root/$arch" "$STAGING_DIR_HOST/bin/apk" mkpkg --files "$root/$arch" --info "name:$name" --info "version:0.1.0_alpha1-r8" --info "arch:$arch" --info "license:MIT" --info "depends:$depends" --info "description:Veyra proxy manager" --output "dist/$name-0.1.0_alpha1-r8.$arch.apk"
 }
 for cpu in x86_64 aarch64; do
  arch=$cpu

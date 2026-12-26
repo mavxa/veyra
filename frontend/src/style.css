@@ -1,11 +1,23 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 #veyra {
-  --bg: var(--mavxa-bg, #10131b);
-  --panel: var(--mavxa-surface, #191f2c);
-  --line: var(--mavxa-border, #30394a);
-  --ink: var(--mavxa-text, #eef2ff);
-  --muted: var(--mavxa-muted, #a3b2cc);
-  --accent: var(--mavxa-accent, #859cff);
+  --bg: var(--mavxa-bg, var(--background-color-high, var(--color-bg, #10131b)));
+  --panel: var(
+    --mavxa-surface,
+    var(--background-color-medium, var(--color-bg-elevated, #191f2c))
+  );
+  --line: var(
+    --mavxa-border,
+    var(--border-color-high, var(--color-border-strong, #30394a))
+  );
+  --ink: var(--mavxa-text, var(--text-color-high, var(--color-text, #eef2ff)));
+  --muted: var(
+    --mavxa-muted,
+    var(--text-color-medium, var(--color-text-secondary, #a3b2cc))
+  );
+  --accent: var(
+    --mavxa-accent,
+    var(--primary-color-high, var(--color-primary, #859cff))
+  );
   background: var(--bg);
   color: var(--ink);
   font:
@@ -14,12 +26,30 @@
   min-height: 90vh;
   color-scheme: dark;
   @media (prefers-color-scheme: light) {
-    --bg: var(--mavxa-bg, #f4f7fa);
-    --panel: var(--mavxa-surface, white);
-    --line: var(--mavxa-border, #dce4ea);
-    --ink: var(--mavxa-text, #142934);
-    --muted: var(--mavxa-muted, #536875);
-    --accent: var(--mavxa-accent, #3455c7);
+    --bg: var(
+      --mavxa-bg,
+      var(--background-color-high, var(--color-bg, #f4f7fa))
+    );
+    --panel: var(
+      --mavxa-surface,
+      var(--background-color-medium, var(--color-bg-elevated, white))
+    );
+    --line: var(
+      --mavxa-border,
+      var(--border-color-high, var(--color-border-strong, #dce4ea))
+    );
+    --ink: var(
+      --mavxa-text,
+      var(--text-color-high, var(--color-text, #142934))
+    );
+    --muted: var(
+      --mavxa-muted,
+      var(--text-color-medium, var(--color-text-secondary, #536875))
+    );
+    --accent: var(
+      --mavxa-accent,
+      var(--primary-color-high, var(--color-primary, #3455c7))
+    );
     color-scheme: light;
   }
   & * {
@@ -424,9 +454,15 @@
       font-size: 12px;
     }
     & .tools .accent svg,
-    & .pin span,
-    & .trend {
+    & .pin span {
       display: none;
+    }
+    & .trend {
+      display: block;
+      position: static;
+      width: 100%;
+      height: 22px;
+      margin-top: 4px;
     }
     & .overview {
       grid-template-columns: 1fr 1fr;
@@ -662,4 +698,17 @@
 :root[data-color-scheme] #veyra {
   color-scheme: inherit;
   --mavxa-on-fill: #09090b;
+}
+
+:root[data-darkmode="false"]:not([data-color-scheme]) #veyra {
+  color-scheme: light;
+}
+:root[data-darkmode="true"]:not([data-color-scheme]) #veyra {
+  color-scheme: dark;
+}
+#veyra :is(h2, small, button, input, select, textarea) {
+  font-family: inherit;
+}
+#veyra .node {
+  text-shadow: none;
 }

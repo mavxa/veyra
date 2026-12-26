@@ -1,4 +1,5 @@
-import {read,save} from "./history";
+import { t } from "./lang";
+import { read, save } from "./history";
 import { Settings } from "./Settings";
 import { useLatency } from "./useLatency";
 import { useEffect, useState } from "react";
@@ -53,16 +54,31 @@ const split = (s: string) =>
     .split(/[,\n]/)
     .map((v) => v.trim())
     .filter(Boolean);
-const label = (s: string) => (s === "@manual" ? "Мои ключи" : s);
-const tabs = ["Серверы", "Источники", "Маршруты", "Настройки"];
+const label = (s: string) => (s === "@manual" ? t("Мои ключи", "My keys") : s);
+const tabs = [
+  t("Серверы", "Servers"),
+  t("Источники", "Sources"),
+  t("Маршруты", "Routing"),
+  t("Настройки", "Settings"),
+];
 const errors: Record<string, string> = {
-  "no eligible servers":
+  "no eligible servers": t(
     "Оставьте хотя бы один доступный узел. Если закреплён сервер, сначала включите автовыбор.",
-  "Xray rejected candidate":
+    "Keep at least one available server. Unpin the selected server first.",
+  ),
+  "Xray rejected candidate": t(
     "Xray отклонил конфигурацию. Изменения не записаны.",
-  "Xray unavailable": "Не найден исполняемый файл Xray.",
-  "invalid domain": "Укажите домены без протокола и пути.",
-  "no backup": "Предыдущей версии пока нет.",
+    "Xray rejected the configuration. Changes were not saved.",
+  ),
+  "Xray unavailable": t(
+    "Не найден исполняемый файл Xray.",
+    "Xray executable not found.",
+  ),
+  "invalid domain": t(
+    "Укажите домены без протокола и пути.",
+    "Enter domains without scheme or path.",
+  ),
+  "no backup": t("Предыдущей версии пока нет.", "No previous version yet."),
 };
 
 const icons = {
@@ -95,9 +111,12 @@ function Icon({ path }: { path: string }) {
   );
 }
 const reasons: Record<string, string> = {
-  excluded: "Исключён правилами",
-  chain: "Нужна цепочка",
-  "unsupported options": "Параметры не поддерживаются",
+  excluded: t("Исключён правилами", "Excluded by policy"),
+  chain: t("Нужна цепочка", "Chain required"),
+  "unsupported options": t(
+    "Параметры не поддерживаются",
+    "Unsupported options",
+  ),
 };
 function App() {
   const [data, set] = useState<State>({
@@ -125,11 +144,19 @@ function App() {
       set(result);
       if (action !== "list")
         note(
-          "Каталог сохранён. Нажмите «Применить каталог», чтобы перезапустить Veyra.",
+          t(
+            "Каталог сохранён. Нажмите «Применить каталог», чтобы перезапустить Veyra.",
+            "Catalog saved. Choose Apply catalog to restart Veyra.",
+          ),
         );
       return true;
     } catch {
-      note("Нет ответа от LuCI. Перечитайте каталог перед повтором.");
+      note(
+        t(
+          "Нет ответа от LuCI. Перечитайте каталог перед повтором.",
+          "LuCI did not respond. Reload the catalog before retrying.",
+        ),
+      );
       return false;
     } finally {
       wait(false);
@@ -138,13 +165,17 @@ function App() {
   useEffect(() => {
     void run("list");
   }, []);
-  const [rates, setRates] = useState<number[]>(()=>read<{rates:number[]}>("traffic")?.rates??[]);
+  const [rates, setRates] = useState<number[]>(
+    () => read<{ rates: number[] }>("traffic")?.rates ?? [],
+  );
   const [metrics, stats] =
     useState<Awaited<ReturnType<NonNullable<Window["veyraMetrics"]>>>>();
   useEffect(() => {
     const load = window.veyraMetrics;
     if (!load) return;
-    let previous=read<{bytes:number;time:number;rates:number[]}>("traffic");
+    let previous = read<{ bytes: number; time: number; rates: number[] }>(
+      "traffic",
+    );
     let cancelled = false;
     async function poll() {
       try {
@@ -153,19 +184,28 @@ function App() {
         stats(response);
         const { bytes } = response,
           time = Date.now();
-        if(bytes==null)return
-        const elapsed=previous?time-previous.time:0
-        if(previous&&bytes>=previous.bytes&&elapsed>=1000&&elapsed<=30000){
-          const rate=(bytes-previous.bytes)*1000/elapsed
-          previous={bytes,time,rates:[...previous.rates.slice(-29),rate]}
-        }else if(!previous||bytes<previous.bytes)previous={bytes,time,rates:[]}
-        else previous={bytes,time,rates:previous.rates}
-        save("traffic",previous)
-        setRates(previous.rates)
+        if (bytes == null) return;
+        const elapsed = previous ? time - previous.time : 0;
+        if (
+          previous &&
+          bytes >= previous.bytes &&
+          elapsed >= 1000 &&
+          elapsed <= 30000
+        ) {
+          const rate = ((bytes - previous.bytes) * 1000) / elapsed;
+          previous = {
+            bytes,
+            time,
+            rates: [...previous.rates.slice(-29), rate],
+          };
+        } else if (!previous || bytes < previous.bytes)
+          previous = { bytes, time, rates: [] };
+        else previous = { bytes, time, rates: previous.rates };
+        save("traffic", previous);
+        setRates(previous.rates);
       } catch {
         if (!cancelled) {
           stats(undefined);
-
         }
       }
     }
@@ -212,13 +252,15 @@ function App() {
             off: n.eligible && !n.enabled,
             excluded: !n.eligible,
             ok: isFinite(ms(n)),
-            fail: latency.results[n.id] === "Нет ответа",
+            fail: latency.results[n.id] === t("Нет ответа", "No reply"),
           } as Record<string, boolean>
         )[filter.state]),
   );
   if (filter.sort === "ms") visible.sort((a, b) => ms(a) - ms(b));
   if (filter.sort === "name")
-    visible.sort((a, b) => a.name.localeCompare(b.name, "ru"));
+    visible.sort((a, b) =>
+      a.name.localeCompare(b.name, document.documentElement.lang || undefined),
+    );
   const groups = data.sources
     .map((source) => ({
       source,
@@ -230,10 +272,10 @@ function App() {
     .map((n) => n.id);
   const peak = Math.max(1, ...rates);
   const lan: Record<string, string> = {
-    active: "включён",
-    expired: "таймаут",
-    checking: "проверка",
-    unknown: "нет данных",
+    active: t("включён", "active"),
+    expired: t("таймаут", "expired"),
+    checking: t("проверка", "checking"),
+    unknown: t("нет данных", "unknown"),
   };
   return (
     <div className="shell">
@@ -244,7 +286,7 @@ function App() {
         </svg>
         <strong>Veyra</strong>
       </div>
-      <nav aria-label="Разделы Veyra">
+      <nav aria-label={t("Разделы Veyra", "Veyra sections")}>
         {tabs.map((t, i) => (
           <button key={t} aria-pressed={page === i} onClick={() => go(i)}>
             {t}
@@ -259,16 +301,16 @@ function App() {
               <Icon path={icons.search} />
               <input
                 type="search"
-                aria-label="Поиск сервера"
-                placeholder="Поиск сервера…"
+                aria-label={t("Поиск сервера", "Find server")}
+                placeholder={t("Поиск сервера…", "Find server\u2026")}
                 value={q}
                 onChange={(e) => search(e.target.value)}
               />
             </label>
           )}
           <button
-            title="Перечитать каталог"
-            aria-label="Перечитать каталог"
+            title={t("Перечитать каталог", "Reload catalog")}
+            aria-label={t("Перечитать каталог", "Reload catalog")}
             disabled={busy || !request}
             onClick={() => run("list")}
           >
@@ -281,7 +323,10 @@ function App() {
               onClick={async () => {
                 if (
                   !confirm(
-                    "Запустить или перезапустить Veyra? Текущие соединения прервутся.",
+                    t(
+                      "Запустить или перезапустить Veyra? Текущие соединения прервутся.",
+                      "Start or restart Veyra? Current connections will be interrupted.",
+                    ),
                   )
                 )
                   return;
@@ -290,61 +335,76 @@ function App() {
                   const result = await window.veyraApply!();
                   note(
                     result.started
-                      ? "Запуск запрошен. Проверьте статус Xray."
-                      : "Не удалось запустить Veyra.",
+                      ? t(
+                          "Запуск запрошен. Проверьте статус Xray.",
+                          "Start requested. Check Xray status.",
+                        )
+                      : t(
+                          "Не удалось запустить Veyra.",
+                          "Could not start Veyra.",
+                        ),
                   );
                 } catch {
-                  note("Нет ответа службы.");
+                  note(t("Нет ответа службы.", "Service did not respond."));
                 } finally {
                   wait(false);
                 }
               }}
             >
               <Icon path={icons.apply} />
-              Применить каталог
+              {t("Применить каталог", "Apply catalog")}
             </button>
           )}
         </div>
-        {!request && <p>Для управления откройте Veyra через LuCI.</p>}
+        {!request && (
+          <p>
+            {t(
+              "Для управления откройте Veyra через LuCI.",
+              "Open Veyra in LuCI to manage it.",
+            )}
+          </p>
+        )}
         {msg && <p role="status">{msg}</p>}
         <fieldset disabled={busy || !request}>
           {page === 0 ? (
             <>
               <section className="overview">
                 <div>
-                  <small>Статус Xray</small>
+                  <small>{t("Статус Xray", "Xray status")}</small>
                   <b className={metrics?.running ? "running" : ""}>
                     {!metrics
-                      ? "Нет данных"
+                      ? t("Нет данных", "No data")
                       : metrics.running
-                        ? "Xray запущен"
-                        : "Xray остановлен"}
+                        ? t("Xray запущен", "Xray running")
+                        : t("Xray остановлен", "Xray stopped")}
                   </b>
                   {metrics && (
                     <span>
-                      Сокеты · {metrics.sockets}　LAN ·{" "}
-                      {lan[metrics.mode] || metrics.mode || "отключён"}
+                      {t("Сокеты ·", "Sockets \u00b7")} {metrics.sockets}　LAN ·{" "}
+                      {lan[metrics.mode] ||
+                        metrics.mode ||
+                        t("отключён", "off")}
                     </span>
                   )}
                 </div>
                 <div>
-                  <small>Трафик LAN</small>
+                  <small>{t("Трафик LAN", "LAN traffic")}</small>
                   <b>
                     {metrics?.bytes != null
-                      ? (metrics.bytes / 1048576).toFixed(2) + " МиБ"
-                      : "Нет данных"}
+                      ? (metrics.bytes / 1048576).toFixed(2) + t(" МиБ", " MiB")
+                      : t("Нет данных", "No data")}
                   </b>
                   <span>
                     {metrics?.packets != null
-                      ? metrics.packets + " пакетов"
-                      : "Нет счётчика"}
+                      ? metrics.packets + t(" пакетов", " packets")
+                      : t("Нет счётчика", "No counter")}
                   </span>
                   {rates.length > 1 && (
                     <svg
                       className="trend"
                       viewBox="0 0 200 40"
                       preserveAspectRatio="none"
-                      aria-label="Скорость трафика LAN"
+                      aria-label={t("Скорость трафика LAN", "LAN traffic rate")}
                     >
                       <polyline
                         fill="none"
@@ -364,34 +424,36 @@ function App() {
                   )}
                 </div>
                 <div>
-                  <small>Выбор в каталоге</small>
-                  <b>{selected?.name ?? "Автовыбор"}</b>
+                  <small>{t("Выбор в каталоге", "Catalog selection")}</small>
+                  <b>{selected?.name ?? t("Автовыбор", "Automatic")}</b>
                   <span>
-                    {data.outbounds} из {data.nodes.length} ·{" "}
+                    {data.outbounds} {t("из", "of")} {data.nodes.length} ·{" "}
                     {selected
-                      ? "Закреплён"
+                      ? t("Закреплён", "Pinned")
                       : data.outbounds > 1
                         ? "leastPing"
                         : data.outbounds
-                          ? "Один узел"
-                          : "Нет узлов"}
+                          ? t("Один узел", "Single server")
+                          : t("Нет узлов", "No servers")}
                   </span>
                   {selected && (
                     <button onClick={() => run("select", { id: "auto" })}>
-                      Автовыбор
+                      {t("Автовыбор", "Automatic")}
                     </button>
                   )}
                 </div>
               </section>
               {!data.sources.length && (
                 <section>
-                  <h2>Первое подключение</h2>
+                  <h2>{t("Первое подключение", "First connection")}</h2>
                   <p>
-                    Добавьте ссылку на подписку или ручной ключ VLESS или
-                    Trojan.
+                    {t(
+                      "Добавьте ссылку на подписку или ручной ключ VLESS или Trojan.",
+                      "Add a subscription URL or a VLESS or Trojan key.",
+                    )}
                   </p>
                   <button className="accent" onClick={() => go(1)}>
-                    Добавить источник
+                    {t("Добавить источник", "Add source")}
                   </button>
                 </section>
               )}
@@ -401,9 +463,9 @@ function App() {
                   <div className="filters">
                     {(
                       [
-                        ["region", "Все страны"],
-                        ["transport", "Транспорт"],
-                        ["source", "Источники"],
+                        ["region", t("Все страны", "All countries")],
+                        ["transport", t("Транспорт", "Transport")],
+                        ["source", t("Источники", "Sources")],
                       ] as const
                     ).map(([key, title]) => (
                       <select
@@ -429,31 +491,43 @@ function App() {
                       </select>
                     ))}
                     <select
-                      aria-label="Состояние"
+                      aria-label={t("Состояние", "State")}
                       value={filter.state}
                       onChange={(e) =>
                         change({ ...filter, state: e.target.value })
                       }
                     >
-                      <option value="">Все состояния</option>
-                      <option value="on">Включены</option>
-                      <option value="off">Отключены</option>
-                      <option value="excluded">Недоступны</option>
-                      <option value="ok">Ответили</option>
-                      <option value="fail">Нет ответа</option>
+                      <option value="">
+                        {t("Все состояния", "All states")}
+                      </option>
+                      <option value="on">{t("Включены", "Enabled")}</option>
+                      <option value="off">{t("Отключены", "Disabled")}</option>
+                      <option value="excluded">
+                        {t("Недоступны", "Unavailable")}
+                      </option>
+                      <option value="ok">{t("Ответили", "Responding")}</option>
+                      <option value="fail">
+                        {t("Нет ответа", "No reply")}
+                      </option>
                     </select>
                     <select
-                      aria-label="Сортировка"
+                      aria-label={t("Сортировка", "Sort")}
                       value={filter.sort}
                       onChange={(e) =>
                         change({ ...filter, sort: e.target.value })
                       }
                     >
-                      <option value="">По умолчанию</option>
-                      <option value="ms">По задержке</option>
-                      <option value="name">По названию</option>
+                      <option value="">
+                        {t("По умолчанию", "Original order")}
+                      </option>
+                      <option value="ms">
+                        {t("По задержке", "Lowest latency")}
+                      </option>
+                      <option value="name">
+                        {t("По названию", "By name")}
+                      </option>
                     </select>
-                    <button onClick={reset}>Сбросить</button>
+                    <button onClick={reset}>{t("Сбросить", "Reset")}</button>
                   </div>
                   <div className="checks">
                     <button
@@ -468,22 +542,25 @@ function App() {
                       }
                     >
                       {latency.current
-                        ? "Остановить"
+                        ? t("Остановить", "Stop")
                         : visible.length === data.nodes.length
-                          ? "Проверить все"
-                          : "Проверить выборку"}
+                          ? t("Проверить все", "Test all")
+                          : t("Проверить выборку", "Test filtered")}
                     </button>
                     <span aria-live="polite">
-                      {latency.progress || "HTTPS через Xray"} ·{" "}
-                      {visible.length} из {data.nodes.length}
+                      {latency.progress ||
+                        t("HTTPS через Xray", "HTTPS via Xray")}{" "}
+                      · {visible.length} {t("из", "of")} {data.nodes.length}
                     </span>
                   </div>
                 </>
               )}
               {(query || data.nodes.length > 0) && !groups.length && (
                 <section>
-                  Серверы не найдены{" "}
-                  <button onClick={reset}>Сбросить поиск</button>
+                  {t("Серверы не найдены", "No servers found")}{" "}
+                  <button onClick={reset}>
+                    {t("Сбросить поиск", "Clear search")}
+                  </button>
                 </section>
               )}
               {groups.map(({ source, rows }) => (
@@ -528,17 +605,17 @@ function App() {
                             !n.enabled ||
                             (!!selected && !pinned)
                           }
-                          aria-label={"Проверить " + n.name}
+                          aria-label={t("Проверить ", "Test ") + n.name}
                           title={latency.title(n.id)}
                           onClick={() => latency.check([n.id])}
                         >
                           {latency.current === n.id
-                            ? "Замер…"
+                            ? t("Замер…", "Testing\u2026")
                             : isFinite(ms(n))
-                              ? ms(n) + " мс"
+                              ? ms(n) + t(" мс", " ms")
                               : (latency.results[n.id] ??
                                 (n.enabled && (!selected || pinned)
-                                  ? "Замерить"
+                                  ? t("Замерить", "Test")
                                   : ""))}
                         </button>
                         <button
@@ -546,17 +623,28 @@ function App() {
                           disabled={!n.enabled}
                           aria-pressed={pinned}
                           title={
-                            pinned ? "Вернуть автовыбор" : "Закрепить сервер"
+                            pinned
+                              ? t(
+                                  "Вернуть автовыбор",
+                                  "Restore automatic selection",
+                                )
+                              : t("Закрепить сервер", "Pin server")
                           }
                           aria-label={
-                            (pinned ? "Открепить " : "Закрепить ") + n.name
+                            (pinned
+                              ? t("Открепить ", "Unpin ")
+                              : t("Закрепить ", "Pin ")) + n.name
                           }
                           onClick={() =>
                             run("select", { id: pinned ? "auto" : n.id })
                           }
                         >
                           <Icon path={icons.pin} />
-                          <span>{pinned ? "Выбран" : "Выбрать"}</span>
+                          <span>
+                            {pinned
+                              ? t("Выбран", "Pinned")
+                              : t("Выбрать", "Pin")}
+                          </span>
                         </button>
                         <input
                           type="checkbox"
@@ -594,13 +682,13 @@ function App() {
                         f.reset();
                     }}
                   >
-                    <h2>Подписка</h2>
+                    <h2>{t("Подписка", "Subscription")}</h2>
                     <input
                       name="name"
                       required
                       maxLength={64}
-                      placeholder="Название"
-                      aria-label="Название"
+                      placeholder={t("Название", "Name")}
+                      aria-label={t("Название", "Name")}
                     />
                     <input
                       required
@@ -608,16 +696,21 @@ function App() {
                       type="password"
                       autoComplete="off"
                       placeholder="https://…"
-                      aria-label="Ссылка на подписку"
+                      aria-label={t("Ссылка на подписку", "Subscription URL")}
                     />
                     <input
                       name="device"
                       type="password"
                       autoComplete="off"
-                      placeholder="HWID · UUID, если нужен"
-                      aria-label="HWID для провайдера"
+                      placeholder={t(
+                        "HWID · UUID, если нужен",
+                        "HWID \u00b7 UUID if required",
+                      )}
+                      aria-label={t("HWID для провайдера", "Provider HWID")}
                     />
-                    <button className="accent">Добавить подписку</button>
+                    <button className="accent">
+                      {t("Добавить подписку", "Add subscription")}
+                    </button>
                   </form>
                   <form
                     onSubmit={async (e) => {
@@ -627,19 +720,27 @@ function App() {
                         f.reset();
                     }}
                   >
-                    <h2>Мои ключи</h2>
+                    <h2>{t("Мои ключи", "My keys")}</h2>
                     <textarea
                       name="links"
-                      aria-label="Ключи"
+                      aria-label={t("Ключи", "Keys")}
                       required
                       spellCheck={false}
-                      placeholder="vless:// или trojan:// по одному на строку"
+                      placeholder={t(
+                        "vless:// или trojan:// по одному на строку",
+                        "vless:// or trojan://, one per line",
+                      )}
                     />
-                    <button>Добавить ключи</button>
+                    <button>{t("Добавить ключи", "Add keys")}</button>
                   </form>
                 </>
               ) : (
-                <p>Ввод ключей и подписок доступен через HTTPS.</p>
+                <p>
+                  {t(
+                    "Ввод ключей и подписок доступен через HTTPS.",
+                    "Use HTTPS to enter keys and subscriptions.",
+                  )}
+                </p>
               )}
               {data.sources
                 .filter((s) => !s.manual)
@@ -661,10 +762,12 @@ function App() {
                       {s.name} · {s.count}
                     </h2>
                     <span>
-                      {new Date(s.updated * 1000).toLocaleString(document.documentElement.lang||undefined)}
+                      {new Date(s.updated * 1000).toLocaleString(
+                        document.documentElement.lang || undefined,
+                      )}
                     </span>
                     <label>
-                      Автообновление
+                      {t("Автообновление", "Auto refresh")}
                       <select
                         disabled={!s.online}
                         name="hours"
@@ -672,13 +775,13 @@ function App() {
                       >
                         {[0, 1, 3, 6, 12, 24].map((h) => (
                           <option value={h} key={h}>
-                            {h ? h + " ч" : "Вручную"}
+                            {h ? h + t(" ч", " h") : t("Вручную", "Manual")}
                           </option>
                         ))}
                       </select>
                     </label>
                     <label>
-                      Исключить страны
+                      {t("Исключить страны", "Exclude countries")}
                       <input
                         name="countries"
                         placeholder="RU, CN"
@@ -686,20 +789,22 @@ function App() {
                       />
                     </label>
                     <label>
-                      Исключить по названию
+                      {t("Исключить по названию", "Exclude by name")}
                       <input
                         name="exclude"
-                        placeholder="LTE, обход"
+                        placeholder={t("LTE, обход", "LTE, bypass")}
                         defaultValue={s.exclude.join(", ")}
                       />
                     </label>
-                    <button className="accent">Сохранить правила</button>
+                    <button className="accent">
+                      {t("Сохранить правила", "Save rules")}
+                    </button>
                     {s.online && (
                       <button
                         type="button"
                         onClick={() => run("refresh", { name: s.name })}
                       >
-                        Обновить подписку
+                        {t("Обновить подписку", "Refresh subscription")}
                       </button>
                     )}
                   </form>
@@ -721,14 +826,18 @@ function App() {
                 });
               }}
             >
-              <h2>Доменные правила</h2>
+              <h2>{t("Доменные правила", "Domain rules")}</h2>
               <p>
-                Только для запросов через SOCKS на 127.0.0.1:10808. Блокировка
-                имеет приоритет. Остальные домены идут через прокси.
+                {t(
+                  "Только для запросов через SOCKS на 127.0.0.1:10808. Блокировка имеет приоритет. Остальные домены идут через прокси.",
+                  "SOCKS requests on 127.0.0.1:10808 only. Blocking wins. Other domains use the proxy.",
+                )}
               </p>
               {(["block", "direct"] as const).map((key) => (
                 <label key={key}>
-                  {key === "block" ? "Блокировать" : "Напрямую"}
+                  {key === "block"
+                    ? t("Блокировать", "Block")
+                    : t("Напрямую", "Direct")}
                   <textarea
                     name={key}
                     placeholder="example.org"
@@ -736,22 +845,33 @@ function App() {
                   />
                 </label>
               ))}
-              <button className="accent">Сохранить маршруты</button>
+              <button className="accent">
+                {t("Сохранить маршруты", "Save routes")}
+              </button>
             </form>
           )}
         </fieldset>
       </div>
       <div className="undo">
-        <span>{busy ? "Проверка…" : "Veyra · alpha 1"}</span>
+        <span>
+          {busy ? t("Проверка…", "Checking\u2026") : "Veyra · alpha 1"}
+        </span>
         <button
           disabled={busy || !request}
           onClick={() => {
-            if (confirm("Восстановить предыдущий каталог целиком?"))
+            if (
+              confirm(
+                t(
+                  "Восстановить предыдущий каталог целиком?",
+                  "Restore the entire previous catalog?",
+                ),
+              )
+            )
               void run("rollback");
           }}
         >
           <Icon path={icons.undo} />
-          Откатить изменение
+          {t("Откатить изменение", "Undo change")}
         </button>
       </div>
     </div>
