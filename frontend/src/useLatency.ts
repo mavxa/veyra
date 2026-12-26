@@ -19,7 +19,26 @@ export function useLatency() {
       show(id);
       report(done + " / " + unique.length);
       try {
-        const r = await window.veyraProbe(id);
+        let r = await window.veyraProbe(id);
+        for (let retry = 0; r.error === "busy" && retry < 8; retry++) {
+          report("Ожидание очереди " + done + " / " + unique.length);
+          await new Promise((resolve) => setTimeout(resolve, 750));
+          if (stop.current) break;
+          r = await window.veyraProbe(id);
+        }
+        if (r.error === "busy") {
+          show("");
+          report(
+            (stop.current
+              ? "Остановлено"
+              : "Измеритель занят, повторите позже") +
+              " " +
+              done +
+              " / " +
+              unique.length,
+          );
+          return;
+        }
         const value =
           r.ms ??
           (r.error === "timeout"

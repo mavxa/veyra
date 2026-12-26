@@ -48,7 +48,14 @@ try {
       });
       assert.equal(seed.outbounds, 3);
       await page.addInitScript(() => {
-        window.veyraProbe = async () => ({ ms: 172 });
+        let first = true;
+        window.veyraProbe = async () => {
+          if (first) {
+            first = false;
+            return { error: "busy" };
+          }
+          return { ms: 172 };
+        };
         window.veyraSettings = async () => ({
           iface: "br-lan",
           ip: "192.168.2.1",
