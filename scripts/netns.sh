@@ -24,6 +24,20 @@ ip -6 addr add fd77::1/64 dev lan0 nodad
 peer ip -6 addr add fd77::2/64 dev client0 nodad
 peer ip -6 route add default via fd77::1
 export VEYRA_RUN=$(mktemp -d) VEYRA_LAN=lan0 VEYRA_TPROXY_BIND=10.77.0.1 VEYRA_TPROXY6=fd77::1 VEYRA_DNS=1
+# Separate upstream: the same IP must route differently based on HTTP Host.
+unshare --net sleep 60 &
+wan=$!
+trap 'kill "$client" "$wan" 2>/dev/null || true' EXIT
+sleep .1
+ip link add uplink type veth peer name upstream
+ip link set upstream netns "$wan"
+ip addr add 198.51.100.1/24 dev uplink
+ip link set uplink up
+nsenter -t "$wan" -n ip addr add 198.51.100.2/24 dev upstream
+nsenter -t "$wan" -n ip link set upstream up
+nsenter -t "$wan" -n python3 -m http.server 8081 --bind 198.51.100.2 --directory "$VEYRA_RUN" &
+http=$!
+trap 'kill "$client" "$wan" "$http" 2>/dev/null || true' EXIT
 packages/network up
 packages/network renew
 echo active > "$VEYRA_RUN/health"

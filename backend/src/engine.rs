@@ -77,19 +77,55 @@ pub fn outbound(u: &Url, tag: &str) -> Result<V> {
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Default)]
-#[serde(deny_unknown_fields)]
+#[serde(default, deny_unknown_fields)]
 pub struct Routes {
+    pub proxy: Vec<String>,
+    pub networks: Vec<String>,
+    pub bypass_devices: Vec<String>,
+    pub proxy_devices: Vec<String>,
     pub block: Vec<String>,
     pub direct: Vec<String>,
 }
 impl Routes {
     pub fn validate(&self) -> Result<()> {
-        if self.direct.len() + self.block.len() > 1024 {
+        if self.direct.len()
+            + self.block.len()
+            + self.proxy.len()
+            + self.networks.len()
+            + self.bypass_devices.len()
+            + self.proxy_devices.len()
+            > 20000
+        {
             return Err("route limit");
         }
-        for d in self.direct.iter().chain(&self.block) {
+        for address in &self.networks {
+            let (ip, prefix) = address
+                .split_once('/')
+                .map_or((address.as_str(), None), |(ip, p)| (ip, Some(p)));
+            let ip = ip
+                .parse::<std::net::IpAddr>()
+                .map_err(|_| "invalid subnet")?;
+            if let Some(prefix) = prefix {
+                let bits = prefix.parse::<u8>().map_err(|_| "invalid subnet")?;
+                if bits == 0 || bits > if ip.is_ipv4() { 32 } else { 128 } {
+                    return Err("invalid subnet");
+                }
+            }
+        }
+        for ip in self.bypass_devices.iter().chain(&self.proxy_devices) {
+            if !ip
+                .parse::<std::net::Ipv4Addr>()
+                .is_ok_and(|v| v.is_private())
+                || (self.bypass_devices.contains(ip) && self.proxy_devices.contains(ip))
+            {
+                return Err("invalid device");
+            }
+        }
+        for d in self.direct.iter().chain(&self.block).chain(&self.proxy) {
+            let d = d.strip_prefix('.').unwrap_or(d);
             if d.len() > 253
-                || !d.contains('.')
+                || d.len() < 2
+                || d.parse::<std::net::IpAddr>().is_ok()
                 || d.split('.').any(|l| {
                     l.is_empty()
                         || l.len() > 63
@@ -135,14 +171,17 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
         ("block", "blackhole", &routes.block),
         ("direct", "freedom", &routes.direct),
     ] {
-        if !list.is_empty() {
+        if !list.is_empty() || tag == "direct" {
             cfg["outbounds"]
                 .as_array_mut()
                 .unwrap()
                 .push(json!({"tag":tag,"protocol":protocol}));
+            if list.is_empty() {
+                continue;
+            }
             let domains: Vec<_> = list
                 .iter()
-                .map(|d| format!("domain:{}", d.to_ascii_lowercase()))
+                .map(|d| format!("domain:{}", d.trim_start_matches('.').to_ascii_lowercase()))
                 .collect();
             rules.push(json!({"type":"field","domain":domains,"outboundTag":tag}));
         }
@@ -154,11 +193,37 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
         );
         cfg["observatory"] = json!({"subjectSelector":["node-"],"probeURL":"https://www.gstatic.com/generate_204","probeInterval":"3m","enableConcurrency":parallel});
         cfg["routing"] = json!({"balancers":[{"tag":"auto","selector":["node-"],"strategy":{"type":"leastPing"}}]});
-        rules.push(json!({"type":"field","inboundTag":["local"],"balancerTag":"auto"}));
     }
-    if !rules.is_empty() {
-        cfg["routing"]["rules"] = json!(rules);
+    // Local SOCKS explicitly requests a proxy. LAN always ends in freedom.
+    let via = |mut rule: V| {
+        if nodes.len() > 1 {
+            rule["balancerTag"] = json!("auto")
+        } else {
+            rule["outboundTag"] = nodes[0]["tag"].clone()
+        }
+        rule
+    };
+    rules.push(via(json!({"type":"field","inboundTag":["local"]})));
+    if !routes.bypass_devices.is_empty() {
+        rules.push(json!({"type":"field","source":routes.bypass_devices,"outboundTag":"direct"}));
     }
+    if !routes.proxy_devices.is_empty() {
+        rules.push(via(json!({"type":"field","source":routes.proxy_devices})));
+    }
+    if !routes.proxy.is_empty() {
+        let domains: Vec<_> = routes
+            .proxy
+            .iter()
+            .map(|d| format!("domain:{}", d.trim_start_matches('.').to_ascii_lowercase()))
+            .collect();
+        rules.push(via(json!({"type":"field","domain":domains})));
+    }
+    if !routes.networks.is_empty() {
+        rules.push(via(json!({"type":"field","ip":routes.networks})));
+    }
+    rules.push(json!({"type":"field","network":"tcp,udp","outboundTag":"direct"}));
+    cfg["routing"]["domainStrategy"] = json!("AsIs");
+    cfg["routing"]["rules"] = json!(rules);
     Ok(cfg)
 }
 
@@ -185,15 +250,5 @@ fn listener(config: &mut V, bind: String, tag: &str, port: u16) -> Result<()> {
         "streamSettings":{"sockopt":{"tproxy":"tproxy"}},
         "sniffing":{"enabled":true,"destOverride":["http","tls","quic"],"routeOnly":true}
         }));
-    if let Some(rules) = config["routing"]["rules"].as_array_mut() {
-        for rule in rules {
-            if rule["balancerTag"] == "auto" {
-                rule["inboundTag"]
-                    .as_array_mut()
-                    .ok_or("tags")?
-                    .push(json!(tag))
-            }
-        }
-    }
     Ok(())
 }

@@ -20,6 +20,9 @@ fn native_config() {
         &engine::Routes {
             block: vec!["ads.example".into()],
             direct: vec!["local.example".into()],
+            proxy: vec!["video.example".into()],
+            networks: vec!["192.0.2.0/24".into()],
+            ..Default::default()
         },
     )
     .unwrap();
@@ -34,7 +37,7 @@ fn native_config() {
     assert!(
         engine::Routes {
             block: vec!["regexp:.*".into()],
-            direct: vec![]
+            ..Default::default()
         }
         .validate()
         .is_err()
@@ -43,7 +46,7 @@ fn native_config() {
     engine::tproxy(&mut cfg, [10, 77, 0, 1].into()).unwrap();
     assert_eq!(
         cfg["routing"]["rules"][2]["inboundTag"],
-        serde_json::json!(["local", "lan"])
+        serde_json::json!(["local"])
     );
     if let Ok(path) = std::env::var("XRAY") {
         use std::{
@@ -62,5 +65,27 @@ fn native_config() {
             .write_all(cfg.to_string().as_bytes())
             .unwrap();
         assert!(child.wait().unwrap().success());
+    }
+}
+
+#[test]
+fn selective_defaults() {
+    let cfg = engine::config(
+        vec![serde_json::json!({"tag":"node-test"})],
+        &Default::default(),
+    )
+    .unwrap();
+    let rules = cfg["routing"]["rules"].as_array().unwrap();
+    assert_eq!(rules.last().unwrap()["outboundTag"], "direct");
+    assert_eq!(rules[0]["inboundTag"], serde_json::json!(["local"]));
+    for ip in ["0.0.0.0/0", "::/0", "1.2.3.4/33", "geosite:all"] {
+        assert!(
+            engine::Routes {
+                networks: vec![ip.into()],
+                ..Default::default()
+            }
+            .validate()
+            .is_err()
+        );
     }
 }

@@ -153,6 +153,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert request("list") == one
     request("import", name="Primary", body=link)
     assert request("rollback") == one
+    request("routes",routes={"proxy":["video.example"],"networks":["192.0.2.1/32","2001:db8::1"]})
     children = []
     try:
         children.append(subprocess.Popen(["xray", "run", "-config", "server.json"]))
@@ -181,6 +182,10 @@ with tempfile.TemporaryDirectory() as tmp:
         assert result == b"403", result
         print("XHTTP loopback OK")
         if client := os.getenv("VEYRA_TEST_CLIENT"):
+            for host,expected in [("news.example",b"200"),("sub.video.example",b"403"),("notvideo.example",b"200")]:
+                status=subprocess.check_output(["nsenter","-t",client,"-n","--","curl","-qsS","--noproxy","*","--max-time","5","-o","/dev/null","-w","%{http_code}","--resolve",f"{host}:8081:198.51.100.2",f"http://{host}:8081/"])
+                assert status==expected,(host,status)
+            print("Selective domain and unlisted direct route OK")
             code = subprocess.check_output(
                 [
                     "nsenter",
