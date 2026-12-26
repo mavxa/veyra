@@ -1,3 +1,4 @@
+import { Diagnostics } from "./Diagnostics";
 import { Routes, type Rules } from "./Routes";
 import { usePreference } from "./history";
 import { t } from "./lang";
@@ -41,6 +42,7 @@ type State = {
 declare global {
   interface Window {
     veyraMetrics?: () => Promise<{
+      activeId?: string | null;
       running: boolean;
       mode: string;
       sockets: number;
@@ -64,6 +66,7 @@ const tabs = [
   t("Источники", "Sources"),
   t("Маршруты", "Routing"),
   t("Настройки", "Settings"),
+  t("Диагностика", "Diagnostics"),
 ];
 const errors: Record<string, string> = {
   "no eligible servers": t(
@@ -222,6 +225,71 @@ function App() {
       clearInterval(timer);
     };
   }, []);
+  const active = data.nodes.find((n) => n.id === metrics?.activeId);
+  async function control(stop: boolean, node?: NodeRow | "auto") {
+    const target = node === "auto" ? t("Автовыбор", "Automatic") : node?.name;
+    if (
+      busy ||
+      !confirm(
+        stop
+          ? t(
+              "Остановить Veyra? LAN вернётся к обычной маршрутизации.",
+              "Stop Veyra and restore normal LAN routing?",
+            )
+          : (target ? target + " · " : "") +
+              t(
+                "Применить весь каталог и запустить Veyra? Текущие соединения прервутся.",
+                "Apply the entire catalog and start Veyra? Existing connections will drop.",
+              ),
+      )
+    )
+      return;
+    if (
+      node &&
+      !(await run("select", { id: node === "auto" ? "auto" : node.id }))
+    )
+      return;
+    wait(true);
+    note("");
+    try {
+      if (stop) {
+        if (!(await window.veyra_stop!()).stopped) throw Error();
+      } else {
+        const r = await window.veyraApply!();
+        if (r.conflict) {
+          note(t("Сначала остановите Podkop.", "Stop Podkop first."));
+          return;
+        }
+        if (!r.started) throw Error();
+      }
+      stats(undefined);
+      for (let i = 0; i < 5; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        const m = await window.veyraMetrics!();
+        stats(m);
+        if (
+          m.running !== stop &&
+          (!node || node === "auto" || m.activeId === node.id)
+        )
+          return;
+      }
+      note(
+        t(
+          "Смена состояния не подтверждена. Проверьте диагностику.",
+          "Change unconfirmed. Check diagnostics.",
+        ),
+      );
+    } catch {
+      note(
+        t(
+          "Команда не подтверждена. Проверьте статус и сохранённый каталог.",
+          "Command unconfirmed. Check status and saved catalog.",
+        ),
+      );
+    } finally {
+      wait(false);
+    }
+  }
   const selected = data.nodes.find((n) => n.id === data.selected);
   const https =
     location.protocol === "https:" || location.hostname === "127.0.0.1";
@@ -234,16 +302,21 @@ function App() {
   const [closed, collapse] = usePreference<string[]>("closed", []);
   const [exit, setExit] = useState("");
   useEffect(() => {
+    setExit("");
     if (!metrics?.running) return;
+    let live = true;
     const load = () =>
       window
         .veyra_exitinfo?.()
-        .then((r) => setExit(r.ip ? [r.ip, r.loc].join(" · ") : ""))
-        .catch(() => setExit(""));
+        .then((r) => live && setExit(r.ip ? [r.ip, r.loc].join(" · ") : ""))
+        .catch(() => live && setExit(""));
     void load();
     const timer = setInterval(load, 120000);
-    return () => clearInterval(timer);
-  }, [metrics?.running]);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [metrics?.running, metrics?.activeId]);
   const [filter, change] = usePreference("filter", {
     region: "",
     transport: "",
@@ -306,6 +379,20 @@ function App() {
           <path d="M7 9h6l6 12 6-12h5L19 29h-2Z" fill="var(--bg)" />
         </svg>
         <strong>Veyra</strong>
+        {window.veyraApply && (
+          <button
+            className="power"
+            disabled={busy || !metrics || (!metrics.running && !data.outbounds)}
+            onClick={() => control(!!metrics?.running)}
+          >
+            <Icon path="M12 2v10 M6 5a9 9 0 1 0 12 0" />
+            {!metrics
+              ? "…"
+              : metrics.running
+                ? t("Выключить Veyra", "Stop Veyra")
+                : t("Включить Veyra", "Start Veyra")}
+          </button>
+        )}
       </div>
       <nav aria-label={t("Разделы Veyra", "Veyra sections")}>
         {tabs.map((t, i) => (
@@ -337,42 +424,11 @@ function App() {
           >
             <Icon path={icons.refresh} />
           </button>
-          {window.veyraApply && (
+          {window.veyraApply && metrics?.running && page !== 4 && (
             <button
               className="accent"
               disabled={busy || !data.outbounds}
-              onClick={async () => {
-                if (
-                  !confirm(
-                    t(
-                      "Запустить или перезапустить Veyra? Текущие соединения прервутся.",
-                      "Start or restart Veyra? Current connections will be interrupted.",
-                    ),
-                  )
-                )
-                  return;
-                wait(true);
-                try {
-                  const result = await window.veyraApply!();
-                  note(
-                    result.conflict
-                      ? t("Сначала остановите Podkop.", "Stop Podkop first.")
-                      : result.started
-                        ? t(
-                            "Запуск запрошен. Проверьте статус Xray.",
-                            "Start requested. Check Xray status.",
-                          )
-                        : t(
-                            "Не удалось запустить Veyra.",
-                            "Could not start Veyra.",
-                          ),
-                  );
-                } catch {
-                  note(t("Нет ответа службы.", "Service did not respond."));
-                } finally {
-                  wait(false);
-                }
-              }}
+              onClick={() => control(false)}
             >
               <Icon path={icons.apply} />
               {t("Применить каталог", "Apply catalog")}
@@ -391,6 +447,30 @@ function App() {
         <fieldset disabled={busy || !request}>
           {page === 0 ? (
             <>
+              <div className="live">
+                <div>
+                  <small>
+                    {t("Текущий сервер Xray", "Current Xray server")}
+                  </small>
+                  <strong>
+                    {!metrics
+                      ? "—"
+                      : !metrics.running
+                        ? t("Отключено", "Offline")
+                        : (active?.name ??
+                          t(
+                            "Узел пока не определён",
+                            "Server not identified yet",
+                          ))}
+                  </strong>
+                </div>
+                {active && (
+                  <span>
+                    {label(active.source)} · {active.protocol.toUpperCase()} ·{" "}
+                    {active.transport.toUpperCase()}
+                  </span>
+                )}
+              </div>
               <section className="overview">
                 <div>
                   <small>{t("Статус Xray", "Xray status")}</small>
@@ -465,7 +545,7 @@ function App() {
                           : t("Нет узлов", "No servers")}
                   </span>
                   {selected && (
-                    <button onClick={() => run("select", { id: "auto" })}>
+                    <button onClick={() => control(false, "auto")}>
                       {t("Автовыбор", "Automatic")}
                     </button>
                   )}
@@ -623,9 +703,18 @@ function App() {
                       <div
                         className="node"
                         key={n.id}
+                        data-current={active?.id === n.id}
                         data-eligible={n.eligible}
                       >
                         <div className="name">
+                          {active?.id === n.id && (
+                            <b
+                              className="liveDot"
+                              title={t("Текущий сервер", "Current server")}
+                            >
+                              ●
+                            </b>
+                          )}
                           <button
                             className="star"
                             aria-label={t("Избранное ", "Favorite ") + n.name}
@@ -702,22 +791,20 @@ function App() {
                                   "Вернуть автовыбор",
                                   "Restore automatic selection",
                                 )
-                              : t("Закрепить сервер", "Pin server")
+                              : t("Подключить сервер", "Connect server")
                           }
                           aria-label={
                             (pinned
                               ? t("Открепить ", "Unpin ")
                               : t("Закрепить ", "Pin ")) + n.name
                           }
-                          onClick={() =>
-                            run("select", { id: pinned ? "auto" : n.id })
-                          }
+                          onClick={() => control(false, pinned ? "auto" : n)}
                         >
                           <Icon path={icons.pin} />
                           <span>
                             {pinned
                               ? t("Выбран", "Pinned")
-                              : t("Выбрать", "Pin")}
+                              : t("Подключить", "Connect")}
                           </span>
                         </button>
                         <input
@@ -884,6 +971,8 @@ function App() {
                   </form>
                 ))}
             </>
+          ) : page === 4 ? (
+            <Diagnostics running={metrics?.running} />
           ) : page === 3 ? (
             <Settings />
           ) : (

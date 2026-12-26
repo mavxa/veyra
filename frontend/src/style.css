@@ -741,3 +741,63 @@
 #veyra .name b {
   min-width: 0;
 }
+#veyra {
+  & .brand .power {
+    margin-left: auto;
+    font-size: 13px;
+    width: auto;
+    letter-spacing: normal;
+  }
+  & .power svg {
+    width: 16px;
+    height: 16px;
+  }
+  & .live,
+  & .diag div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--line);
+    overflow-wrap: anywhere;
+  }
+  & .live {
+    background: color-mix(in srgb, var(--panel), var(--accent) 6%);
+    border-radius: 10px;
+    margin-bottom: 10px;
+  }
+  & .live strong {
+    display: block;
+    font-size: 18px;
+    margin-top: 4px;
+  }
+  & .live span,
+  & .live small {
+    color: var(--muted);
+  }
+  & .node[data-current="true"] {
+    box-shadow: inset 3px 0 var(--accent);
+  }
+  & .liveDot {
+    color: var(--accent);
+  }
+  & .diag pre {
+    background: var(--panel);
+    color: var(--ink);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: 12px;
+    max-height: 320px;
+    overflow: auto;
+  }
+  & .diag b[data-error="true"] {
+    text-decoration: underline wavy;
+  }
+  @container (max-width:540px) {
+    & nav button:last-child {
+      grid-column: 1/-1;
+    }
+  }
+}

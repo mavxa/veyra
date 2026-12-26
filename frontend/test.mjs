@@ -72,13 +72,28 @@ try {
         });
         window.veyraConfigure = async (payload) => JSON.parse(payload);
         window.veyraMetrics = async () => ({
-          running: true,
+          running,
+          activeId: running ? activeId : null,
           sockets: 18,
           mode: "active",
           bytes: 4411200,
           packets: 3120,
         });
-        window.veyraApply = async () => ({ started: true });
+        let running = true,
+          activeId = null;
+        window.veyra_stop = async () => ({ stopped: !(running = false) });
+        window.veyraApply = async () => {
+          activeId = (await window.veyraRequest("list", {})).selected;
+          running = true;
+          return { started: true };
+        };
+        window.veyra_diagnostics = async () => ({
+          version: "26",
+          dns: true,
+          https: true,
+          nft: true,
+          logs: ["sing-box stop"],
+        });
       });
       await page.goto("https://veyra.test/");
       await page.getByText("DE Berlin", { exact: true }).waitFor();
@@ -108,8 +123,15 @@ try {
       assert.equal(await page.locator("details").count(), 1);
       await search.fill("zzzzz");
       await button("Сбросить поиск").click();
+      page.on("dialog", (dialog) => dialog.accept());
+      await button("Диагностика").click();
+      await page.getByText("sing-box stop").waitFor();
+      await button("Выключить Veyra").click();
+      await button("Включить Veyra").click();
+      await button("Серверы").click();
       await button("Закрепить DE Berlin").click();
       await button("Открепить DE Berlin").waitFor();
+      await page.locator(".live strong", { hasText: "DE Berlin" }).waitFor();
       await button("Автовыбор").click();
       await button("Закрепить DE Berlin").waitFor();
       await button("Проверить все").click();
