@@ -1,12 +1,14 @@
 #!/bin/sh
 case "$1:$2" in
-  list:) echo '{"history":{},"exitinfo":{},"importlists":{},"settings":{},"configure":{"payload":"String"},"probe":{"ids":"String"},"metrics":{},"apply":{},"status":{},"update":{"payload":"String"}}';;
+  list:) echo '{"diagnostics":{},"stop":{},"history":{},"exitinfo":{},"importlists":{},"settings":{},"configure":{"payload":"String"},"probe":{"ids":"String"},"metrics":{},"apply":{},"status":{},"update":{"payload":"String"}}';;
   call:history) cat /var/run/veyra/history.json 2>/dev/null || echo "{}";;
   call:importlists) exec /usr/libexec/veyra/import-podkop;;
   call:exitinfo) curl -qfsS --noproxy "" --proxy socks5h://127.0.0.1:10808 --max-time 5 https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | jq -Rs 'split("\n") | map(split("=")|select(.[0]=="ip" or .[0]=="loc")|{key:.[0],value:.[1]})|from_entries';;
   call:settings|call:configure) exec /usr/libexec/veyra/settings "$2";;
   call:probe) exec /usr/libexec/veyra/probe;;
-  call:metrics) /usr/bin/veyra metrics;;
+  call:metrics|call:diagnostics) exec /usr/libexec/veyra/monitor "$2";;
+  call:stop)
+    if /etc/init.d/veyra stop >/dev/null 2>&1; then echo '{"stopped":true}'; else echo '{"stopped":false}'; fi;;
   call:apply)
     if nft list table inet PodkopTable >/dev/null 2>&1;then echo '{"started":false,"conflict":true}'; exit 0;fi
     if /usr/bin/veyra check >/dev/null && /etc/init.d/veyra restart >/dev/null 2>&1; then

@@ -7,7 +7,7 @@ mkdir -p dist
 package(){
  local name=$1 arch=$2 depends=$3
  install -Dm644 LICENSE "$root/$arch/usr/share/licenses/$name/LICENSE"
- "$STAGING_DIR_HOST/bin/fakeroot" -- bash -c 'chown -R 0:0 "$1" && shift && exec "$@"' _ "$root/$arch" "$STAGING_DIR_HOST/bin/apk" mkpkg --files "$root/$arch" --info "name:$name" --info "version:0.1.0_alpha1-r10" --info "arch:$arch" --info "license:MIT" --info "depends:$depends" --info "description:Veyra proxy manager" --output "dist/$name-0.1.0_alpha1-r10.$arch.apk"
+ "$STAGING_DIR_HOST/bin/fakeroot" -- bash -c 'chown -R 0:0 "$1" && shift && exec "$@"' _ "$root/$arch" "$STAGING_DIR_HOST/bin/apk" mkpkg --files "$root/$arch" --info "name:$name" --info "version:0.1.0_alpha1-r11" --info "arch:$arch" --info "license:MIT" --info "depends:$depends" --info "description:Veyra proxy manager" --output "dist/$name-0.1.0_alpha1-r11.$arch.apk"
 }
 for cpu in x86_64 aarch64; do
  arch=$cpu
@@ -18,6 +18,7 @@ for cpu in x86_64 aarch64; do
  package veyra "$arch" "curl ca-bundle xray-core jq"
 done
 luci="$root/noarch"
+install -Dm755 packages/monitor "$luci/usr/libexec/veyra/monitor"
 install -Dm755 packages/settings "$luci/usr/libexec/veyra/settings"
 install -Dm755 packages/import-podkop "$luci/usr/libexec/veyra/import-podkop"
 install -Dm755 packages/rpc "$luci/usr/libexec/rpcd/veyra"

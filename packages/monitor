@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+if [ "$1" = metrics ]; then
+ metrics=$(/usr/bin/veyra metrics)
+ active=
+ if echo "$metrics" | jq -e .running >/dev/null; then
+  active=$(jq -r '[.outbounds[].tag|select(startswith("node-"))]|if length==1 then .[0] else empty end' /var/run/veyra/active.json 2>/dev/null || :)
+  if [ -z "$active" ]; then
+   active=$(xray api bi -s 127.0.0.1:10990 auto 2>/dev/null | awk '$1=="1" && $2~/^node-/{print $2;exit}')
+  fi
+ fi
+ echo "$metrics" | jq --arg id "${active#node-}" '.+{activeId:($id|if length==24 then . else null end)}'
+ exit
+fi
+check(){ if "$@" >/dev/null 2>&1;then echo true;else echo false;fi; }
+dns=$(check nslookup example.org)
+code=$(curl -qs --noproxy '' --proxy socks5h://127.0.0.1:10808 --max-time 5 -o /dev/null -w '%{http_code}' https://www.gstatic.com/generate_204 || :)
+# Only emit known service names and event categories. Raw logs may contain credentials.
+logread | awk '
+ $7~/^(sing-box|xray|veyra|podkop)(\[[0-9]+\])?:$/ {
+  service=$7;sub(/\[.*|:$/,"",service)
+  line=tolower($0)
+  event=line~/timeout|timed out/?"timeout":line~/refused/?"refused":line~/fail|error|fatal|\.err/?"error":line~/stop|exit/?"stop":line~/start/?"start":line~/warn/?"warning":"info"
+  print $2,$3,$4,service,event
+ }' | tail -40 | jq -Rs --argjson dns "$dns" --argjson https "$(check test "$code" = 204)" \
+ --argjson sing "$(check pidof sing-box)" --argjson podkop "$(check nft list table inet PodkopTable)" \
+ --argjson boot "$(check /etc/init.d/veyra enabled)" --argjson podboot "$(check /etc/init.d/podkop enabled)" \
+ --argjson nft "$(check nft list table inet veyra)" --arg version "$(xray version|awk 'NR==1{print $2}')" \
+ '{dns:$dns,https:$https,sing:$sing,podkop:$podkop,boot:$boot,podboot:$podboot,nft:$nft,version:$version,logs:(split("\n")|map(select(length>0))|reverse)}'
