@@ -11,7 +11,35 @@ pub fn outbound(u: &Url, tag: &str) -> Result<V> {
     let port = u.port().ok_or("port")?;
     let hy2 = matches!(u.scheme(), "hy2" | "hysteria2");
     let protocol = if hy2 { "hysteria" } else { u.scheme() };
+    if protocol == "ss" {
+        let method = get("method");
+        if !matches!(
+            method,
+            "aes-128-gcm" | "aes-256-gcm" | "chacha20-ietf-poly1305" | "chacha20-poly1305"
+        ) || !get("plugin").is_empty()
+            || !matches!(get("type"), "" | "tcp")
+        {
+            return Err("unsupported SS");
+        }
+        let password = percent_decode_str(u.username())
+            .decode_utf8()
+            .map_err(|_| "password")?;
+        return Ok(
+            json!({"tag":tag,"protocol":"shadowsocks","settings":{"address":host,"port":port,"method":method,"password":password}}),
+        );
+    }
     let settings = match protocol {
+        "vmess" => {
+            let cipher = match get("cipher") {
+                "" | "auto" => "auto",
+                s @ ("aes-128-gcm" | "chacha20-poly1305") => s,
+                _ => return Err("unsupported VMess"),
+            };
+            if !get("aid").is_empty() {
+                return Err("unsupported VMess");
+            }
+            json!({"address":host,"port":port,"id":u.username(),"security":cipher})
+        }
         "hysteria" => json!({"address":host,"port":port,"version":2}),
         "vless" => {
             json!({"address":host,"port":port,"id":u.username(),"encryption":"none","flow":get("flow")})
@@ -51,6 +79,7 @@ pub fn outbound(u: &Url, tag: &str) -> Result<V> {
         get("sni")
     };
     match security {
+        "" | "none" if protocol == "vmess" => {}
         "tls" => {
             let mut tls = json!({"serverName":sni,"fingerprint":get("fp")});
             if !get("alpn").is_empty() {
@@ -104,9 +133,17 @@ pub fn outbound(u: &Url, tag: &str) -> Result<V> {
     Ok(json!({"tag":tag,"protocol":protocol,"settings":settings,"streamSettings":stream}))
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct RouteList {
+    pub name: String,
+    pub proxy: Vec<String>,
+    pub networks: Vec<String>,
+}
+#[derive(serde::Serialize, serde::Deserialize, Default, Clone)]
 #[serde(default, deny_unknown_fields)]
 pub struct Routes {
+    pub lists: Vec<RouteList>,
     pub proxy: Vec<String>,
     pub networks: Vec<String>,
     pub bypass_devices: Vec<String>,
@@ -115,7 +152,34 @@ pub struct Routes {
     pub direct: Vec<String>,
 }
 impl Routes {
+    fn expanded(&self) -> Result<Self> {
+        let mut r = self.clone();
+        let mut names = std::collections::BTreeSet::new();
+        if r.lists.len() > 128 {
+            return Err("route limit");
+        }
+        for list in std::mem::take(&mut r.lists) {
+            if list.name.trim().is_empty()
+                || list.name.len() > 160
+                || list.name.chars().any(char::is_control)
+                || !names.insert(list.name)
+            {
+                return Err("invalid list name");
+            }
+            r.proxy.extend(list.proxy);
+            r.networks.extend(list.networks);
+        }
+        r.validate_flat()?;
+        r.proxy.sort();
+        r.proxy.dedup();
+        r.networks.sort();
+        r.networks.dedup();
+        Ok(r)
+    }
     pub fn validate(&self) -> Result<()> {
+        self.expanded().map(drop)
+    }
+    fn validate_flat(&self) -> Result<()> {
         if self.direct.len()
             + self.block.len()
             + self.proxy.len()
@@ -193,7 +257,7 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
         return Err("no eligible servers");
     }
     let mut cfg = json!({"log":{"loglevel":"warning"},"inbounds":[{"listen":"127.0.0.1","port":10808,"protocol":"socks","tag":"local","settings":{"udp":true}}],"outbounds":nodes});
-    routes.validate()?;
+    let routes = routes.expanded()?;
     let mut rules = vec![];
     for (tag, protocol, list) in [
         ("block", "blackhole", &routes.block),

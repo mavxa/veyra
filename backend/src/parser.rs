@@ -42,6 +42,100 @@ fn region(name: &str) -> String {
         .unwrap_or("")
         .into()
 }
+fn decode64(s: &str) -> Result<String> {
+    [
+        BASE64_URL_SAFE_NO_PAD,
+        BASE64_URL_SAFE,
+        BASE64_STANDARD_NO_PAD,
+        BASE64_STANDARD,
+    ]
+    .iter()
+    .find_map(|e| e.decode(s).ok())
+    .and_then(|b| String::from_utf8(b).ok())
+    .ok_or("invalid base64 link")
+}
+
+pub fn link(line: &str) -> Result<Url> {
+    if let Some(raw) = line.strip_prefix("vmess://") {
+        let (body, label) = raw.split_once('#').unwrap_or((raw, ""));
+        let v: V = serde_json::from_str(&decode64(body)?).map_err(|_| "invalid VMess")?;
+        let get = |key: &str| v[key].as_str().unwrap_or("");
+        let mut u = Url::parse("vmess://localhost").unwrap();
+        u.set_host(Some(v["add"].as_str().ok_or("address")?))
+            .map_err(|_| "address")?;
+        u.set_port(Some(
+            v["port"]
+                .as_u64()
+                .and_then(|n| u16::try_from(n).ok())
+                .or_else(|| get("port").parse().ok())
+                .ok_or("port")?,
+        ))
+        .map_err(|_| "port")?;
+        u.set_username(get("id")).map_err(|_| "id")?;
+        let net = get("net");
+        let mut q = u.query_pairs_mut();
+        for (k, key) in [
+            ("type", "net"),
+            ("security", "tls"),
+            ("sni", "sni"),
+            ("fp", "fp"),
+            ("alpn", "alpn"),
+            ("cipher", "scy"),
+            ("host", "host"),
+            ("path", "path"),
+        ] {
+            if !get(key).is_empty() {
+                q.append_pair(k, get(key));
+            }
+        }
+        if net == "grpc" {
+            q.append_pair("serviceName", get("path"))
+                .append_pair("authority", get("host"))
+                .append_pair("mode", get("type"));
+        } else if net == "tcp" {
+            q.append_pair("headerType", get("type"));
+        }
+        if !v["aid"].is_null() && v["aid"] != 0 && !matches!(v["aid"].as_str(), Some("0" | "")) {
+            q.append_pair("aid", "unsupported");
+        }
+        drop(q);
+        u.set_fragment(Some(if label.is_empty() { get("ps") } else { label }));
+        return Ok(u);
+    }
+    if let Some(raw) = line.strip_prefix("ss://") {
+        let (body, label) = raw.split_once('#').unwrap_or((raw, ""));
+        let (body, query) = body.split_once('?').unwrap_or((body, ""));
+        let decoded;
+        let (auth, server) = if let Some((auth, server)) = body.rsplit_once('@') {
+            let auth = percent_decode_str(auth).decode_utf8().map_err(|_| "auth")?;
+            decoded = if auth.contains(':') {
+                auth.into_owned()
+            } else {
+                decode64(&auth)?
+            };
+            (decoded.as_str(), server)
+        } else {
+            decoded = decode64(body)?;
+            decoded.rsplit_once('@').ok_or("invalid SS")?
+        };
+        let (method, password) = auth.split_once(':').ok_or("invalid SS")?;
+        let mut u = Url::parse(&format!("ss://{server}")).map_err(|_| "address")?;
+        if !u.username().is_empty() || u.password().is_some() || password.is_empty() {
+            return Err("invalid SS");
+        }
+        u.set_username(
+            &percent_encoding::utf8_percent_encode(password, percent_encoding::NON_ALPHANUMERIC)
+                .to_string(),
+        )
+        .map_err(|_| "password")?;
+        u.set_query(Some(query));
+        u.query_pairs_mut().append_pair("method", method);
+        u.set_fragment(Some(label));
+        return Ok(u);
+    }
+    Url::parse(line).map_err(|_| "invalid link")
+}
+
 fn node(mut u: Url, name: &str) -> Result<V> {
     let name = label(name);
     u.set_fragment(None);
@@ -73,12 +167,15 @@ fn node(mut u: Url, name: &str) -> Result<V> {
         params.remove("encryption");
     }
     params.retain(|_, v| !v.is_empty());
-    let reason = if !matches!(u.scheme(), "vless" | "trojan" | "hysteria2") {
+    let reason = if !matches!(
+        u.scheme(),
+        "ss" | "vmess" | "vless" | "trojan" | "hysteria2"
+    ) {
         Some("protocol")
     } else if u.host_str().is_none()
         || u.port().unwrap_or(0) == 0
         || u.username().is_empty()
-        || (u.scheme() == "vless" && uuid::Uuid::parse_str(u.username()).is_err())
+        || (matches!(u.scheme(), "vmess" | "vless") && uuid::Uuid::parse_str(u.username()).is_err())
         || u.password().is_some()
     {
         Some("invalid")
@@ -119,7 +216,7 @@ fn node(mut u: Url, name: &str) -> Result<V> {
         .map(|b| format!("{b:02x}"))
         .collect::<String>();
     Ok(
-        json!({"id":&id[..24],"name":if name.is_empty(){format!("Node {}",&id[..6])}else{name.clone()},"region":region(&name),"protocol":match u.scheme(){"vless"=>"VLESS","trojan"=>"Trojan","hysteria2"=>"Hysteria2",_=>"?"},"transport":if hy2||matches!(transport.as_str(),"tcp"|"ws"|"grpc"|"xhttp"|"httpupgrade"){transport.as_str()}else{"?"},"reason":reason,"enabled":reason.is_none()}),
+        json!({"id":&id[..24],"name":if name.is_empty(){format!("Node {}",&id[..6])}else{name.clone()},"region":region(&name),"protocol":match u.scheme(){"ss"=>"Shadowsocks","vmess"=>"VMess","vless"=>"VLESS","trojan"=>"Trojan","hysteria2"=>"Hysteria2",_=>"?"},"transport":if hy2||matches!(transport.as_str(),"tcp"|"ws"|"grpc"|"xhttp"|"httpupgrade"){transport.as_str()}else{"?"},"reason":reason,"enabled":reason.is_none()}),
     )
 }
 fn xray(item: &V) -> Result<(V, Url)> {
@@ -330,7 +427,7 @@ pub fn profiles(input: &str) -> Result<Vec<(V, Url)>> {
             if line.len() > 16384 || rows.len() >= 2000 {
                 return Err("limit");
             }
-            let u = Url::parse(line).map_err(|_| "invalid link")?;
+            let u = link(line)?;
             let name = u.fragment().unwrap_or("").to_string();
             rows.push((node(u.clone(), &name)?, u));
         }

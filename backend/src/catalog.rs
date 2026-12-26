@@ -112,8 +112,11 @@ impl Catalog {
                     return Err("manual input limit");
                 }
                 for line in input.lines() {
-                    let u = url::Url::parse(line.trim()).map_err(|_| "invalid link")?;
-                    if !matches!(u.scheme(), "trojan" | "vless" | "hy2" | "hysteria2") {
+                    let u = parser::link(line.trim())?;
+                    if !matches!(
+                        u.scheme(),
+                        "ss" | "vmess" | "trojan" | "vless" | "hy2" | "hysteria2"
+                    ) {
                         return Err("unsupported manual protocol");
                     }
                 }

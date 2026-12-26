@@ -29,6 +29,26 @@ fn native_config() {
         out[8]["streamSettings"]["xhttpSettings"]["extra"]["xmux"]["maxConcurrency"],
         6
     );
+    use base64::prelude::*;
+    let vm = serde_json::json!({"v":"2","add":"example.org","id":"00000000-0000-4000-8000-000000000001","port":"443","net":"ws","tls":"tls","path":"/ws","ps":"DE Test"});
+    for link in [
+        format!(
+            "ss://{}@example.org:443#SE",
+            BASE64_URL_SAFE_NO_PAD.encode("aes-256-gcm:p@ss:word")
+        ),
+        format!(
+            "ss://{}",
+            BASE64_STANDARD.encode("chacha20-ietf-poly1305:test@example.org:443")
+        ),
+        format!("vmess://{}", BASE64_STANDARD.encode(vm.to_string())),
+    ] {
+        let (row, u) = parser::profiles(&link).unwrap().remove(0);
+        assert!(row["enabled"] == true);
+        assert!(!row.to_string().contains("word"));
+        out.push(engine::outbound(&u, &format!("node-{}", out.len())).unwrap());
+    }
+    assert_eq!(out[10]["settings"]["password"], "p@ss:word");
+    assert_eq!(out[12]["streamSettings"]["wsSettings"]["path"], "/ws");
     let mut cfg = engine::config(
         out,
         &engine::Routes {
@@ -125,4 +145,20 @@ fn xhttp_normalizes_json_without_importing_arbitrary_streams() {
         profile["streamSettings"]["xhttpSettings"]["extra"] = extra;
         assert!(parse(&profile).is_err());
     }
+}
+#[test]
+fn separate_lists() {
+    let mut routes:engine::Routes=serde_json::from_value(serde_json::json!({"proxy":["own.example"],"lists":[{"name":"import","proxy":["list.example","own.example"],"networks":["192.0.2.0/24"]}]})).unwrap();
+    let cfg = engine::config(vec![serde_json::json!({"tag":"node-test"})], &routes).unwrap();
+    assert_eq!(
+        cfg["routing"]["rules"][1]["domain"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(cfg["routing"]["rules"][2]["ip"][0], "192.0.2.0/24");
+    assert_eq!(routes.proxy.len(), 1);
+    routes.lists[0].networks.push("0.0.0.0/0".into());
+    assert!(routes.validate().is_err());
 }
