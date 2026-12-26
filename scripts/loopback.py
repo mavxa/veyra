@@ -1,7 +1,7 @@
 """Offline smoke test: curl -> Veyra SOCKS -> Xray XHTTP/TLS -> synthetic HTTP rejection."""
 
 from urllib.parse import quote
-import json, os, pathlib, socket, subprocess, tempfile, time
+import base64, json, os, pathlib, socket, subprocess, tempfile, time
 
 root = pathlib.Path(__file__).resolve().parents[1]
 cli = root / "backend/target/debug/veyra"
@@ -177,9 +177,20 @@ with tempfile.TemporaryDirectory() as tmp:
         stream["hysteriaSettings"]={"version":2}
         stream["tlsSettings"]["alpn"]=["h3"]
         link=f"hy2://demo@127.0.0.1:{port}?sni=localhost#DE"
+    if mode in ("shadowsocks","vmess"):
+        inbound["protocol"]=mode
+        inbound.pop("streamSettings")
+        if mode=="shadowsocks":
+            inbound["settings"]={"method":"aes-256-gcm","password":"demo"}
+            auth=base64.urlsafe_b64encode(b"aes-256-gcm:demo").decode()
+            link=f"ss://{auth}@127.0.0.1:{port}#DE"
+        else:
+            inbound["settings"]={"clients":[{"id":uuid}]}
+            profile={"add":"127.0.0.1","port":str(port),"net":"tcp","id":uuid,"aid":0}
+            link="vmess://"+base64.b64encode(json.dumps(profile).encode()).decode()
     pathlib.Path("server.json").write_text(json.dumps(server))
     one = request("add", links=link)
-    if mode not in ("httpupgrade","hysteria"):
+    if mode not in ("httpupgrade","hysteria","vmess","shadowsocks"):
         assert one["nodes"][0]["xmux"] and one["nodes"][0]["xhttpMode"]==mode
     snapshot = pathlib.Path("state/catalog.json")
     assert snapshot.stat().st_mode & 0o777 == 0o600
@@ -189,7 +200,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert request("list") == one
     request("import", name="Primary", body=link)
     assert request("rollback") == one
-    request("import", name="Second", body=link.replace("localhost", "other.example"))
+    request("import", name="Second", body="trojan://demo@other.example:443")
     assert request("select", id=one["nodes"][0]["id"])["outbounds"] == 1
     assert len(json.loads(subprocess.check_output([cli, "probe-pool"]))["outbounds"]) == 2
     request("rpc", payload=json.dumps({"action": "probe-pool"}), success=False)
