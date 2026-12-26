@@ -153,6 +153,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert request("list") == one
     request("import", name="Primary", body=link)
     assert request("rollback") == one
+    request("import", name="Second", body=link.replace("localhost", "other.example"))
+    assert request("select", id=one["nodes"][0]["id"])["outbounds"] == 1
+    assert len(json.loads(subprocess.check_output([cli, "probe-pool"]))["outbounds"]) == 2
+    request("rpc", payload=json.dumps({"action": "probe-pool"}), success=False)
+    assert request("list")["outbounds"] == 1
     request("routes",routes={"proxy":["video.example"],"networks":["192.0.2.1/32","2001:db8::1"]})
     children = []
     try:

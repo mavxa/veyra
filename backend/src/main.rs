@@ -92,6 +92,8 @@ fn execute(action: &str, r: &V) -> Result<V> {
         .map_err(|_| "time")?
         .as_secs();
     match action {
+        // Private CLI only. Never return credentials through rpc().
+        "probe-pool" => return catalog.probe_pool(),
         "list" => return Ok(catalog.build()?.0),
         "due" => {
             let names = catalog.due(now);
@@ -211,7 +213,7 @@ fn main() {
     }
     let result = if matches!(
         action.as_str(),
-        "run" | "list" | "due" | "check" | "rollback"
+        "probe-pool" | "run" | "list" | "due" | "check" | "rollback"
     ) {
         execute(&action, &V::Null)
     } else {

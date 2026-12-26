@@ -199,6 +199,11 @@ impl Catalog {
             .map(|(name, _)| name.clone())
             .collect()
     }
+    pub fn probe_pool(mut self) -> Result<V> {
+        self.selected = None;
+        Ok(json!({"outbounds": self.build()?.1}))
+    }
+
     pub fn build(&self) -> Result<(V, Vec<V>)> {
         let mut rows = vec![];
         let mut nodes = BTreeMap::new();
