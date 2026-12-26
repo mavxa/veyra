@@ -58,7 +58,7 @@ if [ "$count" -gt 10 ];then
    print "write-out = \"" $1 " %{http_code} %{time_total}\\n\""
    print "url = https://www.gstatic.com/generate_204"
  }' "$dir/ports" >"$dir/requests"
- curl -qs --parallel --parallel-max "$count" --config "$dir/requests" >"$dir/times" || :
+ curl -qs --parallel --parallel-immediate --parallel-max "$count" --config "$dir/requests" >"$dir/times" || :
  jq -Rn --argjson count "$count" '
   [inputs|split(" ")|select(length==3)|{key:.[0],value:
     (if .[1]=="204" then (.[2]|tonumber*1000|round) as $ms|{ms:$ms,cold:$ms,reused:false}
