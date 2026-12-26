@@ -6,6 +6,7 @@ type NodeRow = {
   id: string;
   name: string;
   source: string;
+  region: string;
   protocol: string;
   transport: string;
   enabled: boolean;
@@ -61,6 +62,40 @@ const errors: Record<string, string> = {
   "no backup": "Предыдущей версии пока нет.",
 };
 
+const icons = {
+  servers: "M3 4h18v6H3zM3 14h18v6H3zM6 7h2M6 17h2",
+  sources:
+    "M3 5a9 3 0 1 0 18 0a9 3 0 1 0-18 0v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0",
+  routes:
+    "M5 8a3 3 0 1 0 0-6a3 3 0 1 0 0 6M19 22a3 3 0 1 0 0-6a3 3 0 1 0 0 6M8 5h9a3.5 3.5 0 0 1 0 7H7a3.5 3.5 0 0 0 0 7h9",
+  search: "M18 10a8 8 0 1 1-16 0a8 8 0 1 1 16 0M16 16l6 6",
+  refresh: "M21 4v6h-6M3 20v-6h6M21 10a9 9 0 0 0-17-2M3 14a9 9 0 0 0 17 2",
+  undo: "M3 4v6h6M3 10a9 9 0 1 1 1 7",
+  apply: "M21 12a9 9 0 1 1-6-8.5M9 11l3 3 9-10",
+  pin: "M7 3h10l-2 3v5l4 4H5l4-4V6zM12 15v7",
+};
+function Icon({ path }: { path: string }) {
+  return (
+    <svg
+      width="17"
+      height="17"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={path} />
+    </svg>
+  );
+}
+const reasons: Record<string, string> = {
+  excluded: "Исключён правилами",
+  chain: "Нужна цепочка",
+  "unsupported options": "Параметры не поддерживаются",
+};
 function App() {
   const [data, set] = useState<State>({
     nodes: [],
@@ -87,7 +122,7 @@ function App() {
       set(result);
       if (action !== "list")
         note(
-          "Каталог сохранён. Чтобы применить его, перезапустите службу Veyra.",
+          "Каталог сохранён. Нажмите «Применить каталог», чтобы перезапустить Veyra.",
         );
       return true;
     } catch {
@@ -100,18 +135,38 @@ function App() {
   useEffect(() => {
     void run("list");
   }, []);
+  const [rates, setRates] = useState<number[]>([]);
   const [metrics, stats] =
     useState<Awaited<ReturnType<NonNullable<Window["veyraMetrics"]>>>>();
   useEffect(() => {
     const load = window.veyraMetrics;
     if (!load) return;
+    let previous: { bytes: number; time: number } | undefined;
     let cancelled = false;
     async function poll() {
       try {
         const response = await load!();
-        if (!cancelled) stats(response);
+        if (cancelled) return;
+        stats(response);
+        const { bytes } = response,
+          time = performance.now();
+        if (
+          bytes != null &&
+          previous &&
+          bytes >= previous.bytes &&
+          time > previous.time
+        ) {
+          const rate =
+            ((bytes - previous.bytes) * 1000) / (time - previous.time);
+          setRates((values) => [...values.slice(-29), rate]);
+        } else setRates([]);
+        previous = bytes == null ? undefined : { bytes, time };
       } catch {
-        if (!cancelled) stats(undefined);
+        if (!cancelled) {
+          stats(undefined);
+          previous = undefined;
+          setRates([]);
+        }
       }
     }
     void poll();
@@ -126,334 +181,430 @@ function App() {
   const selected = data.nodes.find((n) => n.id === data.selected);
   const https =
     location.protocol === "https:" || location.hostname === "127.0.0.1";
+
+  const query = q.trim().toLowerCase();
+  const groups = data.sources
+    .map((source) => ({
+      source,
+      rows: data.nodes.filter(
+        (n) => n.source === source.name && n.name.toLowerCase().includes(query),
+      ),
+    }))
+    .filter((g) => g.rows.length);
+  const peak = Math.max(1, ...rates);
+  const lan: Record<string, string> = {
+    active: "включён",
+    expired: "таймаут",
+    checking: "проверка",
+    unknown: "нет данных",
+  };
   return (
     <div className="shell">
-      <header>
+      <div className="brand">
         <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
           <rect width="36" height="36" rx="11" fill="#45e2b1" />
           <path d="M7 9h6l6 12 6-12h5L19 29h-2Z" fill="#08231e" />
         </svg>
         <strong>Veyra</strong>
-        <small>XRAY</small>
-        <button className="ml-auto" onClick={() => run("list")} disabled={busy}>
-          ↻ Перечитать
-        </button>
-      </header>
-      <nav>
+      </div>
+      <nav aria-label="Разделы Veyra">
         {tabs.map((t, i) => (
           <button key={t} aria-pressed={page === i} onClick={() => go(i)}>
+            <Icon path={[icons.servers, icons.sources, icons.routes][i]} />
             {t}
           </button>
         ))}
       </nav>
-      {window.veyraMetrics && (
-        <section>
-          <b>
-            {metrics
-              ? metrics.running
-                ? "Xray запущен"
-                : "Xray остановлен"
-              : "Статус недоступен"}
-          </b>
-          {metrics && (
-            <p>
-              Сокеты Xray · {metrics.sockets} · LAN ·{" "}
-              {metrics.mode || "отключено"}{" "}
-              {metrics.bytes != null && (
-                <>
-                  {" "}
-                  · {(metrics.bytes / 1048576).toFixed(2)} МиБ ·{" "}
-                  {metrics.packets} пакетов
-                </>
-              )}
-            </p>
-          )}
-          <button
-            disabled={busy || !data.outbounds}
-            onClick={async () => {
-              if (
-                !confirm(
-                  "Запустить или перезапустить Veyra? Текущие соединения прервутся.",
-                )
-              )
-                return;
-              wait(true);
-              try {
-                const result = await window.veyraApply!();
-                note(
-                  result.started
-                    ? "Запуск запрошен. Проверьте статус Xray."
-                    : "Не удалось запустить Veyra.",
-                );
-              } catch {
-                note("Нет ответа службы.");
-              } finally {
-                wait(false);
-              }
-            }}
-          >
-            Применить каталог
-          </button>
-        </section>
-      )}
-      {!request && <p>Для управления откройте Veyra через LuCI.</p>}
-      {msg && <p role="status">{msg}</p>}
-      <fieldset disabled={busy || !request}>
-        {page === 0 ? (
-          <>
-            <section className="overview">
-              <div>
-                <small>РЕЖИМ В КАТАЛОГЕ</small>
-                <h2>{selected?.name ?? "Автовыбор"}</h2>
-                <span>
-                  {selected
-                    ? "Закреплённый сервер"
-                    : "leastPing · интервал 3 мин"}
-                </span>
-              </div>
-              <div>
-                <small>В ГРУППЕ</small>
-                <h2>{data.outbounds}</h2>
-                <span>из {data.nodes.length} записей</span>
-              </div>
-            </section>
-            <div className="tools">
+      <div className="workspace">
+        <div className="tools">
+          <h2>{tabs[page]}</h2>
+          {page === 0 && (
+            <label className="search">
+              <Icon path={icons.search} />
               <input
                 type="search"
                 aria-label="Поиск сервера"
-                placeholder="Поиск по названию"
+                placeholder="Поиск сервера…"
                 value={q}
                 onChange={(e) => search(e.target.value)}
               />
-              {selected && (
-                <button onClick={() => run("select", { id: "auto" })}>
-                  Автовыбор
-                </button>
-              )}
-            </div>
-            {!data.sources.length && (
-              <section>
-                <h2>Первое подключение</h2>
-                <p>
-                  Добавьте ссылку на подписку или ручной ключ VLESS или Trojan.
-                </p>
-                <button className="accent" onClick={() => go(1)}>
-                  Добавить источник
-                </button>
-              </section>
-            )}
-            {data.sources.map((s) => (
-              <details open key={s.name}>
-                <summary>
-                  {label(s.name)} · {s.count}
-                </summary>
-                {data.nodes
-                  .filter(
-                    (n) =>
-                      n.source === s.name &&
-                      n.name.toLowerCase().includes(q.toLowerCase()),
+            </label>
+          )}
+          <button
+            title="Перечитать каталог"
+            aria-label="Перечитать каталог"
+            disabled={busy || !request}
+            onClick={() => run("list")}
+          >
+            <Icon path={icons.refresh} />
+          </button>
+          {window.veyraApply && (
+            <button
+              className="accent"
+              disabled={busy || !data.outbounds}
+              onClick={async () => {
+                if (
+                  !confirm(
+                    "Запустить или перезапустить Veyra? Текущие соединения прервутся.",
                   )
-                  .map((n) => (
-                    <div className="node" key={n.id}>
-                      <div>
-                        <b>{n.name}</b>
-                        <span>
-                          {n.protocol} · {n.transport.toUpperCase()}{" "}
-                          {n.reason === "excluded" ? "· Исключён" : n.reason}
-                        </span>
-                      </div>
-                      <button
-                        disabled={!n.enabled}
-                        aria-pressed={data.selected === n.id}
-                        onClick={() => run("select", { id: n.id })}
-                      >
-                        {data.selected === n.id ? "Выбран" : "Выбрать"}
-                      </button>
-                      <input
-                        type="checkbox"
-                        role="switch"
-                        aria-label={n.name}
-                        checked={n.enabled}
-                        disabled={!n.eligible || data.selected === n.id}
-                        onChange={(e) =>
-                          run("toggle", { id: n.id, enabled: e.target.checked })
-                        }
+                )
+                  return;
+                wait(true);
+                try {
+                  const result = await window.veyraApply!();
+                  note(
+                    result.started
+                      ? "Запуск запрошен. Проверьте статус Xray."
+                      : "Не удалось запустить Veyra.",
+                  );
+                } catch {
+                  note("Нет ответа службы.");
+                } finally {
+                  wait(false);
+                }
+              }}
+            >
+              <Icon path={icons.apply} />
+              Применить каталог
+            </button>
+          )}
+        </div>
+        {!request && <p>Для управления откройте Veyra через LuCI.</p>}
+        {msg && <p role="status">{msg}</p>}
+        <fieldset disabled={busy || !request}>
+          {page === 0 ? (
+            <>
+              <section className="overview">
+                <div>
+                  <small>Статус Xray</small>
+                  <b className={metrics?.running ? "running" : ""}>
+                    {!metrics
+                      ? "Нет данных"
+                      : metrics.running
+                        ? "Xray запущен"
+                        : "Xray остановлен"}
+                  </b>
+                  {metrics && (
+                    <span>
+                      Сокеты · {metrics.sockets}　LAN ·{" "}
+                      {lan[metrics.mode] || metrics.mode || "отключён"}
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <small>Трафик LAN</small>
+                  <b>
+                    {metrics?.bytes != null
+                      ? (metrics.bytes / 1048576).toFixed(2) + " МиБ"
+                      : "—"}
+                  </b>
+                  <span>
+                    {metrics?.packets != null
+                      ? metrics.packets + " пакетов"
+                      : "Нет счётчика"}
+                  </span>
+                  {rates.length > 1 && (
+                    <svg
+                      className="trend"
+                      viewBox="0 0 200 40"
+                      preserveAspectRatio="none"
+                      aria-label="Скорость трафика LAN"
+                    >
+                      <polyline
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        vectorEffect="non-scaling-stroke"
+                        points={rates
+                          .map((v, i) =>
+                            [
+                              (i * 200) / (rates.length - 1),
+                              38 - (36 * v) / peak,
+                            ].join(","),
+                          )
+                          .join(" ")}
                       />
-                    </div>
-                  ))}
-              </details>
-            ))}
-          </>
-        ) : page === 1 ? (
-          <>
-            {https ? (
-              <>
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    const f = e.currentTarget;
-                    if (
-                      await run(
-                        "subscribe",
-                        Object.fromEntries(new FormData(f)),
-                      )
-                    )
-                      f.reset();
-                  }}
-                >
-                  <h2>Подписка</h2>
-                  <input
-                    name="name"
-                    required
-                    maxLength={64}
-                    placeholder="Название"
-                    aria-label="Название"
-                  />
-                  <input
-                    required
-                    name="url"
-                    type="password"
-                    autoComplete="off"
-                    placeholder="https://…"
-                    aria-label="Ссылка на подписку"
-                  />
-                  <input
-                    name="device"
-                    type="password"
-                    autoComplete="off"
-                    placeholder="HWID · UUID, если нужен"
-                    aria-label="HWID для провайдера"
-                  />
-                  <button className="accent">Добавить подписку</button>
-                </form>
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    const f = e.currentTarget;
-                    if (await run("add", Object.fromEntries(new FormData(f))))
-                      f.reset();
-                  }}
-                >
-                  <h2>Мои ключи</h2>
-                  <textarea
-                    name="links"
-                    aria-label="Ключи"
-                    required
-                    spellCheck={false}
-                    placeholder="vless:// или trojan:// по одному на строку"
-                  />
-                  <button>Добавить ключи</button>
-                </form>
-              </>
-            ) : (
-              <p>Ввод ключей и подписок доступен через HTTPS.</p>
-            )}
-            {data.sources
-              .filter((s) => !s.manual)
-              .map((s) => (
-                <form
-                  key={JSON.stringify(s)}
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const f = new FormData(e.currentTarget);
-                    void run("policy", {
-                      name: s.name,
-                      hours: Number(f.get("hours")),
-                      countries: split(String(f.get("countries"))),
-                      exclude: split(String(f.get("exclude"))),
-                    });
-                  }}
-                >
-                  <h2>
-                    {s.name} · {s.count}
-                  </h2>
-                  <span>{new Date(s.updated * 1000).toLocaleString("ru")}</span>
-                  <label>
-                    Автообновление
-                    <select
-                      disabled={!s.online}
-                      name="hours"
-                      defaultValue={s.hours}
-                    >
-                      {[0, 1, 3, 6, 12, 24].map((h) => (
-                        <option value={h} key={h}>
-                          {h ? h + " ч" : "Вручную"}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Исключить страны
-                    <input
-                      name="countries"
-                      placeholder="RU, CN"
-                      defaultValue={s.countries.join(", ")}
-                    />
-                  </label>
-                  <label>
-                    Исключить по названию
-                    <input
-                      name="exclude"
-                      placeholder="LTE, обход"
-                      defaultValue={s.exclude.join(", ")}
-                    />
-                  </label>
-                  <button className="accent">Сохранить правила</button>
-                  {s.online && (
-                    <button
-                      type="button"
-                      onClick={() => run("refresh", { name: s.name })}
-                    >
-                      Обновить подписку
+                    </svg>
+                  )}
+                </div>
+                <div>
+                  <small>Выбор в каталоге</small>
+                  <b>{selected?.name ?? "Автовыбор"}</b>
+                  <span>
+                    {data.outbounds} из {data.nodes.length} ·{" "}
+                    {selected ? "Закреплён" : "leastPing"}
+                  </span>
+                  {selected && (
+                    <button onClick={() => run("select", { id: "auto" })}>
+                      Автовыбор
                     </button>
                   )}
-                </form>
+                </div>
+              </section>
+              {!data.sources.length && (
+                <section>
+                  <h2>Первое подключение</h2>
+                  <p>
+                    Добавьте ссылку на подписку или ручной ключ VLESS или
+                    Trojan.
+                  </p>
+                  <button className="accent" onClick={() => go(1)}>
+                    Добавить источник
+                  </button>
+                </section>
+              )}
+
+              {query && !groups.length && (
+                <section>
+                  Серверы не найдены{" "}
+                  <button onClick={() => search("")}>Сбросить поиск</button>
+                </section>
+              )}
+              {groups.map(({ source, rows }) => (
+                <details open key={source.name}>
+                  <summary>
+                    {label(source.name)} <span>{rows.length}</span>
+                  </summary>
+                  {rows.map((n) => {
+                    const pinned = data.selected === n.id;
+                    const flag = /^[A-Z]{2}$/.test(n.region)
+                      ? String.fromCodePoint(
+                          ...[...n.region].map((c) => 127397 + c.charCodeAt(0)),
+                        )
+                      : "";
+                    return (
+                      <div
+                        className="node"
+                        key={n.id}
+                        data-eligible={n.eligible}
+                      >
+                        <div className="name">
+                          {flag && <i aria-hidden="true">{flag}</i>}
+                          <b>
+                            {(flag &&
+                              n.name.startsWith(flag) &&
+                              n.name.slice(flag.length).trim()) ||
+                              n.name}
+                          </b>
+                        </div>
+                        <div className="tags">
+                          <small>{n.protocol}</small>
+                          <small>{n.transport}</small>
+                          {n.reason && (
+                            <span>{reasons[n.reason] ?? n.reason}</span>
+                          )}
+                        </div>
+                        <button
+                          className="pin"
+                          disabled={!n.enabled}
+                          aria-pressed={pinned}
+                          title={
+                            pinned ? "Вернуть автовыбор" : "Закрепить сервер"
+                          }
+                          aria-label={
+                            (pinned ? "Открепить " : "Закрепить ") + n.name
+                          }
+                          onClick={() =>
+                            run("select", { id: pinned ? "auto" : n.id })
+                          }
+                        >
+                          <Icon path={icons.pin} />
+                          <span>{pinned ? "Выбран" : "Выбрать"}</span>
+                        </button>
+                        <input
+                          type="checkbox"
+                          role="switch"
+                          aria-label={n.name}
+                          checked={n.enabled}
+                          disabled={!n.eligible || data.selected === n.id}
+                          onChange={(e) =>
+                            run("toggle", {
+                              id: n.id,
+                              enabled: e.target.checked,
+                            })
+                          }
+                        />
+                      </div>
+                    );
+                  })}
+                </details>
               ))}
-          </>
-        ) : (
-          <form
-            key={JSON.stringify(data.routes)}
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              void run("routes", {
-                routes: {
-                  direct: split(String(f.get("direct"))),
-                  block: split(String(f.get("block"))),
-                },
-              });
-            }}
-          >
-            <h2>Доменные правила</h2>
-            <p>
-              Только для запросов через SOCKS на 127.0.0.1:10808. Блокировка
-              имеет приоритет. Остальные домены идут через прокси.
-            </p>
-            {(["block", "direct"] as const).map((key) => (
-              <label key={key}>
-                {key === "block" ? "Блокировать" : "Напрямую"}
-                <textarea
-                  name={key}
-                  placeholder="example.org"
-                  defaultValue={data.routes[key].join("\n")}
-                />
-              </label>
-            ))}
-            <button className="accent">Сохранить маршруты</button>
-          </form>
-        )}
-        <footer>
-          <span>{busy ? "Проверка…" : "Veyra · alpha 1"}</span>
-          <button
-            onClick={() => {
-              if (confirm("Восстановить предыдущий каталог целиком?"))
-                void run("rollback");
-            }}
-          >
-            Откатить изменение
-          </button>
-        </footer>
-      </fieldset>
+            </>
+          ) : page === 1 ? (
+            <>
+              {https ? (
+                <>
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const f = e.currentTarget;
+                      if (
+                        await run(
+                          "subscribe",
+                          Object.fromEntries(new FormData(f)),
+                        )
+                      )
+                        f.reset();
+                    }}
+                  >
+                    <h2>Подписка</h2>
+                    <input
+                      name="name"
+                      required
+                      maxLength={64}
+                      placeholder="Название"
+                      aria-label="Название"
+                    />
+                    <input
+                      required
+                      name="url"
+                      type="password"
+                      autoComplete="off"
+                      placeholder="https://…"
+                      aria-label="Ссылка на подписку"
+                    />
+                    <input
+                      name="device"
+                      type="password"
+                      autoComplete="off"
+                      placeholder="HWID · UUID, если нужен"
+                      aria-label="HWID для провайдера"
+                    />
+                    <button className="accent">Добавить подписку</button>
+                  </form>
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const f = e.currentTarget;
+                      if (await run("add", Object.fromEntries(new FormData(f))))
+                        f.reset();
+                    }}
+                  >
+                    <h2>Мои ключи</h2>
+                    <textarea
+                      name="links"
+                      aria-label="Ключи"
+                      required
+                      spellCheck={false}
+                      placeholder="vless:// или trojan:// по одному на строку"
+                    />
+                    <button>Добавить ключи</button>
+                  </form>
+                </>
+              ) : (
+                <p>Ввод ключей и подписок доступен через HTTPS.</p>
+              )}
+              {data.sources
+                .filter((s) => !s.manual)
+                .map((s) => (
+                  <form
+                    key={JSON.stringify(s)}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const f = new FormData(e.currentTarget);
+                      void run("policy", {
+                        name: s.name,
+                        hours: Number(f.get("hours")),
+                        countries: split(String(f.get("countries"))),
+                        exclude: split(String(f.get("exclude"))),
+                      });
+                    }}
+                  >
+                    <h2>
+                      {s.name} · {s.count}
+                    </h2>
+                    <span>
+                      {new Date(s.updated * 1000).toLocaleString("ru")}
+                    </span>
+                    <label>
+                      Автообновление
+                      <select
+                        disabled={!s.online}
+                        name="hours"
+                        defaultValue={s.hours}
+                      >
+                        {[0, 1, 3, 6, 12, 24].map((h) => (
+                          <option value={h} key={h}>
+                            {h ? h + " ч" : "Вручную"}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Исключить страны
+                      <input
+                        name="countries"
+                        placeholder="RU, CN"
+                        defaultValue={s.countries.join(", ")}
+                      />
+                    </label>
+                    <label>
+                      Исключить по названию
+                      <input
+                        name="exclude"
+                        placeholder="LTE, обход"
+                        defaultValue={s.exclude.join(", ")}
+                      />
+                    </label>
+                    <button className="accent">Сохранить правила</button>
+                    {s.online && (
+                      <button
+                        type="button"
+                        onClick={() => run("refresh", { name: s.name })}
+                      >
+                        Обновить подписку
+                      </button>
+                    )}
+                  </form>
+                ))}
+            </>
+          ) : (
+            <form
+              key={JSON.stringify(data.routes)}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                void run("routes", {
+                  routes: {
+                    direct: split(String(f.get("direct"))),
+                    block: split(String(f.get("block"))),
+                  },
+                });
+              }}
+            >
+              <h2>Доменные правила</h2>
+              <p>
+                Только для запросов через SOCKS на 127.0.0.1:10808. Блокировка
+                имеет приоритет. Остальные домены идут через прокси.
+              </p>
+              {(["block", "direct"] as const).map((key) => (
+                <label key={key}>
+                  {key === "block" ? "Блокировать" : "Напрямую"}
+                  <textarea
+                    name={key}
+                    placeholder="example.org"
+                    defaultValue={data.routes[key].join("\n")}
+                  />
+                </label>
+              ))}
+              <button className="accent">Сохранить маршруты</button>
+            </form>
+          )}
+        </fieldset>
+      </div>
+      <div className="undo">
+        <span>{busy ? "Проверка…" : "Veyra · alpha 1"}</span>
+        <button
+          disabled={busy || !request}
+          onClick={() => {
+            if (confirm("Восстановить предыдущий каталог целиком?"))
+              void run("rollback");
+          }}
+        >
+          <Icon path={icons.undo} />
+          Откатить изменение
+        </button>
+      </div>
     </div>
   );
 }
