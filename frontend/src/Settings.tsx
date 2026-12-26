@@ -123,7 +123,7 @@ export function Settings() {
           [
             "parallel",
             t("Одновременные проверки", "Parallel checks"),
-            [1, 3, 5, 10],
+            [1, 3, 5, 10, 0],
           ],
           [
             "interval",
@@ -148,7 +148,9 @@ export function Settings() {
             onChange={(e) => set({ ...options, [key]: Number(e.target.value) })}
           >
             {values.map((v) => (
-              <option key={v}>{v}</option>
+              <option key={v} value={v}>
+                {v || t("Все доступные", "All available")}
+              </option>
             ))}
           </select>
         </label>

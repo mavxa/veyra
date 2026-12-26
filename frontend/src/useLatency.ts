@@ -102,8 +102,9 @@ export function useLatency() {
     let done = 0;
     show("starting");
     try {
-      const size = (await window.veyraSettings?.())?.parallel ?? 5;
-      if (![1, 3, 5, 10].includes(size)) throw Error();
+      const limit = (await window.veyraSettings?.())?.parallel ?? 5;
+      if (![0, 1, 3, 5, 10].includes(limit)) throw Error();
+      const size = limit || unique.length;
       while (done < unique.length && !stop.current) {
         const batch = unique.slice(done, done + size);
         show(batch.join(","));
