@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 try {
-  for (const width of [390, 1440]) {
+  for (const width of [320, 390, 1280, 1440]) {
     const state = mkdtempSync(resolve(tmpdir(), "veyra-test-"));
     try {
       function cli(action, r = {}) {
@@ -20,7 +20,7 @@ try {
       }
       const page = await browser.newPage({
         viewport: { width, height: 900 },
-        colorScheme: width === 390 ? "dark" : "light",
+        colorScheme: width === 390 || width === 1440 ? "dark" : "light",
       });
       page.setDefaultTimeout(5000);
       await page.route("**/*", (route) => {
@@ -47,6 +47,16 @@ try {
         ].join("\n"),
       });
       assert.equal(seed.outbounds, 3);
+      await page.addInitScript(() => {
+        window.veyraMetrics = async () => ({
+          running: true,
+          sockets: 18,
+          mode: "active",
+          bytes: 4411200,
+          packets: 3120,
+        });
+        window.veyraApply = async () => ({ started: true });
+      });
       await page.goto("https://veyra.test/");
       await page.getByText("DE Berlin", { exact: true }).waitFor();
       const button = (name) => page.getByRole("button", { name, exact: true });
@@ -70,6 +80,15 @@ try {
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       );
+      const search = page.getByLabel("Поиск сервера");
+      await search.fill("berlin");
+      assert.equal(await page.locator("details").count(), 1);
+      await search.fill("zzzzz");
+      await button("Сбросить поиск").click();
+      await button("Закрепить DE Berlin").click();
+      await button("Открепить DE Berlin").waitFor();
+      await button("Автовыбор").click();
+      await button("Закрепить DE Berlin").waitFor();
       if (process.env.PREVIEW)
         await page.screenshot({
           path: process.env.PREVIEW + "-" + width + ".png",
