@@ -7,7 +7,7 @@ mkdir -p dist
 package(){
  local name=$1 arch=$2 depends=$3
  install -Dm644 LICENSE "$root/$arch/usr/share/licenses/$name/LICENSE"
- "$STAGING_DIR_HOST/bin/fakeroot" -- bash -c 'chown -R 0:0 "$1" && shift && exec "$@"' _ "$root/$arch" "$STAGING_DIR_HOST/bin/apk" mkpkg --files "$root/$arch" --info "name:$name" --info "version:0.1.0_alpha1-r5" --info "arch:$arch" --info "license:MIT" --info "depends:$depends" --info "description:Veyra proxy manager" --output "dist/$name-0.1.0_alpha1-r5.$arch.apk"
+ "$STAGING_DIR_HOST/bin/fakeroot" -- bash -c 'chown -R 0:0 "$1" && shift && exec "$@"' _ "$root/$arch" "$STAGING_DIR_HOST/bin/apk" mkpkg --files "$root/$arch" --info "name:$name" --info "version:0.1.0_alpha1-r6" --info "arch:$arch" --info "license:MIT" --info "depends:$depends" --info "description:Veyra proxy manager" --output "dist/$name-0.1.0_alpha1-r6.$arch.apk"
 }
 for cpu in x86_64 aarch64; do
  arch=$cpu
@@ -18,9 +18,10 @@ for cpu in x86_64 aarch64; do
  package veyra "$arch" "curl ca-bundle xray-core"
 done
 luci="$root/noarch"
+install -Dm755 packages/probe "$luci/usr/libexec/veyra/probe"
 install -Dm755 packages/rpc "$luci/usr/libexec/rpcd/veyra"
 install -Dm644 packages/acl.json "$luci/usr/share/rpcd/acl.d/luci-app-veyra.json"
 install -Dm644 packages/menu.json "$luci/usr/share/luci/menu.d/luci-app-veyra.json"
 install -Dm644 packages/view.js "$luci/www/luci-static/resources/view/veyra.js"
 install -Dm644 frontend/dist/app.{js,css} -t "$luci/www/luci-static/resources/veyra"
-package luci-app-veyra noarch "luci-base rpcd veyra"
+package luci-app-veyra noarch "luci-base rpcd veyra jq"
