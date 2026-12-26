@@ -7,7 +7,7 @@ exec 9>probe.lock
 flock -n 9 || fail busy
 limit=$(uci -q get veyra.main.parallel || echo 5)
 case "$limit" in 1|3|5|10) ;; *) limit=5;; esac
-ids=$(jq -ce --argjson limit "$limit" '(.ids // [.id]) |
+ids=$(jq -ce --argjson limit "$limit" '(.ids | if type=="string" then fromjson else . end) |
  select(type=="array" and length>0 and length<=$limit) |
  select(all(.[];type=="string" and length==24 and (explode|all((.>=48 and .<=57) or (.>=97 and .<=102))))) | unique') || fail invalid
 dir=$(mktemp -d)
