@@ -21,7 +21,7 @@ jobs:
           unzip -q core.zip xray
           export PATH="$PWD:$PATH" XRAY="$PWD/xray"
           (cd backend && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
-          python3 scripts/loopback.py
+          for mode in stream-one stream-up packet-up auto httpupgrade hysteria; do VEYRA_TEST_MODE="$mode" python3 scripts/loopback.py; done
           sh scripts/rank-test.sh
       - uses: oven-sh/setup-bun@v2
         with:

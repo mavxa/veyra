@@ -1,5 +1,6 @@
 """Offline smoke test: curl -> Veyra SOCKS -> Xray XHTTP/TLS -> synthetic HTTP rejection."""
 
+from urllib.parse import quote
 import json, os, pathlib, socket, subprocess, tempfile, time
 
 root = pathlib.Path(__file__).resolve().parents[1]
@@ -142,9 +143,26 @@ with tempfile.TemporaryDirectory() as tmp:
             }
         )
         server["routing"] = {"rules": [{"network": "udp", "outboundTag": "echo"}]}
+    mode = os.getenv("VEYRA_TEST_MODE", "stream-one")
+    extra = quote(json.dumps({"xmux":{"maxConcurrency":6},"xPaddingBytes":"100-1000","scMinPostsIntervalMs":"5-10","scMaxEachPostBytes":1000000}))
+    link = f"vless://{uuid}@127.0.0.1:{port}?type=xhttp&mode={mode}&extra={extra}&security=tls&sni=localhost&path=%2Ftest#DE"
+    inbound = server["inbounds"][0]
+    stream = inbound["streamSettings"]
+    if mode in ("httpupgrade","hysteria"):
+        stream.pop("xhttpSettings")
+        stream["network"] = mode
+        stream[mode+"Settings"] = {"path":"/test"}
+        link = f"vless://{uuid}@127.0.0.1:{port}?type=httpupgrade&security=tls&sni=localhost&path=%2Ftest#DE"
+    if mode=="hysteria":
+        inbound["protocol"]="hysteria"
+        inbound["settings"]={"version":2,"users":[{"auth":"demo"}]}
+        stream["hysteriaSettings"]={"version":2}
+        stream["tlsSettings"]["alpn"]=["h3"]
+        link=f"hy2://demo@127.0.0.1:{port}?sni=localhost#DE"
     pathlib.Path("server.json").write_text(json.dumps(server))
-    link = f"vless://{uuid}@127.0.0.1:{port}?type=xhttp&mode=stream-one&security=tls&sni=localhost&path=%2Ftest#DE"
     one = request("add", links=link)
+    if mode not in ("httpupgrade","hysteria"):
+        assert one["nodes"][0]["xmux"] and one["nodes"][0]["xhttpMode"]==mode
     snapshot = pathlib.Path("state/catalog.json")
     assert snapshot.stat().st_mode & 0o777 == 0o600
     request("import", name="Primary", body="invalid", success=False)
@@ -193,7 +211,7 @@ with tempfile.TemporaryDirectory() as tmp:
             ]
         )
         assert result == b"403", result
-        print("XHTTP loopback OK")
+        print(mode,"loopback OK")
         if client := os.getenv("VEYRA_TEST_CLIENT"):
             for host,expected in [("news.example",b"200"),("sub.video.example",b"403"),("notvideo.example",b"200")]:
                 status=subprocess.check_output(["nsenter","-t",client,"-n","--","curl","-qsS","--noproxy","*","--max-time","5","-o","/dev/null","-w","%{http_code}","--resolve",f"{host}:8081:198.51.100.2",f"http://{host}:8081/"])
