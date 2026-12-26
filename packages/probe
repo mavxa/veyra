@@ -19,8 +19,14 @@ trap 'kill "$pid" 2>/dev/null || :; wait "$pid" || :' EXIT
 trap 'exit 1' TERM INT HUP
 sleep 0.2
 kill -0 "$pid" 2>/dev/null || fail startup
-result=$(curl -qs --max-time 4 --noproxy '' --proxy socks5h://127.0.0.1:10809 -o /dev/null -w '%{http_code} %{time_total}' https://www.gstatic.com/generate_204) || fail timeout
-case "$result" in
-  '204 '*) printf '%s\n' "$result" | awk '{printf "{\"ms\":%.0f}\n", $2*1000}';;
-  *) fail timeout;;
-esac
+url=https://www.gstatic.com/generate_204
+# Only report warm latency when curl actually reused the TLS connection.
+curl -qs --max-time 4 --noproxy '' --proxy socks5h://127.0.0.1:10809 \
+  -w '%{http_code} %{num_connects} %{time_total}\n' \
+  -o /dev/null "$url" -o /dev/null "$url" | awk '
+  $1 == 204 && $2 == 1 { cold=$3*1000 }
+  $1 == 204 && $2 == 0 { warm=$3*1000 }
+  END {
+    if (!cold) print "{\"error\":\"timeout\"}"
+    else printf "{\"ms\":%.0f,\"cold\":%.0f,\"reused\":%s}\n", warm ? warm : cold, cold, warm ? "true" : "false"
+  }'

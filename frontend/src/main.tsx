@@ -1,3 +1,4 @@
+import {read,save} from "./history";
 import { Settings } from "./Settings";
 import { useLatency } from "./useLatency";
 import { useEffect, useState } from "react";
@@ -137,13 +138,13 @@ function App() {
   useEffect(() => {
     void run("list");
   }, []);
-  const [rates, setRates] = useState<number[]>([]);
+  const [rates, setRates] = useState<number[]>(()=>read<{rates:number[]}>("traffic")?.rates??[]);
   const [metrics, stats] =
     useState<Awaited<ReturnType<NonNullable<Window["veyraMetrics"]>>>>();
   useEffect(() => {
     const load = window.veyraMetrics;
     if (!load) return;
-    let previous: { bytes: number; time: number } | undefined;
+    let previous=read<{bytes:number;time:number;rates:number[]}>("traffic");
     let cancelled = false;
     async function poll() {
       try {
@@ -151,23 +152,20 @@ function App() {
         if (cancelled) return;
         stats(response);
         const { bytes } = response,
-          time = performance.now();
-        if (
-          bytes != null &&
-          previous &&
-          bytes >= previous.bytes &&
-          time > previous.time
-        ) {
-          const rate =
-            ((bytes - previous.bytes) * 1000) / (time - previous.time);
-          setRates((values) => [...values.slice(-29), rate]);
-        } else setRates([]);
-        previous = bytes == null ? undefined : { bytes, time };
+          time = Date.now();
+        if(bytes==null)return
+        const elapsed=previous?time-previous.time:0
+        if(previous&&bytes>=previous.bytes&&elapsed>=1000&&elapsed<=30000){
+          const rate=(bytes-previous.bytes)*1000/elapsed
+          previous={bytes,time,rates:[...previous.rates.slice(-29),rate]}
+        }else if(!previous||bytes<previous.bytes)previous={bytes,time,rates:[]}
+        else previous={bytes,time,rates:previous.rates}
+        save("traffic",previous)
+        setRates(previous.rates)
       } catch {
         if (!cancelled) {
           stats(undefined);
-          previous = undefined;
-          setRates([]);
+
         }
       }
     }
@@ -191,11 +189,11 @@ function App() {
     transport: "",
     source: "",
     state: "",
-    sort: "",
+    sort: "ms",
   });
   const reset = () => {
     search("");
-    change({ region: "", transport: "", source: "", state: "", sort: "" });
+    change({ region: "", transport: "", source: "", state: "", sort: "ms" });
   };
   const ms = (n: NodeRow) =>
     typeof latency.results[n.id] === "number"
@@ -531,7 +529,7 @@ function App() {
                             (!!selected && !pinned)
                           }
                           aria-label={"Проверить " + n.name}
-                          title="Время HTTPS-запроса через применённый узел"
+                          title={latency.title(n.id)}
                           onClick={() => latency.check([n.id])}
                         >
                           {latency.current === n.id
@@ -663,7 +661,7 @@ function App() {
                       {s.name} · {s.count}
                     </h2>
                     <span>
-                      {new Date(s.updated * 1000).toLocaleString("ru")}
+                      {new Date(s.updated * 1000).toLocaleString(document.documentElement.lang||undefined)}
                     </span>
                     <label>
                       Автообновление

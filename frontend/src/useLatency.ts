@@ -1,12 +1,30 @@
+import {read,save,ttl} from "./history";
 import { useRef, useState } from "react";
 declare global {
   interface Window {
-    veyraProbe?: (id: string) => Promise<{ ms?: number; error?: string }>;
+    veyraProbe?: (id: string) => Promise<{ ms?: number; error?: string;cold?:number;reused?:boolean }>;
   }
 }
 export function useLatency() {
-  const [results, set] = useState<Record<string, number | string>>({}),
-    [current, show] = useState(""),
+  type Sample={time:number;ms?:number;error?:string;cold?:number;reused?:boolean}
+ const [samples,set]=useState<Record<string,Sample>>(()=>read("latency")??{})
+ const results:Record<string,string|number>={}
+ for(const [id,r] of Object.entries(samples)){
+ if(Date.now()-r.time>=ttl)continue
+ results[id]=r.ms??(r.error==="timeout"?"Нет ответа":r.error==="inactive"?"Не применён":r.error==="rpc"?"Ошибка RPC":"Ошибка")
+ }
+ function title(id:string){
+ const r=samples[id]
+ if(!r?.cold||results[id]===undefined)return "Время HTTPS-запроса через применённый узел"
+ return (r.reused?"Повторный запрос. ":"Первый запрос. ")+"Подключение "+r.cold+" мс"
+ }
+ function record(id:string,r:Sample){
+ const next={...samplesRef.current,[id]:r}
+ for(const key of Object.keys(next))if(Date.now()-next[key].time>=ttl)delete next[key]
+ samplesRef.current=next;save("latency",next);set(next)
+ }
+ const samplesRef=useRef(samples)
+ const     [current, show] = useState(""),
     [progress, report] = useState("");
   const stop = useRef(false);
   async function check(ids: string[]) {
@@ -39,17 +57,8 @@ export function useLatency() {
           );
           return;
         }
-        const value =
-          r.ms ??
-          (r.error === "timeout"
-            ? "Нет ответа"
-            : r.error === "inactive"
-              ? "Не применён"
-              : "Ошибка");
-        set((prev) => ({ ...prev, [id]: value }));
-      } catch {
-        set((prev) => ({ ...prev, [id]: "Ошибка RPC" }));
-      }
+        record(id,{...r,time:Date.now()})
+      } catch {record(id,{error:"rpc",time:Date.now()})}
       done++;
     }
     show("");
@@ -62,7 +71,7 @@ export function useLatency() {
     );
   }
   return {
-    results,
+    results,title,
     current,
     progress,
     check,
