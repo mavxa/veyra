@@ -158,6 +158,14 @@ with tempfile.TemporaryDirectory() as tmp:
     assert len(json.loads(subprocess.check_output([cli, "probe-pool"]))["outbounds"]) == 2
     request("rpc", payload=json.dumps({"action": "probe-pool"}), success=False)
     assert request("list")["outbounds"] == 1
+    request("favorites", mode="only", ids=[], success=False)
+    other=next(n["id"] for n in request("list")["nodes"] if n["id"]!=one["nodes"][0]["id"])
+    assert request("favorites",mode="only",ids=[other])["selected"]==one["nodes"][0]["id"]
+    assert request("select",id="auto")["outbounds"]==1
+    assert len(json.loads(subprocess.check_output([cli, "probe-pool"]))["outbounds"])==2
+    request("toggle",id=other,enabled=False,success=False)
+    assert request("favorites",mode="prefer",ids=[other])["outbounds"]==2
+    request("select",id=one["nodes"][0]["id"])
     request("routes",routes={"proxy":["video.example"],"networks":["192.0.2.1/32","2001:db8::1"]})
     children = []
     try:

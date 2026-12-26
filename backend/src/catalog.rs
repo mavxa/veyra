@@ -8,6 +8,10 @@ pub struct Catalog {
     disabled: BTreeSet<String>,
     selected: Option<String>,
     #[serde(default)]
+    favorites: Option<BTreeSet<String>>,
+    #[serde(default)]
+    favorite_mode: String,
+    #[serde(default)]
     pub routes: engine::Routes,
 }
 #[derive(Default, Serialize, Deserialize)]
@@ -80,6 +84,23 @@ fn compatible(row: &V) -> bool {
 impl Catalog {
     pub fn change(&mut self, action: &str, r: &V, now: u64) -> Result<()> {
         match action {
+            "favorites" => {
+                let mode = text(r, "mode")?;
+                if !matches!(mode, "all" | "only" | "prefer") {
+                    return Err("invalid favorite mode");
+                }
+                let ids: BTreeSet<String> =
+                    serde_json::from_value(r["ids"].clone()).map_err(|_| "invalid favorites")?;
+                if ids.len() > 2000
+                    || ids
+                        .iter()
+                        .any(|id| id.len() != 24 || !id.bytes().all(|c| c.is_ascii_hexdigit()))
+                {
+                    return Err("invalid favorites");
+                }
+                self.favorites = Some(ids);
+                self.favorite_mode = mode.into();
+            }
             "routes" => {
                 self.routes = serde_json::from_value(r["routes"].clone()).map_err(|_| "routes")?;
                 self.routes.validate()?;
@@ -201,10 +222,12 @@ impl Catalog {
     }
     pub fn probe_pool(mut self) -> Result<V> {
         self.selected = None;
+        self.favorite_mode.clear();
         Ok(json!({"outbounds": self.build()?.1}))
     }
 
     pub fn build(&self) -> Result<(V, Vec<V>)> {
+        let mut has_favorite = false;
         let mut rows = vec![];
         let mut nodes = BTreeMap::new();
         let mut sources = vec![];
@@ -230,14 +253,24 @@ impl Catalog {
                 row["eligible"] = json!(eligible);
                 row["enabled"] = json!(enabled);
                 row["source"] = json!(name);
-                if enabled && self.selected.as_ref().is_none_or(|x| x == &id) {
+                let favorite = self.favorites.as_ref().is_some_and(|ids| ids.contains(&id));
+                has_favorite |= enabled && favorite;
+                if enabled
+                    && self
+                        .selected
+                        .as_ref()
+                        .map_or(self.favorite_mode != "only" || favorite, |x| x == &id)
+                {
                     nodes.insert(id, result?);
                 }
                 rows.push(row);
             }
         }
+        if self.favorite_mode == "only" && !has_favorite {
+            return Err("no enabled favorites");
+        }
         Ok((
-            json!({"routes":self.routes,"sources":sources,"nodes":rows,"selected":self.selected,"outbounds":nodes.len()}),
+            json!({"favorites":self.favorites,"favoriteMode":self.favorite_mode,"routes":self.routes,"sources":sources,"nodes":rows,"selected":self.selected,"outbounds":nodes.len()}),
             nodes.into_values().collect(),
         ))
     }

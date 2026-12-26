@@ -170,6 +170,16 @@ fn execute(action: &str, r: &V) -> Result<V> {
             "active.json",
             &serde_json::to_vec(&config).map_err(|_| "config")?,
         )?;
+        let preferred = if report["favoriteMode"] == "prefer" {
+            report["favorites"].clone()
+        } else {
+            json!([])
+        };
+        save(
+            &runtime,
+            "preferred.json",
+            &serde_json::to_vec(&preferred).map_err(|_| "favorites")?,
+        )?;
         save(&runtime, "pid", std::process::id().to_string().as_bytes())?;
         drop(lock);
         let _ = Command::new("xray")
@@ -198,8 +208,8 @@ fn rpc(input: &V) -> Result<V> {
         .ok_or("payload")?;
     let req: V = serde_json::from_str(raw).map_err(|_| "payload")?;
     match req["action"].as_str().ok_or("action")? {
-        action @ ("toggle" | "select" | "policy" | "refresh" | "subscribe" | "add" | "routes"
-        | "rollback") => execute(action, &req),
+        action @ ("favorites" | "toggle" | "select" | "policy" | "refresh" | "subscribe"
+        | "add" | "routes" | "rollback") => execute(action, &req),
         _ => Err("action"),
     }
 }
