@@ -332,7 +332,13 @@ function App() {
                   <b>{selected?.name ?? "Автовыбор"}</b>
                   <span>
                     {data.outbounds} из {data.nodes.length} ·{" "}
-                    {selected ? "Закреплён" : "leastPing"}
+                    {selected
+                      ? "Закреплён"
+                      : data.outbounds > 1
+                        ? "leastPing"
+                        : data.outbounds
+                          ? "Один узел"
+                          : "Нет узлов"}
                   </span>
                   {selected && (
                     <button onClick={() => run("select", { id: "auto" })}>

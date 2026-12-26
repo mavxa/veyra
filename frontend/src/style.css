@@ -180,7 +180,14 @@
     flex-shrink: 0;
     margin: 0;
   }
+  & input[role="switch"]::after {
+    display: none;
+  }
   & input[role="switch"]:before {
+    position: static;
+    transform: none;
+    margin: 0;
+    border: none;
     display: block;
     content: "";
     width: 18px;
