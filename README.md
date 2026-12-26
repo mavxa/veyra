@@ -7,7 +7,7 @@ Pre-alpha for isolated testing. No Podkop dependency.
 
 - Local SOCKS on `127.0.0.1:10808`. Optional LAN mode uses an isolated nftables table. Default installations leave LAN traffic untouched.
 - Manual VLESS and Trojan links, HTTPS feeds, Base64 and compatible Xray JSON. The parser reads legacy and flat settings. The generator targets Xray 26.12.22 and requires TLS or REALITY. Hysteria2, chains and nonempty advanced XHTTP extra objects are excluded from runtime generation.
-- Automatic selection uses Xray leastPing for multiple eligible endpoints. A pinned node takes precedence. Blocked domain suffixes win over direct routes. Other destinations use the proxy. Use SOCKS remote DNS to pass domain names.
+- Automatic selection uses Xray leastPing for multiple eligible endpoints. Xray checks up to 66 endpoints concurrently if at least 128 MiB is available at launch. Larger groups and low-memory devices probe sequentially and can time out during startup. Pin a working server if needed. A pinned node takes precedence. Blocked domain suffixes win over direct routes. Other destinations use the proxy. Use SOCKS remote DNS to pass domain names.
 - Identical link identities share an outbound and a switch. Per-source filters do not remove a separate manual copy. Changed credentials produce new identities. Use country or name rules to exclude rotating nodes.
 - Configuration changes validate through Xray before atomic replacement. One previous catalog is retained. A catalog rollback is not an automatic connectivity rollback.
 - The service polls scheduled feeds every 15 minutes while running. Use Apply in LuCI to restart the service after catalog changes. Xray process state and open sockets are separate from the saved plan.

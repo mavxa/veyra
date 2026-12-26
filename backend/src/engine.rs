@@ -104,6 +104,26 @@ impl Routes {
         Ok(())
     }
 }
+// Xray only offers serial or fully parallel probes. Stay within the tested
+// Cudy group size (~58 MiB RSS), reserving more than twice that at startup.
+fn parallel_probes(count: usize, meminfo: &str) -> bool {
+    count <= 66
+        && meminfo
+            .lines()
+            .find_map(|line| line.strip_prefix("MemAvailable:"))
+            .and_then(|line| line.split_whitespace().next()?.parse::<u64>().ok())
+            .is_some_and(|kib| kib >= 128 * 1024)
+}
+
+#[test]
+fn probe_budget() {
+    let enough = "MemTotal: 260000 kB\nMemAvailable:  131072 kB";
+    assert!(parallel_probes(66, enough));
+    assert!(!parallel_probes(67, enough));
+    assert!(!parallel_probes(66, "MemAvailable: 131071 kB"));
+    assert!(!parallel_probes(2, ""));
+}
+
 pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
     if nodes.is_empty() {
         return Err("no eligible servers");
@@ -128,7 +148,11 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
         }
     }
     if nodes.len() > 1 {
-        cfg["observatory"] = json!({"subjectSelector":["node-"],"probeURL":"https://www.gstatic.com/generate_204","probeInterval":"3m","enableConcurrency":false});
+        let parallel = parallel_probes(
+            nodes.len(),
+            &std::fs::read_to_string("/proc/meminfo").unwrap_or_default(),
+        );
+        cfg["observatory"] = json!({"subjectSelector":["node-"],"probeURL":"https://www.gstatic.com/generate_204","probeInterval":"3m","enableConcurrency":parallel});
         cfg["routing"] = json!({"balancers":[{"tag":"auto","selector":["node-"],"strategy":{"type":"leastPing"}}]});
         rules.push(json!({"type":"field","inboundTag":["local"],"balancerTag":"auto"}));
     }
