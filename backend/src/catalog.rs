@@ -113,7 +113,7 @@ impl Catalog {
                 }
                 for line in input.lines() {
                     let u = url::Url::parse(line.trim()).map_err(|_| "invalid link")?;
-                    if !matches!(u.scheme(), "trojan" | "vless") {
+                    if !matches!(u.scheme(), "trojan" | "vless" | "hy2" | "hysteria2") {
                         return Err("unsupported manual protocol");
                     }
                 }
@@ -241,6 +241,13 @@ impl Catalog {
                 let id = row["id"].as_str().ok_or("id")?.to_owned();
                 let blocked = s.excluded(&row);
                 let result = engine::outbound(&u, &format!("node-{id}"));
+                if let Ok(out) = &result
+                    && row["transport"] == "xhttp"
+                {
+                    let settings = &out["streamSettings"]["xhttpSettings"];
+                    row["xhttpMode"] = settings["mode"].clone();
+                    row["xmux"] = json!(settings["extra"]["xmux"].is_object());
+                }
                 let eligible = compatible(&row) && !blocked && result.is_ok();
                 let enabled = eligible && !self.disabled.contains(&id);
                 row["reason"] = if blocked {

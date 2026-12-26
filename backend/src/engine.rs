@@ -9,8 +9,10 @@ pub fn outbound(u: &Url, tag: &str) -> Result<V> {
     let get = |key: &str| params.get(key).map(|s| s.as_ref()).unwrap_or("");
     let host = u.host_str().ok_or("host")?.trim_matches(['[', ']']);
     let port = u.port().ok_or("port")?;
-    let protocol = u.scheme();
+    let hy2 = matches!(u.scheme(), "hy2" | "hysteria2");
+    let protocol = if hy2 { "hysteria" } else { u.scheme() };
     let settings = match protocol {
+        "hysteria" => json!({"address":host,"port":port,"version":2}),
         "vless" => {
             json!({"address":host,"port":port,"id":u.username(),"encryption":"none","flow":get("flow")})
         }
@@ -19,15 +21,29 @@ pub fn outbound(u: &Url, tag: &str) -> Result<V> {
         }
         _ => return Err("protocol"),
     };
-    let net = match get("type") {
+    let transport = get("type").to_ascii_lowercase();
+    let net = match transport.as_str() {
+        _ if hy2 => "hysteria",
         "" | "raw" => "tcp",
         "splithttp" => "xhttp",
         s => s,
     };
     let security = match get("security") {
-        "" if protocol == "trojan" => "tls",
+        "" if protocol == "trojan" || hy2 => "tls",
         s => s,
     };
+    if hy2
+        && (security != "tls"
+            || !get("obfs").is_empty()
+            || !get("pinSHA256").is_empty()
+            || !get("mport").is_empty()
+            || matches!(get("insecure"), "1" | "true"))
+    {
+        return Err("unsupported options");
+    }
+    if security == "reality" && matches!(net, "ws" | "httpupgrade") {
+        return Err("security");
+    }
     let mut stream = json!({"network":net,"security":security});
     let sni = if get("sni").is_empty() {
         host
@@ -56,20 +72,32 @@ pub fn outbound(u: &Url, tag: &str) -> Result<V> {
         _ => return Err("require TLS or REALITY"),
     };
     if !matches!(get("encryption"), "" | "none")
-        || !get("extra").is_empty() && get("extra") != "{}"
+        || net != "xhttp" && !get("extra").is_empty() && get("extra") != "{}"
         || !matches!(get("headerType"), "" | "none")
     {
         return Err("unsupported options");
     }
     match net {
         "tcp" => {}
+        "hysteria" => {
+            let auth = percent_decode_str(u.username())
+                .decode_utf8()
+                .map_err(|_| "password")?;
+            stream["hysteriaSettings"] = json!({"version":2,"auth":auth});
+            if get("alpn").is_empty() {
+                stream["tlsSettings"]["alpn"] = json!(["h3"]);
+            }
+        }
+        "httpupgrade" => {
+            stream["httpupgradeSettings"] = json!({"host":get("host"),"path":get("path")})
+        }
         "grpc" => {
             stream["grpcSettings"] = json!({"serviceName":get("serviceName"),"authority":get("authority"),"multiMode":get("mode")=="multi"})
         }
         "ws" => stream["wsSettings"] = json!({"path":get("path"),"host":get("host")}),
         "xhttp" => {
             stream["xhttpSettings"] =
-                json!({"path":get("path"),"host":get("host"),"mode":get("mode")})
+                crate::xhttp::settings(get("host"), get("path"), get("mode"), get("extra"))?
         }
         _ => return Err("transport"),
     }

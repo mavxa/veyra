@@ -82,7 +82,12 @@ fn node(mut u: Url, name: &str) -> Result<V> {
         || u.password().is_some()
     {
         Some("invalid")
-    } else if !hy2 && !matches!(transport.as_str(), "tcp" | "ws" | "grpc" | "xhttp") {
+    } else if !hy2
+        && !matches!(
+            transport.as_str(),
+            "tcp" | "ws" | "grpc" | "xhttp" | "httpupgrade"
+        )
+    {
         Some("transport")
     } else if params
         .get("security")
@@ -114,7 +119,7 @@ fn node(mut u: Url, name: &str) -> Result<V> {
         .map(|b| format!("{b:02x}"))
         .collect::<String>();
     Ok(
-        json!({"id":&id[..24],"name":if name.is_empty(){format!("Node {}",&id[..6])}else{name.clone()},"region":region(&name),"protocol":match u.scheme(){"vless"=>"VLESS","trojan"=>"Trojan","hysteria2"=>"Hysteria2",_=>"?"},"transport":if hy2||matches!(transport.as_str(),"tcp"|"ws"|"grpc"|"xhttp"){transport.as_str()}else{"?"},"reason":reason,"enabled":reason.is_none()}),
+        json!({"id":&id[..24],"name":if name.is_empty(){format!("Node {}",&id[..6])}else{name.clone()},"region":region(&name),"protocol":match u.scheme(){"vless"=>"VLESS","trojan"=>"Trojan","hysteria2"=>"Hysteria2",_=>"?"},"transport":if hy2||matches!(transport.as_str(),"tcp"|"ws"|"grpc"|"xhttp"|"httpupgrade"){transport.as_str()}else{"?"},"reason":reason,"enabled":reason.is_none()}),
     )
 }
 fn xray(item: &V) -> Result<(V, Url)> {
@@ -211,7 +216,18 @@ fn xray(item: &V) -> Result<(V, Url)> {
         {
             q.append_pair("host", host);
         }
-        if !opts["extra"].is_null() {
+        if matches!(net, "xhttp" | "splithttp")
+            && opts["extra"].is_null()
+            && let Some(fields) = opts.as_object()
+        {
+            let mut extra = fields.clone();
+            for key in ["path", "host", "mode"] {
+                extra.remove(key);
+            }
+            if !extra.is_empty() {
+                q.append_pair("extra", &V::Object(extra).to_string());
+            }
+        } else if !opts["extra"].is_null() {
             q.append_pair("extra", &opts["extra"].to_string());
         }
         if let Some(alpn) = tls["alpn"].as_array() {
