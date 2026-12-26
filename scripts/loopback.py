@@ -144,7 +144,25 @@ with tempfile.TemporaryDirectory() as tmp:
         )
         server["routing"] = {"rules": [{"network": "udp", "outboundTag": "echo"}]}
     mode = os.getenv("VEYRA_TEST_MODE", "stream-one")
-    extra = quote(json.dumps({"xmux":{"maxConcurrency":6},"xPaddingBytes":"100-1000","scMinPostsIntervalMs":"5-10","scMaxEachPostBytes":1000000}))
+    extra_options = {"xPaddingBytes":"100-1000","scMinPostsIntervalMs":"5-10","scMaxEachPostBytes":1000000}
+    if mode in ("stream-up", "packet-up"):
+        extra_options.update({
+            "xPaddingBytes": "32-64", "xPaddingObfsMode": True,
+            "xPaddingKey": "x_key", "xPaddingPlacement": "cookie",
+            "xPaddingMethod": "tokenish", "sessionIDPlacement": "header",
+            "sessionIDKey": "X-Session", "seqPlacement": "cookie", "seqKey": "seq",
+        })
+        if mode == "packet-up":
+            extra_options.update({
+                "uplinkDataPlacement": "header", "uplinkDataKey": "X-Data",
+                "uplinkHTTPMethod": "OPTIONS", "scMaxEachPostBytes": 16384,
+            })
+        server["inbounds"][0]["streamSettings"]["xhttpSettings"].update(
+            mode=mode, extra=extra_options.copy()
+        )
+        extra_options["xProxyRole"] = "cdn"
+    extra_options["xmux"] = {"maxConcurrency": 6}
+    extra = quote(json.dumps(extra_options))
     link = f"vless://{uuid}@127.0.0.1:{port}?type=xhttp&mode={mode}&extra={extra}&security=tls&sni=localhost&path=%2Ftest#DE"
     inbound = server["inbounds"][0]
     stream = inbound["streamSettings"]
