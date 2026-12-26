@@ -3,14 +3,18 @@ set -eu
 if [ "$1" = metrics ]; then
  metrics=$(/usr/bin/veyra metrics)
  active=
+ pool=null
  if echo "$metrics" | jq -e .running >/dev/null; then
-  active=$(jq -r '[.outbounds[].tag|select(startswith("node-"))]|if length==1 then .[0] else empty end' /var/run/veyra/active.json 2>/dev/null || :)
-  if [ -z "$active" ]; then
+  state=$(jq -r '[.outbounds[].tag|select(startswith("node-"))] as $nodes |
+    if any(.routing.balancers[]?; .tag=="auto") then ($nodes|length)
+    elif ($nodes|length)==1 then $nodes[0] else "null" end' /var/run/veyra/active.json 2>/dev/null || echo null)
+  case "$state" in node-*) active=$state; pool=1;; *) pool=$state;; esac
+  if [ "$pool" != null ] && [ -z "$active" ]; then
    active=$(xray api bi -s 127.0.0.1:10990 auto 2>/dev/null | awk '$1=="1" && $2~/^node-/{print $2;exit}')
   fi
  fi
  boot=false; /etc/init.d/veyra enabled && boot=true
- echo "$metrics" | jq --argjson boot "$boot" --arg id "${active#node-}" '.+{boot:$boot,activeId:($id|if length==24 then . else null end)}'
+ echo "$metrics" | jq --argjson pool "$pool" --argjson boot "$boot" --arg id "${active#node-}" '.+{autoPool:$pool,boot:$boot,activeId:($id|if length==24 then . else null end)}'
  exit
 fi
 check(){ if "$@" >/dev/null 2>&1;then echo true;else echo false;fi; }

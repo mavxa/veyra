@@ -75,6 +75,7 @@ try {
         window.veyraMetrics = async () => ({
           running,
           boot: false,
+          autoPool: running ? (activeId ? 1 : 2) : null,
           activeId: running ? activeId : null,
           sockets: 18,
           mode: "active",
@@ -142,7 +143,9 @@ try {
       await button("Проверить все").click();
       await page.getByText("172 мс").nth(1).waitFor();
       assert.equal(cli("list").outbounds, 1);
+      await page.getByText("Включить автовыбор").waitFor();
       await button("Автовыбор").click();
+      await page.getByText("Автовыбор включён").waitFor();
       await button("Закрепить DE Berlin").waitFor();
       await page.getByLabel("Все страны").selectOption("DE");
       assert.equal(await page.locator(".node").count(), 1);

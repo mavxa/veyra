@@ -808,3 +808,17 @@
   color: var(--accent);
   background: color-mix(in srgb, var(--panel), var(--accent) 10%);
 }
+#veyra .selection {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+  color: var(--muted);
+}
+#veyra .selection button[aria-pressed="true"] {
+  opacity: 1;
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--panel), var(--accent) 10%);
+}

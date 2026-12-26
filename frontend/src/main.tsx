@@ -43,6 +43,7 @@ declare global {
   interface Window {
     veyraMetrics?: () => Promise<{
       boot?: boolean;
+      autoPool?: number | null;
       activeId?: string | null;
       running: boolean;
       mode: string;
@@ -273,7 +274,12 @@ function App() {
         stats(m);
         if (
           m.running !== stop &&
-          (!node || node === "auto" || m.activeId === node.id)
+          (!node ||
+            (node === "auto"
+              ? m.autoPool != null &&
+                (m.autoPool > 1 ||
+                  data.nodes.filter((n) => n.enabled).length === 1)
+              : m.autoPool === 1 && m.activeId === node.id))
         )
           return;
       }
@@ -294,6 +300,7 @@ function App() {
       wait(false);
     }
   }
+  const automatic = (metrics?.autoPool ?? 0) > 1;
   const selected = data.nodes.find((n) => n.id === data.selected);
   const https =
     location.protocol === "https:" || location.hostname === "127.0.0.1";
@@ -473,6 +480,46 @@ function App() {
                   </span>
                 )}
               </div>
+              <div className="selection">
+                <button
+                  aria-pressed={automatic}
+                  aria-label={t("Автовыбор", "Automatic")}
+                  disabled={
+                    !window.veyraApply ||
+                    !data.outbounds ||
+                    (automatic && !selected) ||
+                    (!selected &&
+                      data.outbounds === 1 &&
+                      metrics?.autoPool === 1)
+                  }
+                  onClick={() => control(false, "auto")}
+                >
+                  {automatic
+                    ? t("Автовыбор включён", "Auto-select on")
+                    : t("Включить автовыбор", "Enable auto-select")}
+                </button>
+                <span>
+                  {!metrics
+                    ? t("Проверяем режим…", "Checking mode…")
+                    : !metrics.running
+                      ? t("Xray остановлен", "Xray stopped")
+                      : automatic
+                        ? t("Xray выбирает из ", "Xray selects from ") +
+                          metrics.autoPool +
+                          t(" серверов", " servers")
+                        : metrics.autoPool === 1
+                          ? selected?.id === metrics.activeId
+                            ? t(
+                                "Сервер закреплён вручную. Автопереключение отключено.",
+                                "Manually pinned. Automatic switching is off.",
+                              )
+                            : t(
+                                "В Xray один сервер. Переключение недоступно.",
+                                "Only one server in Xray. Switching unavailable.",
+                              )
+                          : t("Режим неизвестен", "Unknown mode")}
+                </span>
+              </div>
               {window.veyraBoot && metrics?.boot != null && (
                 <button
                   className="boot"
@@ -585,11 +632,6 @@ function App() {
                           ? t("Один узел", "Single server")
                           : t("Нет узлов", "No servers")}
                   </span>
-                  {selected && (
-                    <button onClick={() => control(false, "auto")}>
-                      {t("Автовыбор", "Automatic")}
-                    </button>
-                  )}
                 </div>
               </section>
               {!data.sources.length && (
@@ -841,7 +883,7 @@ function App() {
                           <Icon path={icons.pin} />
                           <span>
                             {pinned
-                              ? t("Выбран", "Pinned")
+                              ? t("Закреплён", "Pinned")
                               : t("Подключить", "Connect")}
                           </span>
                         </button>
