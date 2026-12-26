@@ -53,6 +53,13 @@ try {
       assert.equal(seed.outbounds, 3);
       await page.addInitScript(() => {
         let first = true;
+        window.veyra_history = async () => ({
+          [(await window.veyraRequest("list", {})).nodes[0].id]: [
+            [1, 45],
+            [2, null],
+            [3, 67],
+          ],
+        });
         window.veyraProbe = async (ids) => {
           if (first) {
             first = false;
@@ -103,6 +110,7 @@ try {
       await page.goto("https://veyra.test/");
       await page.getByText("DE Berlin", { exact: true }).waitFor();
       const button = (name) => page.getByRole("button", { name, exact: true });
+      await page.locator(".stability").first().waitFor();
       await button("Источники").click();
       await page
         .getByLabel("Ключи", { exact: true })
@@ -182,9 +190,28 @@ try {
       await page.getByRole("status").waitFor();
       assert.equal(cli("list").outbounds, 1);
       await button("Маршруты").click();
+      await page
+        .getByLabel("Добавить файл")
+        .setInputFiles({
+          name: "mixed.txt",
+          mimeType: "text/plain",
+          buffer: Buffer.from("# list\nexample.org\n192.0.2.0/24\nexample.org"),
+        });
+      await page.locator(".routeFile summary").waitFor();
+      await page
+        .getByLabel("Через прокси · домены и поддомены")
+        .fill("manual.example");
       await page.getByLabel("Блокировать · домены").fill("ads.example.org");
       await button("Сохранить маршруты").click();
       await page.getByRole("status").waitFor();
+      assert.deepEqual(cli("list").routes.lists, [
+        {
+          name: "mixed.txt",
+          proxy: ["example.org"],
+          networks: ["192.0.2.0/24"],
+        },
+      ]);
+      assert.deepEqual(cli("list").routes.proxy, ["manual.example"]);
       assert.deepEqual(cli("list").routes.block, ["ads.example.org"]);
       await page.evaluate(() =>
         sessionStorage.setItem(

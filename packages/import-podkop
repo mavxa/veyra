@@ -15,10 +15,11 @@ for name in $(uci -q get podkop.main.community_lists || :);do
  case "$name" in ''|*[!a-zA-Z0-9_-]*) fail;;esac
  curl -qfsSL --proto '=https' --max-time 8 --max-filesize 5000000 "https://github.com/itdoginfo/allow-domains/releases/latest/download/$name.srs" -o list.srs || fail
  sing-box rule-set decompile list.srs -o "list-$name.json" >/dev/null 2>&1 || fail
+ jq --arg name "$name" '.+{name:$name}' "list-$name.json" >named && mv named "list-$name.json" || fail
 done
 jq -es --rawfile domains user_domains --rawfile ips user_subnets '
  def words: split("\n")|map(split(" ")[])|map(select(length>0));
  [.[].rules[]] as $r |
  select(all($r[]; (keys-["domain_suffix","ip_cidr"])==[])) |
- {proxy:((($domains|words)+[$r[].domain_suffix[]?])|unique),
- networks:((($ips|words)+[$r[].ip_cidr[]?])|unique)}' ./*.json || fail
+ {proxy:($domains|words|unique),networks:($ips|words|unique),
+ lists:[.[]|select(.name)|{name,proxy:([.rules[].domain_suffix[]?]|unique),networks:([.rules[].ip_cidr[]?]|unique)}]}' ./*.json || fail

@@ -18,7 +18,8 @@ const fields = {
   ),
 };
 type Field = keyof typeof fields;
-export type Rules = Partial<Record<Field, string[]>>;
+type List = { name: string; proxy: string[]; networks: string[] };
+export type Rules = Partial<Record<Field, string[]>> & { lists?: List[] };
 declare global {
   interface Window {
     veyra_importlists?: () => Promise<Rules & { error?: string }>;
@@ -34,6 +35,48 @@ export function Routes({
 }) {
   const [pending, set] = useState(false),
     [message, note] = useState("");
+  const [files, update] = useState<List[]>(routes.lists ?? []);
+  async function upload(file: File) {
+    set(true);
+    note("");
+    try {
+      if (file.size > 131072) throw Error();
+      const lines = (await file.text())
+        .split(/\r?\n/)
+        .map((s) => s.split("#")[0].trim())
+        .filter((s) => s && !s.startsWith("//"))
+        .join(" ");
+      const items = [
+        ...new Set(
+          parse(lines).map((s) => s.toLowerCase().replace(/^\*\./, "")),
+        ),
+      ];
+      if (
+        !items.length ||
+        file.name.length > 150 ||
+        files.some((f) => f.name === file.name)
+      )
+        throw Error();
+      const entry: List = { name: file.name, proxy: [], networks: [] };
+      for (const s of items) {
+        if (s.includes(":") || /^\d+(\.\d+){3}(\/\d+)?$/.test(s))
+          entry.networks.push(s);
+        else if (/^[a-z0-9._-]+$/.test(s)) entry.proxy.push(s);
+        else throw Error();
+      }
+      update([...files, entry]);
+      note(t("Файл добавлен в черновик.", "File added to draft."));
+    } catch {
+      note(
+        t(
+          "Проверьте формат, размер и уникальность имени файла.",
+          "Check format, size and unique filename.",
+        ),
+      );
+    } finally {
+      set(false);
+    }
+  }
   const keys = Object.keys(fields) as Field[];
   const [draft, edit] = useState(
     () =>
@@ -47,6 +90,11 @@ export function Routes({
     try {
       const lists = await window.veyra_importlists!();
       if (!lists.proxy || !lists.networks) throw Error();
+      if (lists.lists)
+        update((old) => [
+          ...old.filter((f) => !lists.lists!.some((l) => l.name === f.name)),
+          ...lists.lists!,
+        ]);
       edit((old) => ({
         ...old,
         ...Object.fromEntries(
@@ -77,11 +125,21 @@ export function Routes({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        save(
-          Object.fromEntries(
+        const next = {
+          ...Object.fromEntries(
             keys.map((k) => [k, [...new Set(parse(draft[k]))]]),
           ),
-        );
+          lists: files,
+        };
+        if (
+          new TextEncoder().encode(
+            JSON.stringify({ action: "routes", routes: next }),
+          ).length > 131072
+        ) {
+          note(t("Правила превышают лимит 128 КиБ.", "Rules exceed 128 KiB."));
+          return;
+        }
+        save(next);
       }}
     >
       <h2>{t("Выборочная маршрутизация", "Selective routing")}</h2>
@@ -91,6 +149,43 @@ export function Routes({
           "LAN defaults to direct. Blocks and direct domains take priority, then device rules and proxy lists. Reserve device IPs in DHCP. Local SOCKS uses the proxy.",
         )}
       </p>
+      <h2>{t("Списки через прокси", "Proxy lists")}</h2>
+      <span>
+        {t(
+          "TXT · домены, IP и CIDR по одному на строку. Лимит всех правил 128 КиБ.",
+          "TXT · one domain, IP or CIDR per line. All rules combined up to 128 KiB.",
+        )}
+      </span>
+      <input
+        type="file"
+        aria-label={t("Добавить файл", "Add file")}
+        disabled={pending}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) void upload(f);
+        }}
+      />
+      {files.map((f) => (
+        <details key={f.name} className="routeFile">
+          <summary>
+            {f.name} · {f.proxy.length} {t("доменов", "domains")} ·{" "}
+            {f.networks.length} IP
+          </summary>
+          <textarea
+            readOnly
+            aria-label={f.name}
+            value={[...f.proxy, ...f.networks].join("\n")}
+          />
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => update(files.filter((item) => item !== f))}
+          >
+            {t("Убрать из черновика", "Remove from draft")}
+          </button>
+        </details>
+      ))}
       {window.veyra_importlists && (
         <button type="button" disabled={pending} onClick={load}>
           {pending
@@ -99,6 +194,7 @@ export function Routes({
         </button>
       )}
       <span aria-live="polite">{message}</span>
+      <h2>{t("Мои правила", "My rules")}</h2>
       {keys.map((k) => (
         <label key={k}>
           {fields[k]}

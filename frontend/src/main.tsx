@@ -94,6 +94,15 @@ const errors: Record<string, string> = {
     "Не найден исполняемый файл Xray.",
     "Xray executable not found.",
   ),
+  "invalid subnet": t(
+    "Проверьте IP и длину префикса CIDR.",
+    "Check IP addresses and CIDR prefixes.",
+  ),
+  "route limit": t(
+    "Не более 20 000 правил и 128 списков.",
+    "Limit of 20,000 rules and 128 lists.",
+  ),
+  "invalid list name": t("Проверьте имена списков.", "Check list names."),
   "invalid domain": t(
     "Укажите домены без протокола и пути.",
     "Enter domains without scheme or path.",
@@ -131,6 +140,11 @@ function Icon({ path }: { path: string }) {
   );
 }
 const reasons: Record<string, string> = {
+  "unsupported SS": t(
+    "Метод или плагин SS не поддерживается",
+    "Unsupported SS method or plugin",
+  ),
+  "unsupported VMess": t("Нужен VMess AEAD", "VMess AEAD required"),
   excluded: t("Исключён правилами", "Excluded by policy"),
   chain: t("Нужна цепочка", "Chain required"),
   extra: t("Некорректные параметры XHTTP", "Invalid XHTTP settings"),
@@ -144,6 +158,52 @@ const reasons: Record<string, string> = {
     "Unsupported options",
   ),
 };
+function Stability({ rows }: { rows?: [number, number | null][] }) {
+  if (!rows?.length) return null;
+  const peak = Math.max(1, ...rows.map(([, ms]) => ms ?? 0));
+  const ok = rows.filter(([, ms]) => ms != null).length;
+  const summary =
+    t("Успешные проверки", "Successful checks") + " " + ok + "/" + rows.length;
+  return (
+    <span
+      className="stability"
+      role="img"
+      aria-label={summary}
+      title={
+        summary +
+        " · " +
+        rows
+          .map(
+            ([time, ms]) =>
+              new Date(time * 1000).toLocaleTimeString() +
+              " " +
+              (ms == null ? "×" : ms + " ms"),
+          )
+          .join(" · ")
+      }
+    >
+      <svg width="72" height="22" viewBox="0 0 72 22" aria-hidden="true">
+        {rows.slice(-12).map(([, ms], i) => {
+          const h = ms === null ? 21 : Math.max(3, (19 * ms) / peak);
+          return (
+            <rect
+              key={i}
+              x={i * 6}
+              y={22 - h}
+              width="4"
+              height={h}
+              rx="1"
+              fill={
+                ms === null ? "var(--error-color,#e56758)" : "var(--accent)"
+              }
+            />
+          );
+        })}
+      </svg>
+      {Math.round((100 * ok) / rows.length)}%
+    </span>
+  );
+}
 function App() {
   const [data, set] = useState<State>({
     nodes: [],
@@ -681,8 +741,8 @@ function App() {
                   <h2>{t("Первое подключение", "First connection")}</h2>
                   <p>
                     {t(
-                      "Добавьте ссылку на подписку или ручной ключ VLESS, Trojan или Hysteria2.",
-                      "Add a subscription URL or a VLESS, Trojan or Hysteria2 key.",
+                      "Добавьте ссылку на подписку или ручной ключ VLESS, Trojan, Shadowsocks, VMess или Hysteria2.",
+                      "Add a subscription URL or a VLESS, Trojan, Shadowsocks, VMess or Hysteria2 key.",
                     )}
                   </p>
                   <button className="accent" onClick={() => go(1)}>
@@ -883,11 +943,7 @@ function App() {
                           </b>
                         </div>
                         <div className="tags">
-                          {latency.history(n.id) && (
-                            <span className="samples">
-                              {latency.history(n.id)}
-                            </span>
-                          )}
+                          <Stability rows={latency.past[n.id]} />
                           <small>{n.protocol}</small>
                           <small>{n.transport}</small>
                           {n.xhttpMode && <small>{n.xhttpMode}</small>}
@@ -1021,8 +1077,8 @@ function App() {
                       required
                       spellCheck={false}
                       placeholder={t(
-                        "vless://, trojan:// или hy2:// по одному на строку",
-                        "vless://, trojan:// or hy2://, one per line",
+                        "ss://, vmess://, vless://, trojan:// или hy2:// по одному на строку",
+                        "ss://, vmess://, vless://, trojan:// or hy2://, one per line",
                       )}
                     />
                     <button>{t("Добавить ключи", "Add keys")}</button>

@@ -6,7 +6,7 @@ Pre-alpha for isolated testing. No Podkop dependency.
 ## Scope
 
 - Local SOCKS on `127.0.0.1:10808`. Optional LAN mode uses an isolated nftables table. Default installations leave LAN traffic untouched.
-- Manual VLESS, Trojan and basic Hysteria2 links, HTTPS feeds, Base64 and compatible Xray JSON. The parser reads legacy and flat settings. The generator targets Xray 26.12.22 and requires TLS or REALITY. Hysteria2 accepts hy2:// and hysteria2:// with TLS, without obfuscation or port hopping. HTTPUpgrade requires TLS.
+- Manual VLESS, Trojan, VMess AEAD (Base64 JSON), Shadowsocks AEAD (SIP002 or legacy Base64) and basic Hysteria2 links, HTTPS feeds, Base64 and compatible Xray JSON. The parser reads legacy and flat settings. The generator targets Xray 26.12.22 and requires TLS or REALITY for VLESS and Trojan. Hysteria2 accepts hy2:// and hysteria2:// with TLS, without obfuscation or port hopping. HTTPUpgrade requires TLS.
 - XHTTP supports auto, stream-one, stream-up and packet-up, including the splithttp alias. Accepted extra options are listed in backend/src/xhttp.rs. Nested downloadSettings and provider-defined chains are excluded. Server availability still depends on the network and provider.
 - Automatic selection uses Xray leastPing for multiple eligible endpoints. Xray checks up to 66 endpoints concurrently if at least 128 MiB is available at launch. Larger groups and low-memory devices probe sequentially and can time out during startup. Pin a working server if needed. A pinned node takes precedence. Blocked domain suffixes win over direct routes. Local SOCKS uses the proxy. Unmatched LAN connections use direct freedom. Use SOCKS remote DNS to pass domain names.
 - Identical link identities share an outbound and a switch. Per-source filters do not remove a separate manual copy. Changed credentials produce new identities. Use country or name rules to exclude rotating nodes.
@@ -93,3 +93,11 @@ Starred servers appear in a separate collapsible group. Stars and pool mode are 
 - All equally keeps normal ranking.
 - Prefer favorites multiplies mean delay by 0.85 for starred candidates during stable ranking. Failure penalties, jitter, the switching threshold and the hold time stay unchanged. Initial Xray leastPing and recovery before a stable choice do not apply the discount.
 - Favorites only limits automatic routing to enabled starred nodes. Removing the last viable favorite is rejected. Manual connections still take precedence and interactive tests can check other enabled servers.
+
+### Route lists and stability
+
+Upload a plain text file in Routing. Use a domain, IP or CIDR per line. Blank lines and # comments are ignored. Uploaded lists and Podkop community snapshots are stored independently from manual entries. Removing a list preserves manual duplicates. Save the draft, then apply to restart Xray. Total routing payload is limited to 128 KiB, 128 lists and 20,000 entries before deduplication.
+
+Stability shows up to 12 recent HTTPS probes. Bar height represents latency relative to the slowest sample on that server. Red bars are failures. The percentage is successful requests, not network packet loss. Hover for timestamps.
+
+Shadowsocks links support AES-128-GCM, AES-256-GCM and ChaCha20-Poly1305 without plugins. VMess uses AEAD with alterId 0. Old non-AEAD VMess and Shadowsocks 2022 are unsupported.

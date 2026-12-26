@@ -77,21 +77,6 @@ export function useLatency() {
     const id = setInterval(refresh, 60000);
     return () => clearInterval(id);
   }, []);
-  function history(id: string) {
-    const rows = past[id];
-    if (!rows?.length) return "";
-    return (
-      rows
-        .slice(-5)
-        .map(([, ms]) => ms ?? "×")
-        .join("  ") +
-      " · " +
-      t("сбоев ", "failed ") +
-      rows.filter(([, ms]) => ms == null).length +
-      "/" +
-      rows.length
-    );
-  }
   const [current, show] = useState(""),
     [progress, report] = useState("");
   const stop = useRef(false);
@@ -154,7 +139,7 @@ export function useLatency() {
     current,
     progress,
     check,
-    history,
+    past,
     cancel: () => {
       stop.current = true;
     },
