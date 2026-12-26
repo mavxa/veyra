@@ -79,6 +79,8 @@ LAN traffic is classified locally by Xray TProxy. Blocked domains take priority,
 
 The Podkop import button merges a snapshot of main user domains, user subnets and compatible community lists into a draft. It requires the existing Podkop UCI section, curl and sing-box for SRS conversion. Review before saving. There is no automatic list sync. Domain detection relies on HTTP Host, TLS SNI and QUIC sniffing. Hidden names, including ECH, may require IP rules. This is not FakeIP DNS. Never start both LAN interceptors.
 
+Interactive tests use enabled servers matching the current filters, even while a single server is pinned. Choose All available in Settings to send one batch. Above ten targets this measures cold HTTPS time with one parallel curl process. Background ranking stays at five per batch in this mode. The startup switch changes boot behavior without restarting live connections.
+
 The stable selector probes in groups of 1, 3, 5 or 10, retaining 12 samples per node in runtime storage. Every sweep ranks the latest five samples by mean delay, jitter and failed requests. Two consecutive failures remove the node from consideration until recovery. Healthy choices have a five-minute hold and require a 20% plus 25 ms improvement for replacement. If no candidate remains, Xray resumes leastPing. Manual pinning disables automatic ranking. Probes use gstatic and consume traffic. The dashboard checks proxy exit IP and country through Cloudflare trace while running. The local RoutingService listens on 127.0.0.1:10990 for automatic groups only.
 
 Server flags use bundled flag-icons (MIT). Browser favorites, filters and collapsed groups are local to the current origin.

@@ -62,6 +62,7 @@ try {
         };
         window.veyraSettings = async () => ({
           iface: "br-lan",
+          parallel: 0,
           ip: "192.168.2.1",
           lan: true,
           dns: true,
@@ -73,6 +74,7 @@ try {
         window.veyraConfigure = async (payload) => JSON.parse(payload);
         window.veyraMetrics = async () => ({
           running,
+          boot: false,
           activeId: running ? activeId : null,
           sockets: 18,
           mode: "active",
@@ -81,6 +83,7 @@ try {
         });
         let running = true,
           activeId = null;
+        window.veyraBoot = async (boot) => ({ boot });
         window.veyra_stop = async () => ({ stopped: !(running = false) });
         window.veyraApply = async () => {
           activeId = (await window.veyraRequest("list", {})).selected;
@@ -129,13 +132,18 @@ try {
       await button("Выключить Veyra").click();
       await button("Включить Veyra").click();
       await button("Серверы").click();
+      const boot = page.getByRole("switch", { name: "Автозапуск Veyra" });
+      await boot.click();
+      await page.locator(".boot[aria-checked=true]").waitFor();
       await button("Закрепить DE Berlin").click();
       await button("Открепить DE Berlin").waitFor();
       await page.locator(".live strong", { hasText: "DE Berlin" }).waitFor();
+      assert(await button("Проверить FR Paris").isEnabled());
+      await button("Проверить все").click();
+      await page.getByText("172 мс").nth(1).waitFor();
+      assert.equal(cli("list").outbounds, 1);
       await button("Автовыбор").click();
       await button("Закрепить DE Berlin").waitFor();
-      await button("Проверить все").click();
-      await page.getByText("172 мс").first().waitFor();
       await page.getByLabel("Все страны").selectOption("DE");
       assert.equal(await page.locator(".node").count(), 1);
       await button("Сбросить").click();

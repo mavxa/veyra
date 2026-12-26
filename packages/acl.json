@@ -1,1 +1,1 @@
-{"luci-app-veyra":{"description":"Manage Veyra proxy catalog","read":{"ubus":{"veyra":["diagnostics","history","exitinfo","status","metrics","settings"]}},"write":{"ubus":{"veyra":["stop","update","apply","probe","configure","importlists"]}}}}
+{"luci-app-veyra":{"description":"Manage Veyra proxy catalog","read":{"ubus":{"veyra":["diagnostics","history","exitinfo","status","metrics","settings"]}},"write":{"ubus":{"veyra":["autostart","stop","update","apply","probe","configure","importlists"]}}}}

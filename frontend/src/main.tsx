@@ -42,6 +42,7 @@ type State = {
 declare global {
   interface Window {
     veyraMetrics?: () => Promise<{
+      boot?: boolean;
       activeId?: string | null;
       running: boolean;
       mode: string;
@@ -49,6 +50,9 @@ declare global {
       bytes: number | null;
       packets: number | null;
     }>;
+    veyraBoot?: (
+      enabled: boolean,
+    ) => Promise<{ boot?: boolean; conflict?: boolean }>;
     veyraApply?: () => Promise<{ started: boolean; conflict?: boolean }>;
     veyraRequest?: (action: string, args: object) => Promise<State>;
   }
@@ -361,9 +365,7 @@ function App() {
       rows: visible.filter((n) => n.source === source.name),
     }))
     .filter((g) => g.rows.length);
-  const targets = visible
-    .filter((n) => n.enabled && (!selected || selected.id === n.id))
-    .map((n) => n.id);
+  const targets = visible.filter((n) => n.enabled).map((n) => n.id);
   const peak = Math.max(1, ...rates);
   const lan: Record<string, string> = {
     active: t("включён", "active"),
@@ -471,6 +473,45 @@ function App() {
                   </span>
                 )}
               </div>
+              {window.veyraBoot && metrics?.boot != null && (
+                <button
+                  className="boot"
+                  role="switch"
+                  aria-checked={metrics.boot}
+                  aria-label={t("Автозапуск Veyra", "Start Veyra on boot")}
+                  onClick={async () => {
+                    const enabled = !metrics.boot;
+                    wait(true);
+                    note("");
+                    try {
+                      const result = await window.veyraBoot!(enabled);
+                      if (result.conflict) {
+                        note(
+                          t(
+                            "Сначала отключите автозапуск Podkop.",
+                            "Disable Podkop on boot first.",
+                          ),
+                        );
+                        return;
+                      }
+                      if (result.boot !== enabled) throw Error();
+                      stats((old) => old && { ...old, boot: enabled });
+                    } catch {
+                      note(
+                        t(
+                          "Не удалось изменить автозапуск.",
+                          "Could not change startup.",
+                        ),
+                      );
+                    } finally {
+                      wait(false);
+                    }
+                  }}
+                >
+                  {t("Автозапуск", "Start on boot")} ·{" "}
+                  {metrics.boot ? t("Вкл", "On") : t("Выкл", "Off")}
+                </button>
+              )}
               <section className="overview">
                 <div>
                   <small>{t("Статус Xray", "Xray status")}</small>
@@ -765,8 +806,7 @@ function App() {
                           disabled={
                             !window.veyraProbe ||
                             !!latency.current ||
-                            !n.enabled ||
-                            (!!selected && !pinned)
+                            !n.enabled
                           }
                           aria-label={t("Проверить ", "Test ") + n.name}
                           title={latency.title(n.id)}
@@ -777,9 +817,7 @@ function App() {
                             : isFinite(ms(n))
                               ? ms(n) + t(" мс", " ms")
                               : (latency.results[n.id] ??
-                                (n.enabled && (!selected || pinned)
-                                  ? t("Замерить", "Test")
-                                  : ""))}
+                                (n.enabled ? t("Замерить", "Test") : ""))}
                         </button>
                         <button
                           className="pin"

@@ -801,3 +801,10 @@
     }
   }
 }
+#veyra .boot {
+  margin-bottom: 10px;
+}
+#veyra .boot[aria-checked="true"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--panel), var(--accent) 10%);
+}

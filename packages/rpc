@@ -1,12 +1,20 @@
 #!/bin/sh
 case "$1:$2" in
-  list:) echo '{"diagnostics":{},"stop":{},"history":{},"exitinfo":{},"importlists":{},"settings":{},"configure":{"payload":"String"},"probe":{"ids":"String"},"metrics":{},"apply":{},"status":{},"update":{"payload":"String"}}';;
+  list:) echo '{"diagnostics":{},"autostart":{"enabled":false},"stop":{},"history":{},"exitinfo":{},"importlists":{},"settings":{},"configure":{"payload":"String"},"probe":{"ids":"String"},"metrics":{},"apply":{},"status":{},"update":{"payload":"String"}}';;
   call:history) cat /var/run/veyra/history.json 2>/dev/null || echo "{}";;
   call:importlists) exec /usr/libexec/veyra/import-podkop;;
   call:exitinfo) curl -qfsS --noproxy "" --proxy socks5h://127.0.0.1:10808 --max-time 5 https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | jq -Rs 'split("\n") | map(split("=")|select(.[0]=="ip" or .[0]=="loc")|{key:.[0],value:.[1]})|from_entries';;
   call:settings|call:configure) exec /usr/libexec/veyra/settings "$2";;
   call:probe) exec /usr/libexec/veyra/probe;;
   call:metrics|call:diagnostics) exec /usr/libexec/veyra/monitor "$2";;
+  call:autostart)
+    case "$(jq -r .enabled)" in
+      true) if /etc/init.d/podkop enabled >/dev/null 2>&1;then echo '{"conflict":true}'; exit 0;fi
+        /etc/init.d/veyra enable >/dev/null 2>&1 || exit 1;;
+      false) /etc/init.d/veyra disable >/dev/null 2>&1 || exit 1;;
+      *) exit 1;;
+    esac
+    if /etc/init.d/veyra enabled; then echo '{"boot":true}';else echo '{"boot":false}';fi;;
   call:stop)
     if /etc/init.d/veyra stop >/dev/null 2>&1; then echo '{"stopped":true}'; else echo '{"stopped":false}'; fi;;
   call:apply)
