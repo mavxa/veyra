@@ -6,7 +6,8 @@ Pre-alpha for isolated testing. No Podkop dependency.
 ## Scope
 
 - Local SOCKS on `127.0.0.1:10808`. Optional LAN mode uses an isolated nftables table. Default installations leave LAN traffic untouched.
-- Manual VLESS and Trojan links, HTTPS feeds, Base64 and compatible Xray JSON. The parser reads legacy and flat settings. The generator targets Xray 26.12.22 and requires TLS or REALITY. Hysteria2, chains and nonempty advanced XHTTP extra objects are excluded from runtime generation.
+- Manual VLESS, Trojan and basic Hysteria2 links, HTTPS feeds, Base64 and compatible Xray JSON. The parser reads legacy and flat settings. The generator targets Xray 26.12.22 and requires TLS or REALITY. Hysteria2 accepts hy2:// and hysteria2:// with TLS, without obfuscation or port hopping. HTTPUpgrade requires TLS.
+- XHTTP supports auto, stream-one, stream-up and packet-up, including the splithttp alias. Accepted extra options are listed in backend/src/xhttp.rs. Nested downloadSettings and provider-defined chains are excluded. Server availability still depends on the network and provider.
 - Automatic selection uses Xray leastPing for multiple eligible endpoints. Xray checks up to 66 endpoints concurrently if at least 128 MiB is available at launch. Larger groups and low-memory devices probe sequentially and can time out during startup. Pin a working server if needed. A pinned node takes precedence. Blocked domain suffixes win over direct routes. Local SOCKS uses the proxy. Unmatched LAN connections use direct freedom. Use SOCKS remote DNS to pass domain names.
 - Identical link identities share an outbound and a switch. Per-source filters do not remove a separate manual copy. Changed credentials produce new identities. Use country or name rules to exclude rotating nodes.
 - Configuration changes validate through Xray before atomic replacement. One previous catalog is retained. A catalog rollback is not an automatic connectivity rollback.

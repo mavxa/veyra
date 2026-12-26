@@ -16,6 +16,8 @@ type NodeRow = {
   region: string;
   protocol: string;
   transport: string;
+  xhttpMode?: string;
+  xmux?: boolean;
   enabled: boolean;
   eligible: boolean;
   reason?: string;
@@ -131,6 +133,12 @@ function Icon({ path }: { path: string }) {
 const reasons: Record<string, string> = {
   excluded: t("Исключён правилами", "Excluded by policy"),
   chain: t("Нужна цепочка", "Chain required"),
+  extra: t("Некорректные параметры XHTTP", "Invalid XHTTP settings"),
+  "unsupported extra": t(
+    "Неподдерживаемые параметры XHTTP",
+    "Unsupported XHTTP options",
+  ),
+  "xhttp mode": t("Неизвестный режим XHTTP", "Unknown XHTTP mode"),
   "unsupported options": t(
     "Параметры не поддерживаются",
     "Unsupported options",
@@ -371,7 +379,9 @@ function App() {
     (n) =>
       n.name.toLowerCase().includes(query) &&
       (!filter.region || n.region === filter.region) &&
-      (!filter.transport || n.transport === filter.transport) &&
+      (!filter.transport ||
+        n.transport === filter.transport ||
+        (n.xhttpMode && filter.transport === "xhttp · " + n.xhttpMode)) &&
       (!filter.source || n.source === filter.source) &&
       (!filter.state ||
         (
@@ -671,8 +681,8 @@ function App() {
                   <h2>{t("Первое подключение", "First connection")}</h2>
                   <p>
                     {t(
-                      "Добавьте ссылку на подписку или ручной ключ VLESS или Trojan.",
-                      "Add a subscription URL or a VLESS or Trojan key.",
+                      "Добавьте ссылку на подписку или ручной ключ VLESS, Trojan или Hysteria2.",
+                      "Add a subscription URL or a VLESS, Trojan or Hysteria2 key.",
                     )}
                   </p>
                   <button className="accent" onClick={() => go(1)}>
@@ -702,7 +712,13 @@ function App() {
                         <option value="">{title}</option>
                         {[
                           ...new Set(
-                            data.nodes.map((n) => n[key]).filter(Boolean),
+                            data.nodes
+                              .flatMap((n) =>
+                                key === "transport" && n.xhttpMode
+                                  ? [n.transport, "xhttp · " + n.xhttpMode]
+                                  : [n[key]],
+                              )
+                              .filter(Boolean),
                           ),
                         ]
                           .sort()
@@ -874,6 +890,8 @@ function App() {
                           )}
                           <small>{n.protocol}</small>
                           <small>{n.transport}</small>
+                          {n.xhttpMode && <small>{n.xhttpMode}</small>}
+                          {n.xmux && <small>XMUX</small>}
                           {n.reason && (
                             <span>{reasons[n.reason] ?? n.reason}</span>
                           )}
@@ -1003,8 +1021,8 @@ function App() {
                       required
                       spellCheck={false}
                       placeholder={t(
-                        "vless:// или trojan:// по одному на строку",
-                        "vless:// or trojan://, one per line",
+                        "vless://, trojan:// или hy2:// по одному на строку",
+                        "vless://, trojan:// or hy2://, one per line",
                       )}
                     />
                     <button>{t("Добавить ключи", "Add keys")}</button>

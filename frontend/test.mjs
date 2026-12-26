@@ -104,7 +104,14 @@ try {
       await page.getByText("DE Berlin", { exact: true }).waitFor();
       const button = (name) => page.getByRole("button", { name, exact: true });
       await button("Источники").click();
-      await page.getByLabel("Ключи", { exact: true }).fill(link(4, "FR Paris"));
+      await page
+        .getByLabel("Ключи", { exact: true })
+        .fill(
+          link(4, "FR Paris").replace(
+            "#",
+            "?type=xhttp&mode=stream-up&extra=%7B%22xmux%22:%7B%22maxConcurrency%22:6%7D%7D#",
+          ),
+        );
       await button("Добавить ключи").click();
       await page.getByRole("status").waitFor();
       await page.getByLabel("Исключить страны").fill("RU");
@@ -113,6 +120,12 @@ try {
       await page.getByRole("status").waitFor();
       await button("Серверы").click();
       await page.getByText("FR Paris", { exact: true }).waitFor();
+      await page
+        .getByLabel("Транспорт", { exact: true })
+        .selectOption("xhttp · stream-up");
+      assert.equal(await page.locator(".node").count(), 1);
+      await page.getByText("XMUX", { exact: true }).waitFor();
+      await button("Сбросить").click();
       assert.equal(cli("list").outbounds, 2);
       assert.equal(
         await page.getByRole("switch", { checked: true }).count(),
