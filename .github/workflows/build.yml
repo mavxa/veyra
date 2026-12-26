@@ -22,6 +22,7 @@ jobs:
           export PATH="$PWD:$PATH" XRAY="$PWD/xray"
           (cd backend && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
           python3 scripts/loopback.py
+          sh scripts/rank-test.sh
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5

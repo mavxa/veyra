@@ -7,7 +7,7 @@ Pre-alpha for isolated testing. No Podkop dependency.
 
 - Local SOCKS on `127.0.0.1:10808`. Optional LAN mode uses an isolated nftables table. Default installations leave LAN traffic untouched.
 - Manual VLESS and Trojan links, HTTPS feeds, Base64 and compatible Xray JSON. The parser reads legacy and flat settings. The generator targets Xray 26.12.22 and requires TLS or REALITY. Hysteria2, chains and nonempty advanced XHTTP extra objects are excluded from runtime generation.
-- Automatic selection uses Xray leastPing for multiple eligible endpoints. Xray checks up to 66 endpoints concurrently if at least 128 MiB is available at launch. Larger groups and low-memory devices probe sequentially and can time out during startup. Pin a working server if needed. A pinned node takes precedence. Blocked domain suffixes win over direct routes. Other destinations use the proxy. Use SOCKS remote DNS to pass domain names.
+- Automatic selection uses Xray leastPing for multiple eligible endpoints. Xray checks up to 66 endpoints concurrently if at least 128 MiB is available at launch. Larger groups and low-memory devices probe sequentially and can time out during startup. Pin a working server if needed. A pinned node takes precedence. Blocked domain suffixes win over direct routes. Local SOCKS uses the proxy. Unmatched LAN connections use direct freedom. Use SOCKS remote DNS to pass domain names.
 - Identical link identities share an outbound and a switch. Per-source filters do not remove a separate manual copy. Changed credentials produce new identities. Use country or name rules to exclude rotating nodes.
 - Configuration changes validate through Xray before atomic replacement. One previous catalog is retained. A catalog rollback is not an automatic connectivity rollback.
 - The service polls scheduled feeds every 15 minutes while running. Use Apply in LuCI to restart the service after catalog changes. Xray process state and open sockets are separate from the saved plan.
@@ -72,3 +72,13 @@ The inet veyra table is independent of fw4. Counters reflect inbound intercepted
 ## Linux lab checks
 
 Run `bash scripts/netns.sh` with unprivileged user/network namespaces, nftables, TProxy kernel support, iproute2, nsenter, dnsmasq and dig. An isolated LAN client exercises transparent IPv4 and IPv6 TCP, IPv4 UDP via XHTTP and DNS redirect over UDP and TCP. The echo IP exists only inside this namespace. Run `bash scripts/guard-test.sh` to simulate failed health checks and verify cleanup. No changes are made to the host firewall.
+
+## Selective routing
+
+LAN traffic is classified locally by Xray TProxy. Blocked domains take priority, followed by direct domains, direct device IPv4 addresses, explicitly proxied devices, proxy suffixes and destination IP/CIDR lists. Everything else goes direct. Reserve device addresses in DHCP. Private and local destinations bypass interception. The local SOCKS endpoint is explicitly proxied and is used to measure proxy health. LAN counters include locally classified direct traffic and are not subscription usage.
+
+The Podkop import button merges a snapshot of main user domains, user subnets and compatible community lists into a draft. It requires the existing Podkop UCI section, curl and sing-box for SRS conversion. Review before saving. There is no automatic list sync. Domain detection relies on HTTP Host, TLS SNI and QUIC sniffing. Hidden names, including ECH, may require IP rules. This is not FakeIP DNS. Never start both LAN interceptors.
+
+The stable selector probes in groups of 1, 3, 5 or 10, retaining 12 samples per node in runtime storage. Every sweep ranks the latest five samples by mean delay, jitter and failed requests. Two consecutive failures remove the node from consideration until recovery. Healthy choices have a five-minute hold and require a 20% plus 25 ms improvement for replacement. If no candidate remains, Xray resumes leastPing. Manual pinning disables automatic ranking. Probes use gstatic and consume traffic. The dashboard checks proxy exit IP and country through Cloudflare trace while running. The local RoutingService listens on 127.0.0.1:10990 for automatic groups only.
+
+Server flags use bundled flag-icons (MIT). Browser favorites, filters and collapsed groups are local to the current origin.
