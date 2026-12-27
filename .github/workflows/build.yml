@@ -31,7 +31,7 @@ jobs:
           unzip -q core.zip xray
           export PATH="$PWD:$PATH" XRAY="$PWD/xray"
           (cd backend && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
-          for mode in stream-one stream-up packet-up auto httpupgrade hysteria shadowsocks vmess; do VEYRA_TEST_MODE="$mode" python3 scripts/loopback.py; done
+          for mode in stream-one stream-up packet-up auto httpupgrade hysteria shadowsocks vmess socks5 http; do VEYRA_TEST_MODE="$mode" python3 scripts/loopback.py; done
           sh scripts/rank-test.sh
           sh scripts/settings-test.sh
       - uses: oven-sh/setup-bun@v2
@@ -57,8 +57,11 @@ jobs:
           tar --zstd -xf sdk.zst --wildcards '*/staging_dir/host/bin/*' '*/staging_dir/host/lib/*'
           export STAGING_DIR_HOST=$(realpath openwrt-sdk-*/staging_dir/host)
           scripts/packages.sh
+          (cd dist && sha256sum *.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: veyra-preview
-          path: dist/*.apk
+          path: |
+            dist/*.apk
+            dist/SHA256SUMS
           if-no-files-found: error
