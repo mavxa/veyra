@@ -37,7 +37,24 @@ nsenter -t "$wan" -n ip addr add 198.51.100.2/24 dev upstream
 nsenter -t "$wan" -n ip link set upstream up
 nsenter -t "$wan" -n python3 -m http.server 8081 --bind 198.51.100.2 --directory "$VEYRA_RUN" &
 http=$!
-trap 'kill "$client" "$wan" "$http" 2>/dev/null || true' EXIT
+# Both uplinks serve the same destination. Only the secondary has /bound.
+unshare --net sleep 60 &
+second=$!
+trap 'kill "$client" "$wan" "$http" "$second" 2>/dev/null || true' EXIT
+sleep .1
+ip link add alternate type veth peer name upstream2
+ip link set upstream2 netns "$second"
+ip addr add 198.51.100.3/24 dev alternate metric 100
+ip link set alternate up
+nsenter -t "$second" -n ip addr add 198.51.100.2/24 dev upstream2
+nsenter -t "$second" -n ip link set upstream2 up
+mkdir "$VEYRA_RUN/secondary"
+echo alternate >"$VEYRA_RUN/secondary/bound"
+nsenter -t "$second" -n python3 -m http.server 8081 --bind 198.51.100.2 --directory "$VEYRA_RUN/secondary" &
+http2=$!
+trap 'kill "$client" "$wan" "$http" "$second" "$http2" 2>/dev/null || true' EXIT
+# Both upstreams share an address, so accept replies on the secondary path.
+sysctl -qw net.ipv4.conf.alternate.rp_filter=2
 packages/network up
 packages/network renew
 echo active > "$VEYRA_RUN/health"
@@ -50,7 +67,7 @@ for mode in +tcp +notcp;do
 done
 kill "$dns"
 echo DNS redirect OK
-VEYRA_TEST_CLIENT="$client" python3 scripts/loopback.py
+VEYRA_TEST_NS=$(readlink /proc/self/ns/net) VEYRA_TEST_CLIENT="$client" python3 scripts/loopback.py
 peer curl -q --noproxy '*' -s --max-time 1 http://192.0.2.1/ && exit 1
 nft list chain inet veyra proxy
 packages/network down

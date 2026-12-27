@@ -213,7 +213,8 @@ with tempfile.TemporaryDirectory() as tmp:
     request("toggle",id=other,enabled=False,success=False)
     assert request("favorites",mode="prefer",ids=[other])["outbounds"]==2
     request("select",id=one["nodes"][0]["id"])
-    request("routes",routes={"proxy":["video.example"],"networks":["192.0.2.1/32","2001:db8::1"]})
+    request("routes",routes={"proxy":["video.example"],"networks":["192.0.2.1/32","2001:db8::1"],
+        "lists":[{"name":"work","interface":"alternate","proxy":["work.example"],"networks":[]}]})
     children = []
     try:
         children.append(subprocess.Popen(["xray", "run", "-config", "server.json"]))
@@ -251,6 +252,17 @@ with tempfile.TemporaryDirectory() as tmp:
                 status=subprocess.check_output(["nsenter","-t",client,"-n","--","curl","-qsS","--noproxy","*","--max-time","5","-o","/dev/null","-w","%{http_code}","--resolve",f"{host}:8081:198.51.100.2",f"http://{host}:8081/"])
                 assert status==expected,(host,status)
             print("Selective domain and unlisted direct route OK")
+            def bound(host):
+                return subprocess.run(["nsenter","-t",client,"-n","--","curl","-qs","--noproxy","*","--max-time","2","-o","/dev/null","-w","%{http_code}","--resolve",f"{host}:8081:198.51.100.2",f"http://{host}:8081/bound"], capture_output=True).stdout
+            assert bound("news.example")==b"404"
+            assert bound("work.example")==b"200"
+            assert os.readlink("/proc/self/ns/net") == os.environ["VEYRA_TEST_NS"]
+            subprocess.run(["ip","link","set","alternate","down"],check=True)
+            assert bound("work.example")==b"000"
+            assert bound("news.example")==b"404"
+            subprocess.run(["ip","link","set","alternate","up"],check=True)
+            assert bound("work.example")==b"200"
+            print("Interface routing, loss and recovery OK")
             code = subprocess.check_output(
                 [
                     "nsenter",
