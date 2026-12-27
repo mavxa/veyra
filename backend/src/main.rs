@@ -133,7 +133,11 @@ fn execute(action: &str, r: &V) -> Result<V> {
         }
     }
     let (report, nodes) = catalog.build()?;
-    let mut config = engine::config(nodes, &catalog.routes)?;
+    let mut runtime_routes = catalog.routes.clone();
+    if !report["selected"].is_null() {
+        runtime_routes.groups.clear();
+    }
+    let mut config = engine::config(nodes, &runtime_routes)?;
     if let Ok(ip) = env::var("VEYRA_TPROXY_BIND") {
         engine::tproxy(&mut config, ip.parse().map_err(|_| "invalid LAN address")?)?;
     }

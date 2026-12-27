@@ -135,6 +135,14 @@ pub fn outbound(u: &Url, tag: &str) -> Result<V> {
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
+pub struct Group {
+    pub name: String,
+    pub members: Vec<String>,
+    pub lists: Vec<String>,
+    pub strategy: String,
+}
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
 pub struct RouteList {
     pub name: String,
     pub proxy: Vec<String>,
@@ -143,6 +151,7 @@ pub struct RouteList {
 #[derive(serde::Serialize, serde::Deserialize, Default, Clone)]
 #[serde(default, deny_unknown_fields)]
 pub struct Routes {
+    pub groups: Vec<Group>,
     pub lists: Vec<RouteList>,
     pub proxy: Vec<String>,
     pub networks: Vec<String>,
@@ -168,6 +177,27 @@ impl Routes {
             }
             r.proxy.extend(list.proxy);
             r.networks.extend(list.networks);
+        }
+        let mut group_names = std::collections::BTreeSet::new();
+        if self.groups.len() > 32 {
+            return Err("group limit");
+        }
+        for g in &self.groups {
+            if g.name.trim().is_empty()
+                || g.name.len() > 100
+                || g.name.chars().any(char::is_control)
+                || !group_names.insert(g.name.trim().to_lowercase())
+                || g.members.is_empty()
+                || g.members.len() > 2000
+                || g.members
+                    .iter()
+                    .any(|id| id.len() != 24 || !id.bytes().all(|c| c.is_ascii_hexdigit()))
+                || g.lists.is_empty()
+                || g.lists.iter().any(|name| !names.remove(name))
+                || !matches!(g.strategy.as_str(), "leastPing" | "random" | "roundRobin")
+            {
+                return Err("invalid group");
+            }
         }
         r.validate_flat()?;
         r.proxy.sort();
@@ -257,13 +287,14 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
         return Err("no eligible servers");
     }
     let mut cfg = json!({"log":{"loglevel":"warning"},"inbounds":[{"listen":"127.0.0.1","port":10808,"protocol":"socks","tag":"local","settings":{"udp":true}}],"outbounds":nodes});
+    let lists = &routes.lists;
     let routes = routes.expanded()?;
     let mut rules = vec![];
     for (tag, protocol, list) in [
         ("block", "blackhole", &routes.block),
         ("direct", "freedom", &routes.direct),
     ] {
-        if !list.is_empty() || tag == "direct" {
+        if !list.is_empty() || tag == "direct" || !routes.groups.is_empty() {
             cfg["outbounds"]
                 .as_array_mut()
                 .unwrap()
@@ -301,6 +332,40 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
     }
     if !routes.proxy_devices.is_empty() {
         rules.push(via(json!({"type":"field","source":routes.proxy_devices})));
+    }
+    for (index, g) in routes.groups.iter().enumerate() {
+        let available: std::collections::BTreeSet<_> =
+            nodes.iter().filter_map(|n| n["tag"].as_str()).collect();
+        let tags: std::collections::BTreeSet<_> = g
+            .members
+            .iter()
+            .map(|id| format!("node-{id}"))
+            .filter(|t| available.contains(t.as_str()))
+            .collect();
+        let target = match tags.len() {
+            0 => json!({"outboundTag":"block"}),
+            1 => json!({"outboundTag":tags.first()}),
+            _ => {
+                let tag = format!("group-{index}");
+                cfg["routing"]["balancers"].as_array_mut().ok_or("invalid group")?.push(json!({"tag":tag,"selector":tags,"strategy":{"type":g.strategy},"fallbackTag":"block"}));
+                json!({"balancerTag":tag})
+            }
+        };
+        let matching = lists.iter().filter(|l| g.lists.contains(&l.name));
+        let domains: Vec<_> = matching
+            .clone()
+            .flat_map(|l| &l.proxy)
+            .map(|d| format!("domain:{}", d.trim_start_matches('.').to_ascii_lowercase()))
+            .collect();
+        let networks: Vec<_> = matching.flat_map(|l| &l.networks).cloned().collect();
+        for (key, values) in [("domain", domains), ("ip", networks)] {
+            if !values.is_empty() {
+                let mut rule = target.clone();
+                rule["type"] = json!("field");
+                rule[key] = json!(values);
+                rules.push(rule);
+            }
+        }
     }
     if !routes.proxy.is_empty() {
         let domains: Vec<_> = routes

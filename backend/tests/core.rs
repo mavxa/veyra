@@ -162,3 +162,47 @@ fn separate_lists() {
     routes.lists[0].networks.push("0.0.0.0/0".into());
     assert!(routes.validate().is_err());
 }
+#[test]
+fn list_groups() {
+    use serde_json::json;
+    let a = "a".repeat(24);
+    let b = "b".repeat(24);
+    let mut routes:engine::Routes=serde_json::from_value(json!({"direct":["local.example"],"lists":[{"name":"video","proxy":["video.example"],"networks":["192.0.2.0/24"]}],"groups":[{"name":"Media","strategy":"leastPing","members":[a,b],"lists":["video"]}]})).unwrap();
+    let node = |id: &str| json!({"tag":format!("node-{id}"),"protocol":"freedom"});
+    for strategy in ["leastPing", "roundRobin", "random"] {
+        routes.groups[0].strategy = strategy.into();
+        let cfg = engine::config(vec![node(&a), node(&b)], &routes).unwrap();
+        let rules = &cfg["routing"]["rules"];
+        assert_eq!(rules[0]["outboundTag"], "direct");
+        assert_eq!(rules[2]["balancerTag"], "group-0");
+        assert_eq!(rules[3]["balancerTag"], "group-0");
+        assert_eq!(cfg["routing"]["balancers"][1]["strategy"]["type"], strategy);
+        if let Ok(path) = std::env::var("XRAY") {
+            use std::{
+                io::Write,
+                process::{Command, Stdio},
+            };
+            let mut child = Command::new(path)
+                .args(["run", "-test", "-config", "stdin:"])
+                .stdin(Stdio::piped())
+                .spawn()
+                .unwrap();
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(cfg.to_string().as_bytes())
+                .unwrap();
+            assert!(child.wait().unwrap().success());
+        }
+    }
+    let cfg = engine::config(vec![node(&a)], &routes).unwrap();
+    assert_eq!(
+        cfg["routing"]["rules"][2]["outboundTag"],
+        format!("node-{a}")
+    );
+    let cfg = engine::config(vec![node("other")], &routes).unwrap();
+    assert_eq!(cfg["routing"]["rules"][2]["outboundTag"], "block");
+    routes.groups[0].lists.push("video".into());
+    assert!(routes.validate().is_err());
+}
