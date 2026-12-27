@@ -65,6 +65,8 @@ udp=$!
 trap 'kill "$client" "$wan" "$http" "$second" "$http2" "$udp" 2>/dev/null || true' EXIT
 # Both upstreams share an address, so accept replies on the secondary path.
 sysctl -qw net.ipv4.conf.alternate.rp_filter=2
+# Ignore the TProxy destination mark during reverse path checks in this lab.
+sysctl -qw net.ipv4.conf.all.src_valid_mark=0
 packages/network up
 packages/network renew
 echo active > "$VEYRA_RUN/health"
