@@ -106,10 +106,15 @@ fn execute(action: &str, r: &V) -> Result<V> {
             }
             return Ok(json!({"attempted":names.len(),"failed":failed}));
         }
-        "rollback" => {
-            catalog = decode(&read(
+        "rollback" | "restore-favorites" => {
+            let previous = decode(&read(
                 File::open(dir.join("previous.json")).map_err(|_| "no backup")?,
-            )?)?
+            )?)?;
+            if action == "rollback" {
+                catalog = previous;
+            } else {
+                catalog.restore_favorites(&previous)?;
+            }
         }
         "run" | "check" | "inspect" => {}
         _ => {
@@ -228,8 +233,10 @@ fn rpc(input: &V) -> Result<V> {
         .ok_or("payload")?;
     let req: V = serde_json::from_str(raw).map_err(|_| "payload")?;
     match req["action"].as_str().ok_or("action")? {
-        action @ ("inspect" | "favorites" | "toggle" | "select" | "policy" | "refresh"
-        | "subscribe" | "add" | "routes" | "rollback") => execute(action, &req),
+        action @ ("restore-favorites" | "inspect" | "favorites" | "toggle" | "select"
+        | "policy" | "refresh" | "subscribe" | "add" | "routes" | "rollback") => {
+            execute(action, &req)
+        }
         _ => Err("action"),
     }
 }

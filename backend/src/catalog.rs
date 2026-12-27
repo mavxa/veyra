@@ -141,6 +141,11 @@ impl Catalog {
     pub fn change(&mut self, action: &str, r: &V, now: u64) -> Result<()> {
         match action {
             "favorites" => {
+                if let Some(expected) = r.get("expected")
+                    && expected != &json!(self.favorites)
+                {
+                    return Err("state changed");
+                }
                 let mode = text(r, "mode")?;
                 if !matches!(mode, "all" | "only" | "prefer") {
                     return Err("invalid favorite mode");
@@ -328,6 +333,35 @@ impl Catalog {
         }
         Ok(())
     }
+    pub fn restore_favorites(&mut self, previous: &Catalog) -> Result<()> {
+        let missing = "no matching favorites";
+        let favorites = self.favorites.as_mut().ok_or(missing)?;
+        let mut absent = favorites.clone();
+        let mut matches = Rotations::new();
+        for (name, source) in &self.sources {
+            let current = parser::profiles(&source.body)?;
+            for (row, _) in &current {
+                absent.remove(row["id"].as_str().ok_or("id")?);
+            }
+            if name != MANUAL
+                && let Some(old) = previous.sources.get(name)
+                && old.url == source.url
+                && old.body != source.body
+            {
+                matches.extend(rotations(&old.body, &current)?);
+            }
+        }
+        let mut restored = false;
+        for id in absent {
+            if let Some(to) = matches.remove(&id) {
+                favorites.remove(&id);
+                favorites.insert(to);
+                restored = true;
+            }
+        }
+        if restored { Ok(()) } else { Err(missing) }
+    }
+
     pub fn due(&self, now: u64) -> Vec<String> {
         self.sources
             .iter()

@@ -130,3 +130,43 @@ fn only_pool_survives_repeated_vless_rotation() {
         }
     }
 }
+
+#[test]
+fn recover_only_missing_stars_without_restoring_old_settings() {
+    let mut previous = Catalog::default();
+    previous
+        .change("import", &json!({"name":"A","body":key(1)}), 1)
+        .unwrap();
+    let old = previous.build().unwrap().0["nodes"][0]["id"].clone();
+    let mut current = Catalog::default();
+    current
+        .change(
+            "import",
+            &json!({"name":"A","body":key(1).replace("synthetic","rotated")}),
+            2,
+        )
+        .unwrap();
+    current.change("add", &json!({"links":key(4)}), 3).unwrap();
+    let report = current.build().unwrap().0;
+    let manual = &report["nodes"][0]["id"];
+    let new = &report["nodes"][1]["id"];
+    current
+        .change("favorites", &json!({"mode":"prefer","ids":[manual,old]}), 4)
+        .unwrap();
+    let stale = current.build().unwrap().0["favorites"].clone();
+    current.restore_favorites(&previous).unwrap();
+    let result = current.build().unwrap().0;
+    assert_eq!(result["nodes"], report["nodes"]);
+    assert_eq!(result["favoriteMode"], "prefer");
+    let ids = result["favorites"].as_array().unwrap();
+    assert!(ids.contains(new) && ids.contains(manual) && !ids.contains(&old));
+    assert!(current.restore_favorites(&previous).is_err());
+    assert_eq!(
+        current.change(
+            "favorites",
+            &json!({"ids":[old],"mode":"all","expected":stale}),
+            5
+        ),
+        Err("state changed")
+    );
+}
