@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Isolated test only. All network changes disappear with the two namespaces.
 set -euo pipefail
-exec unshare --user --map-root-user --net -- bash -eu <<'LAB'
+exec unshare --user --map-root-user --net --mount -- bash -eu <<'LAB'
 ip link set lo up
 unshare --net sleep 60 &
 client=$!
@@ -103,6 +103,11 @@ for mode in +tcp +notcp;do
  test "$(peer dig @192.0.2.1 veyra.test A "$mode" +time=2 +tries=1 +short)" = 192.0.2.77
 done
 kill "$dns"
+# Private resolver fixtures, only in the mount namespace created by unshare.
+echo 'hosts: files' >"$VEYRA_RUN/nsswitch"
+echo '1.1.1.1 failed.example.org' >"$VEYRA_RUN/hosts"
+mount --bind "$VEYRA_RUN/nsswitch" /etc/nsswitch.conf
+mount --bind "$VEYRA_RUN/hosts" /etc/hosts
 echo DNS redirect OK
 VEYRA_TEST_NS=$(readlink /proc/self/ns/net) VEYRA_TEST_CLIENT="$client" python3 scripts/loopback.py
 peer python3 -c '

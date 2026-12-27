@@ -1,3 +1,4 @@
+mod detect;
 mod filter;
 mod metrics;
 mod usage;
@@ -235,6 +236,21 @@ fn execute(action: &str, r: &V) -> Result<V> {
         return Err("private directory required");
     }
     lock.try_lock().map_err(|_| "busy")?;
+    if action == "forget-auto" {
+        let runtime =
+            PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
+        detect::change(&runtime, &json!({"host":r["host"],"remove":true}))?;
+        drop(lock);
+        let mut report = execute("list", &V::Null)?;
+        report["live"] = json!(true);
+        return Ok(report);
+    }
+    if action == "auto-change" {
+        return detect::change(
+            &PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into())),
+            r,
+        );
+    }
     if action == "guard-result" {
         reload_routing(
             None,
@@ -359,6 +375,21 @@ fn execute(action: &str, r: &V) -> Result<V> {
         runtime_routes.groups.clear();
     }
     let mut config = engine::config(nodes, &runtime_routes)?;
+    if before.is_some() || (r["live"] == true && matches!(action, "routes" | "select")) {
+        let runtime =
+            PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
+        if let Ok(active) = detect::active(&runtime) {
+            let hosts = detect::domains(&active);
+            if !hosts.is_empty() {
+                detect::overlay(&mut config, hosts.clone())?;
+                if let Some(old) = before.as_mut() {
+                    let mut prior = json!({"routing":old.take()});
+                    detect::overlay(&mut prior, hosts)?;
+                    *old = prior["routing"].take();
+                }
+            }
+        }
+    }
     if action == "inspect" {
         drop(lock);
         let saved = veyra::inspect::inspect(&config, r)?;
@@ -381,16 +412,26 @@ fn execute(action: &str, r: &V) -> Result<V> {
     if let Ok(ip) = env::var("VEYRA_TPROXY6") {
         engine::tproxy6(&mut config, ip.parse().map_err(|_| "invalid LAN IPv6")?)?;
     }
-    if config["routing"]["balancers"].is_array() && env::var("VEYRA_STABLE").as_deref() == Ok("1") {
-        config["api"] =
-            json!({"tag":"control","listen":"127.0.0.1:10990","services":["RoutingService"]});
-    }
+    let detect = matches!(action, "run" | "check")
+        && env::var("VEYRA_DETECT").as_deref() == Ok("1")
+        && env::var_os("VEYRA_TPROXY_BIND").is_some();
     let collect = env::var("VEYRA_USAGE").as_deref() == Ok("1");
-    if collect {
-        config["api"] = json!({"tag":"control","listen":"127.0.0.1:10990","services":["RoutingService","StatsService"]});
-        config["stats"] = json!({});
-        config["policy"] =
-            json!({"system":{"statsOutboundUplink":true,"statsOutboundDownlink":true}});
+    if collect
+        || detect
+        || (config["routing"]["balancers"].is_array()
+            && env::var("VEYRA_STABLE").as_deref() == Ok("1"))
+    {
+        let mut services = vec!["RoutingService"];
+        if collect {
+            services.push("StatsService");
+            config["stats"] = json!({});
+            config["policy"] =
+                json!({"system":{"statsOutboundUplink":true,"statsOutboundDownlink":true}});
+        }
+        config["api"] = json!({"tag":"control","listen":"127.0.0.1:10990","services":services});
+    }
+    if detect {
+        config["log"] = json!({"loglevel":"info","access":"none"});
     }
     check(&config)?;
     if action == "run" {
@@ -439,7 +480,11 @@ fn execute(action: &str, r: &V) -> Result<V> {
         )?;
         save(&runtime, "pid", std::process::id().to_string().as_bytes())?;
         drop(lock);
-        let _ = xray()
+        let mut command = xray();
+        if detect {
+            detect::attach(&mut command)?;
+        }
+        let _ = command
             .args(["run", "-config"])
             .arg(runtime.join("active.json"))
             .exec();
@@ -469,14 +514,22 @@ fn rpc(input: &V) -> Result<V> {
         .ok_or("payload")?;
     let req: V = serde_json::from_str(raw).map_err(|_| "payload")?;
     match req["action"].as_str().ok_or("action")? {
-        action @ ("backup" | "restore-backup" | "fetch-list" | "restore-favorites" | "inspect"
-        | "favorites" | "toggle" | "select" | "policy" | "refresh" | "subscribe"
-        | "add" | "routes" | "rollback") => execute(action, &req),
+        action @ ("forget-auto" | "backup" | "restore-backup" | "fetch-list"
+        | "restore-favorites" | "inspect" | "favorites" | "toggle" | "select"
+        | "policy" | "refresh" | "subscribe" | "add" | "routes" | "rollback") => {
+            execute(action, &req)
+        }
         _ => Err("action"),
     }
 }
 fn main() {
     let action = env::args().nth(1).unwrap_or_default();
+    if action == "watch" {
+        detect::watch(&PathBuf::from(
+            env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()),
+        ));
+        return;
+    }
     if action == "filter" {
         match read(std::io::stdin())
             .and_then(|b| serde_json::from_slice::<V>(&b).map_err(|_| "config"))
@@ -518,9 +571,13 @@ fn main() {
                 if let Ok(file) = File::open(runtime.join("active.json"))
                     && let Ok(bytes) = read(file)
                     && let Ok(active) = serde_json::from_slice(&bytes)
-                    && let Some(delta) = metrics::pool_delta(&v, &active)
                 {
-                    v["poolDelta"] = delta;
+                    if let Some(delta) = metrics::pool_delta(&v, &active) {
+                        v["poolDelta"] = delta;
+                    }
+                    if active["log"]["loglevel"] == "info" {
+                        v["detected"] = json!(detect::domains(&active));
+                    }
                 }
             }
             println!("{v}")

@@ -1,0 +1,308 @@
+use super::{File, Path, Result, V, json, read};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::BufRead,
+    net::{Ipv4Addr, ToSocketAddrs},
+    process::{Command, Stdio},
+    sync::mpsc,
+    time::{Duration, Instant},
+};
+const TAG: &str = "veyra-auto-detect";
+pub fn active(dir: &Path) -> Result<V> {
+    let f = File::open(dir.join("active.json")).map_err(|_| "inactive")?;
+    serde_json::from_slice(&read(f)?).map_err(|_| "runtime")
+}
+pub fn domains(cfg: &V) -> BTreeSet<String> {
+    cfg["routing"]["rules"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|r| r["ruleTag"] == TAG)
+        .flat_map(|r| r["domain"].as_array().into_iter().flatten())
+        .filter_map(|s| s.as_str()?.strip_prefix("full:").map(String::from))
+        .collect()
+}
+fn eligible(cfg: &V, host: &str) -> bool {
+    veyra::inspect::inspect(cfg, &json!({"target":host}))
+        .is_ok_and(|r| r["kind"] == "default" && r["tag"] == "direct" && r["geoUnknown"] != true)
+}
+pub fn overlay(cfg: &mut V, mut hosts: BTreeSet<String>) -> Result<()> {
+    let rules = cfg["routing"]["rules"].as_array_mut().ok_or("rules")?;
+    rules.retain(|r| r["ruleTag"] != TAG);
+    hosts.retain(|h| eligible(cfg, h));
+    if hosts.is_empty() {
+        return Ok(());
+    }
+    let rules = cfg["routing"]["rules"].as_array_mut().ok_or("rules")?;
+    let mut route = rules
+        .iter()
+        .find(|r| r["inboundTag"] == json!(["local"]))
+        .cloned()
+        .ok_or("local")?;
+    route.as_object_mut().ok_or("route")?.remove("inboundTag");
+    route["ruleTag"] = json!(TAG);
+    route["domain"] = json!(
+        hosts
+            .iter()
+            .map(|h| format!("full:{h}"))
+            .collect::<Vec<_>>()
+    );
+    rules.insert(rules.len() - 1, route);
+    Ok(())
+}
+fn valid(host: &str) -> bool {
+    host.len() <= 253
+        && host.contains('.')
+        && host.rsplit('.').next().is_some_and(|s| {
+            s.len() >= 2
+                && s.bytes().all(|b| b.is_ascii_alphabetic())
+                && !matches!(
+                    s,
+                    "local"
+                        | "lan"
+                        | "home"
+                        | "arpa"
+                        | "internal"
+                        | "localhost"
+                        | "invalid"
+                        | "onion"
+                        | "test"
+                        | "example"
+                )
+        })
+        && host.split('.').all(|s| {
+            !s.is_empty()
+                && s.len() <= 63
+                && !s.starts_with('-')
+                && !s.ends_with('-')
+                && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+}
+pub fn change(dir: &Path, r: &V) -> Result<V> {
+    if let Ok(pid) = std::env::var("VEYRA_OBSERVER_PID")
+        && std::fs::read_to_string(dir.join("pid")).ok() != Some(pid)
+    {
+        return Err("stale observer");
+    }
+    let mut cfg = active(dir)?;
+    let old = cfg["routing"].clone();
+    let mut hosts = domains(&cfg);
+    let host = r["host"].as_str().ok_or("host")?;
+    if dir.join("routing.pending").exists() || cfg["log"]["loglevel"] != "info" {
+        return Err("busy");
+    }
+    if r["remove"] == true {
+        if !hosts.remove(host) {
+            return Err("unknown");
+        }
+    } else if !valid(host)
+        || hosts.len() >= 64
+        || !eligible(&cfg, host)
+        || !hosts.insert(host.to_owned())
+    {
+        return Err("excluded");
+    }
+    overlay(&mut cfg, hosts)?;
+    super::reload_routing(Some(&cfg), None, Some(&old))?;
+    Ok(json!({"ok":true}))
+}
+fn resolve(host: &str) -> Option<Ipv4Addr> {
+    if !valid(host) {
+        return None;
+    }
+    let mut ip = None;
+    for a in (host, 443).to_socket_addrs().ok()? {
+        if let std::net::IpAddr::V4(v) = a.ip() {
+            if !veyra::feed::public(v) {
+                return None;
+            }
+            ip.get_or_insert(v);
+        }
+    }
+    ip
+}
+fn probe(host: &str, ip: Ipv4Addr, proxy: bool) -> Option<bool> {
+    let mut c = Command::new("curl");
+    c.args([
+        "-q",
+        "-4",
+        "-sI",
+        "--max-time",
+        "5",
+        "-o",
+        "/dev/null",
+        "-w",
+        "%{http_code}",
+        "--resolve",
+        &format!("{host}:443:{ip}"),
+    ]);
+    if proxy {
+        c.args(["--noproxy", "", "--socks5", "127.0.0.1:10808"]);
+    } else {
+        c.args(["--noproxy", "*"]);
+    }
+    let out = c.arg(format!("https://{host}/")).output().ok()?;
+    match out.status.code()? {
+        0 => match std::str::from_utf8(&out.stdout).ok()?.parse::<u16>().ok()? {
+            200..=399 => Some(true),
+            451 => Some(false),
+            _ => None,
+        },
+        7 | 28 | 35 | 52 | 56 => Some(false),
+        _ => None,
+    }
+}
+fn check(dir: &Path, host: &str, remove: bool) -> Option<()> {
+    let cfg = active(dir).ok()?;
+    if !remove && (!eligible(&cfg, host) || domains(&cfg).len() >= 64) {
+        return None;
+    }
+    let ip = resolve(host)?;
+    let expected = Some(remove);
+    if probe(host, ip, false) != expected
+        || (!remove && probe(host, ip, true) != Some(true))
+        || probe(host, ip, false) != expected
+    {
+        return None;
+    }
+    let request = json!({"host":host,"remove":remove});
+    for _ in 0..3 {
+        match super::execute("auto-change", &request) {
+            Ok(_) => return Some(()),
+            Err("busy") => std::thread::sleep(Duration::from_millis(200)),
+            Err(_) => return None,
+        }
+    }
+    None
+}
+// Consume only connection IDs and direct HTTPS hostnames. Never store raw log lines.
+fn observe(line: &str, seen: &mut BTreeMap<u32, (String, Instant)>) -> Option<String> {
+    let (id, msg) = line.split_once("[Info] [")?.1.split_once("] ")?;
+    let id = id.parse().ok()?;
+    if let Some(h) = msg
+        .strip_prefix("app/dispatcher: taking detour [direct] for [tcp:")
+        .and_then(|s| s.strip_suffix(":443]"))
+    {
+        if seen.len() >= 256 {
+            seen.clear()
+        }
+        let h = h.to_ascii_lowercase();
+        if valid(&h) {
+            seen.insert(id, (h, Instant::now()));
+        }
+    } else if msg.starts_with("app/proxyman/outbound:")
+        && msg.contains("proxy/freedom:")
+        && (msg.contains("failed to open connection") || msg.contains("connection reset by peer"))
+    {
+        let (h, time) = seen.remove(&id)?;
+        if time.elapsed().as_secs() < 30 {
+            return Some(h);
+        }
+    }
+    None
+}
+pub fn watch(dir: &Path) {
+    let (tx, rx) = mpsc::sync_channel(4);
+    std::thread::spawn(move || {
+        let mut seen = BTreeMap::new();
+        for line in std::io::stdin()
+            .lock()
+            .lines()
+            .map_while(std::result::Result::ok)
+        {
+            if let Some(h) = observe(&line, &mut seen) {
+                let _ = tx.try_send(h);
+            }
+        }
+    });
+    let mut recent = BTreeMap::new();
+    let mut last = Instant::now();
+    let mut sweep = last;
+    let mut cursor = 0;
+    loop {
+        match rx.recv_timeout(Duration::from_secs(10)) {
+            Ok(h) => {
+                recent.retain(|_, t: &mut Instant| t.elapsed().as_secs() < 300);
+                if (recent.is_empty() || last.elapsed().as_secs() >= 10) && !recent.contains_key(&h)
+                {
+                    last = Instant::now();
+                    recent.insert(h.clone(), last);
+                    check(dir, &h, false);
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => return,
+            Err(_) => {}
+        }
+        if sweep.elapsed().as_secs() >= 60 {
+            sweep = Instant::now();
+            if let Ok(cfg) = active(dir) {
+                let hosts = domains(&cfg);
+                if !hosts.is_empty() {
+                    if let Some(h) = hosts.iter().nth(cursor % hosts.len()) {
+                        check(dir, h, true);
+                    }
+                    cursor += 1;
+                }
+            }
+        }
+    }
+}
+pub fn attach(cmd: &mut Command) -> Result<()> {
+    let mut reader = Command::new(std::env::current_exe().map_err(|_| "exe")?)
+        .arg("watch")
+        .env("VEYRA_OBSERVER_PID", std::process::id().to_string())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| "observer")?;
+    cmd.stdout(reader.stdin.take().ok_or("pipe")?);
+    Ok(())
+}
+
+#[test]
+fn respect_manual_policy_and_host_boundaries() {
+    for host in [
+        "localhost",
+        "home.lan",
+        "1.1.1.1",
+        "127.1",
+        "host.local",
+        "a..com",
+        "-x.com",
+        "a.com/path",
+        "a.com:443",
+        "a.com\n",
+    ] {
+        assert!(!valid(host), "{host}");
+    }
+    let mut cfg = json!({"routing":{"rules":[
+        {"inboundTag":["local"],"balancerTag":"auto"},
+        {"domain":["domain:manual.org"],"outboundTag":"direct"},
+        {"domain":["domain:deny.org"],"outboundTag":"block"},
+        {"network":"tcp,udp","outboundTag":"direct"}
+    ]}});
+    overlay(
+        &mut cfg,
+        ["manual.org", "sub.deny.org", "failed.org"]
+            .map(String::from)
+            .into(),
+    )
+    .unwrap();
+    assert_eq!(domains(&cfg), BTreeSet::from(["failed.org".into()]));
+    assert!(eligible(&cfg, "sub.failed.org"));
+    assert!(!eligible(&cfg, "failed.org"));
+}
+#[test]
+fn failed_direct_only() {
+    let mut seen = BTreeMap::new();
+    let start = "[Info] [10] app/dispatcher: taking detour [direct] for [tcp:news.example.org:443]";
+    let failed = "[Info] [10] app/proxyman/outbound: proxy/freedom: failed to open connection";
+    assert!(observe(start, &mut seen).is_none());
+    assert!(observe(&failed.replace("[10]", "[11]"), &mut seen).is_none());
+    assert_eq!(
+        observe(failed, &mut seen).as_deref(),
+        Some("news.example.org")
+    );
+    assert!(observe(failed, &mut seen).is_none());
+}

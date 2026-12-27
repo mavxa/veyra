@@ -6,7 +6,7 @@ use std::{
 };
 use url::Url;
 
-fn public(ip: Ipv4Addr) -> bool {
+pub fn public(ip: Ipv4Addr) -> bool {
     !ip.is_private()
         && !ip.is_loopback()
         && !ip.is_link_local()

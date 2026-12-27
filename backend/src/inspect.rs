@@ -81,10 +81,13 @@ pub fn inspect(cfg: &V, input: &V) -> Result<V> {
                         "source" => source.parse().is_ok_and(|ip| contains(s, ip)),
                         "domain" => {
                             ip.is_none()
-                                && s.strip_prefix("domain:").is_some_and(|d| {
-                                    target == d
-                                        || target.strip_suffix(d).is_some_and(|s| s.ends_with('.'))
-                                })
+                                && (s.strip_prefix("full:") == Some(target.as_str())
+                                    || s.strip_prefix("domain:").is_some_and(|d| {
+                                        target == d
+                                            || target
+                                                .strip_suffix(d)
+                                                .is_some_and(|s| s.ends_with('.'))
+                                    }))
                         }
                         _ => ip.is_some_and(|a| contains(s, a)),
                     })

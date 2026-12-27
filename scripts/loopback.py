@@ -230,7 +230,18 @@ with tempfile.TemporaryDirectory() as tmp:
     children = []
     try:
         children.append(subprocess.Popen(["xray", "run", "-config", "server.json"]))
-        children.append(subprocess.Popen([cli, "run"]))
+        env=os.environ.copy()
+        if env.get("VEYRA_TEST_CLIENT"):
+            pathlib.Path("curl").write_text("""#!/bin/sh
+echo "$*" >>probes
+case "$*" in
+ *--socks5*) printf 204;;
+ *) exit 28;;
+esac
+""")
+            pathlib.Path("curl").chmod(0o700)
+            env.update(VEYRA_DETECT="1",PATH=tmp+":"+env["PATH"])
+        children.append(subprocess.Popen([cli, "run"],env=env))
         for _ in range(50):
             assert all(p.poll() is None for p in children)
             if request("metrics")["running"]:
@@ -271,6 +282,25 @@ with tempfile.TemporaryDirectory() as tmp:
         assert sum(request("usage")["periods"][1][one["nodes"][0]["id"]]) >= sum(usage[1][one["nodes"][0]["id"]])
         print(mode,"loopback OK")
         if client := os.getenv("VEYRA_TEST_CLIENT"):
+            pathlib.Path("runtime/health").write_text("active")
+            subprocess.run(["nsenter","-t",client,"-n","--","curl","-qs","--noproxy","*","--max-time","4","--resolve","failed.example.org:443:198.51.100.2","https://failed.example.org/"])
+            for _ in range(40):
+                if request("list").get("detected")==["failed.example.org"]:
+                    break
+                time.sleep(.1)
+            else:
+                raise AssertionError(("missing detection",request("metrics"),pathlib.Path("probes").read_text()))
+            probes=pathlib.Path("probes").read_text().splitlines()
+            assert len(probes)==3 and "--socks5" in probes[1]
+            assert all("failed.example.org:443:1.1.1.1" in p for p in probes)
+            assert request("inspect",target="failed.example.org")["active"]["tag"].startswith("node-")
+            assert request("inspect",target="sub.failed.example.org")["active"]["tag"]=="direct"
+            for host,status in [("failed.example.org",b"403"),("sub.failed.example.org",b"200")]:
+                got=subprocess.check_output(["nsenter","-t",client,"-n","--","curl","-qsS","--noproxy","*","--max-time","4","-o","/dev/null","-w","%{http_code}","--resolve",f"{host}:8081:198.51.100.2",f"http://{host}:8081/"])
+                assert got==status,(host,got)
+            request("guard-result",token=pathlib.Path("runtime/routing.pending").read_text(),ok=True)
+            assert request("rpc",payload=json.dumps({"action":"forget-auto","host":"failed.example.org"}))["detected"]==[]
+            print("Auto Detect, exact match and manual removal OK")
             for host,expected in [("news.example",b"200"),("sub.video.example",b"403"),("notvideo.example",b"200")]:
                 status=subprocess.check_output(["nsenter","-t",client,"-n","--","curl","-qsS","--noproxy","*","--max-time","5","-o","/dev/null","-w","%{http_code}","--resolve",f"{host}:8081:198.51.100.2",f"http://{host}:8081/"])
                 assert status==expected,(host,status)
