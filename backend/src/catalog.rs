@@ -222,6 +222,9 @@ impl Catalog {
             if entry.is_empty() || entry.starts_with("//") {
                 continue;
             }
+            if entry.starts_with("geoip:") || entry.starts_with("geosite:") {
+                return Err("invalid domain");
+            }
             if entry.contains('/')
                 || entry.contains(':')
                 || entry.parse::<std::net::IpAddr>().is_ok()

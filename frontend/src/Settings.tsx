@@ -16,7 +16,7 @@ export const profiles = [
   t("Свой профиль", "Custom"),
 ];
 type Options = {
-  auto_lists?:boolean;
+  auto_lists?: boolean;
   profile: number;
   loss: number;
   jitter: number;
@@ -138,7 +138,13 @@ export function Settings({
       </span>
       {(
         [
-          ["auto_lists",t("Применять проверенные HTTPS-списки по расписанию без перезапуска","Apply validated scheduled HTTPS lists without restart")],
+          [
+            "auto_lists",
+            t(
+              "Применять проверенные HTTPS-списки по расписанию без перезапуска",
+              "Apply validated scheduled HTTPS lists without restart",
+            ),
+          ],
           ["stable", t("Стабильный автовыбор", "Stable automatic selection")],
           [
             "lan",

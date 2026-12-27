@@ -792,7 +792,14 @@ function App() {
                           : t("Режим неизвестен", "Unknown mode")}
                 </span>
               </div>
-              {metrics?.reverted && <p role="alert">{t("Проверка связи не прошла. Xray вернулся к прежним маршрутам. В каталоге остался последний выбор.","Connectivity check failed. Xray restored the previous routes. The catalog still holds your last selection.")}</p>}
+              {metrics?.reverted && (
+                <p role="alert">
+                  {t(
+                    "Проверка связи не прошла. Xray вернулся к прежним маршрутам. В каталоге остался последний выбор.",
+                    "Connectivity check failed. Xray restored the previous routes. The catalog still holds your last selection.",
+                  )}
+                </p>
+              )}
               <section className="overview">
                 <div>
                   <small>{t("Статус Xray", "Xray status")}</small>

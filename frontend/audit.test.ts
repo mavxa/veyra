@@ -114,3 +114,15 @@ test("device ranges cover private and ULA prefixes only", () => {
   expect(result.findings.filter((f) => f.kind === "device")).toHaveLength(2);
   expect(result.invalid).toEqual(["10.0.0.1/7", "fc00::/6"]);
 });
+test("database categories are exact keys, not domain prefixes", () => {
+  const r = audit(
+    {
+      proxy: ["geosite:youtube", "geosite:youtube-other"],
+      networks: ["geoip:de", "geoip:../../file"],
+      direct: ["geosite:youtube"],
+    },
+    false,
+  );
+  expect(r.invalid).toEqual(["geoip:../../file"]);
+  expect(r.findings.length).toBe(1);
+});

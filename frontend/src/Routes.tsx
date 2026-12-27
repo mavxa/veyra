@@ -196,7 +196,8 @@ export function Routes({
         throw Error();
       const entry: List = { name: file.name, proxy: [], networks: [] };
       for (const s of items) {
-        if (s.includes(":") || /^\d+(\.\d+){3}(\/\d+)?$/.test(s))
+        if (s.startsWith("geosite:")) entry.proxy.push(s);
+        else if (s.includes(":") || /^\d+(\.\d+){3}(\/\d+)?$/.test(s))
           entry.networks.push(s);
         else if (/^[a-z0-9._-]+$/.test(s)) entry.proxy.push(s);
         else throw Error();
@@ -385,6 +386,40 @@ export function Routes({
             "example.org and *.example.org cover the domain and all subdomains. One entry is enough.",
           )}
         </small>
+        <details className="groups">
+          <summary>GeoSite · GeoIP</summary>
+          <small>
+            {t(
+              "Нужны системные пакеты v2ray-geosite и v2ray-geoip для соответствующего типа. Кнопки добавляют правила в черновик. Проверка пересечений не раскрывает базы.",
+              "Install v2ray-geosite or v2ray-geoip for the corresponding type. Buttons edit the draft. The overlap check does not expand databases.",
+            )}
+          </small>
+          {[
+            "geosite:youtube",
+            "geosite:discord",
+            "geosite:github",
+            "geosite:telegram",
+            "geoip:de",
+            "geoip:se",
+          ].map((value) => {
+            const key = value.startsWith("geoip:") ? "networks" : "proxy";
+            return (
+              <button
+                key={value}
+                type="button"
+                disabled={pending || parse(draft[key]).includes(value)}
+                onClick={() =>
+                  edit({
+                    ...draft,
+                    [key]: [...parse(draft[key]), value].join("\n"),
+                  })
+                }
+              >
+                + {value}
+              </button>
+            );
+          })}
+        </details>
         <details className="groups">
           <summary>
             {t("Устройства DHCP", "DHCP clients")} · {clients.length}

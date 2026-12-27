@@ -226,6 +226,23 @@ fn device_prefix(value: &str) -> Result<(u8, u128, u32)> {
     let mask = (1u128 << (width - bits)) - 1;
     Ok((family, raw & !mask, width - bits))
 }
+fn geo(value: &str, prefix: &str) -> bool {
+    value.strip_prefix(prefix).is_some_and(|code| {
+        !code.is_empty()
+            && code.len() <= 64
+            && code.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+    })
+}
+fn domain_rule(value: &str) -> String {
+    if geo(value, "geosite:") {
+        value.to_owned()
+    } else {
+        format!(
+            "domain:{}",
+            value.trim_start_matches('.').to_ascii_lowercase()
+        )
+    }
+}
 impl Routes {
     pub fn normalize_domains(&mut self) {
         for domains in [&mut self.proxy, &mut self.direct, &mut self.block]
@@ -354,6 +371,9 @@ impl Routes {
             return Err("route limit");
         }
         for address in &self.networks {
+            if geo(address, "geoip:") {
+                continue;
+            }
             let (ip, prefix) = address
                 .split_once('/')
                 .map_or((address.as_str(), None), |(ip, p)| (ip, Some(p)));
@@ -381,6 +401,9 @@ impl Routes {
             return Err("invalid device");
         }
         for d in self.direct.iter().chain(&self.block).chain(&self.proxy) {
+            if geo(d, "geosite:") {
+                continue;
+            }
             let d = d.strip_prefix('.').unwrap_or(d);
             if d.len() > 253
                 || d.len() < 2
@@ -428,7 +451,7 @@ fn list_rules<'a>(
     let domains: Vec<_> = matching
         .clone()
         .flat_map(|l| &l.proxy)
-        .map(|d| format!("domain:{}", d.trim_start_matches('.').to_ascii_lowercase()))
+        .map(|d| domain_rule(d))
         .collect();
     let sources: Vec<_> = matching.clone().flat_map(|l| &l.sources).cloned().collect();
     let networks: Vec<_> = matching.flat_map(|l| &l.networks).cloned().collect();
@@ -463,10 +486,7 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
             if list.is_empty() {
                 continue;
             }
-            let domains: Vec<_> = list
-                .iter()
-                .map(|d| format!("domain:{}", d.trim_start_matches('.').to_ascii_lowercase()))
-                .collect();
+            let domains: Vec<_> = list.iter().map(|d| domain_rule(d)).collect();
             rules.push(json!({"type":"field","domain":domains,"outboundTag":tag}));
         }
     }
@@ -595,11 +615,7 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
         rules.push(via(json!({"type":"field","source":default_sources})))
     }
     if !routes.proxy.is_empty() {
-        let domains: Vec<_> = routes
-            .proxy
-            .iter()
-            .map(|d| format!("domain:{}", d.trim_start_matches('.').to_ascii_lowercase()))
-            .collect();
+        let domains: Vec<_> = routes.proxy.iter().map(|d| domain_rule(d)).collect();
         rules.push(via(json!({"type":"field","domain":domains})));
     }
     if !routes.networks.is_empty() {

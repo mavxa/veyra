@@ -19,7 +19,8 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 
 ## v0.3.0 — List management
 - [x] Fetch HTTPS lists on a schedule, validate changes and retain last good data.
-- [ ] Add GeoIP and GeoSite databases, curated presets and automatic updates.
+- [x] Support optional OpenWrt GeoIP and GeoSite databases with curated presets.
+- [ ] Automate geodata updates with storage checks and rollback.
 - [x] Enable, edit and search individual lists.
 - [x] Identify overlaps and preview diffs.
 
@@ -63,5 +64,6 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [ ] Profile large catalogs, low memory, upgrades and sustained use on real hardware.
 
 ## v1.0.0 — Stable release
-- [ ] Verify upgrades, backups, rollback, clean installs and IPv4/IPv6 selective routing.
+- [x] Verify package installation and downgrade, catalog backup and restore on OpenWrt x86_64, plus IPv4/IPv6 selective routing in netns.
+- [ ] Verify all upgrade and rollback paths on ARM64.
 - [x] Publish supported targets, install guides, limitations, checksums and release notes.

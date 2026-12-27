@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { t } from "./lang";
 type Match = {
+  geoUnknown?: boolean;
   rule: number;
   kind: string;
   value: string;
@@ -71,7 +72,16 @@ export function Inspector({
   };
   const decision = (match: Match, live: boolean) => (
     <>
-      {describe(match, live)}
+      {match.geoUnknown ? (
+        <small>
+          {t(
+            "Маршрут зависит от базы GeoIP или GeoSite. Симулятор не проверяет её содержимое.",
+            "Result depends on GeoIP or GeoSite. The inspector does not expand database entries.",
+          )}
+        </small>
+      ) : (
+        describe(match, live)
+      )}
       {!!match.shadowed?.length && (
         <details>
           <summary>

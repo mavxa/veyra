@@ -39,7 +39,8 @@ pub fn inspect(cfg: &V, input: &V) -> Result<V> {
     }
     let ip = target.parse::<IpAddr>().ok();
     if ip.is_none() {
-        if target.is_empty()
+        if target.contains(':')
+            || target.is_empty()
             || target.starts_with('.')
             || target.bytes().all(|b| b.is_ascii_digit() || b == b'.')
         {
@@ -52,6 +53,7 @@ pub fn inspect(cfg: &V, input: &V) -> Result<V> {
         .validate()?;
     }
     let mut matches = Vec::new();
+    let mut uncertain = false;
     for (index, rule) in cfg["routing"]["rules"]
         .as_array()
         .ok_or("rules")?
@@ -64,6 +66,14 @@ pub fn inspect(cfg: &V, input: &V) -> Result<V> {
         let mut matched = None;
         for key in ["source", "domain", "ip"] {
             if let Some(items) = rule[key].as_array() {
+                if matches.is_empty()
+                    && items.iter().filter_map(V::as_str).any(|s| {
+                        (ip.is_none() && s.starts_with("geosite:"))
+                            || (ip.is_some() && s.starts_with("geoip:"))
+                    })
+                {
+                    uncertain = true;
+                }
                 matched = items
                     .iter()
                     .filter_map(V::as_str)
@@ -100,6 +110,9 @@ pub fn inspect(cfg: &V, input: &V) -> Result<V> {
         return Err("route");
     }
     let mut first = matches.remove(0);
+    if uncertain {
+        first["geoUnknown"] = json!(true);
+    }
     if !matches.is_empty() {
         first["shadowed"] = json!(matches);
     }

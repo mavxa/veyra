@@ -254,3 +254,30 @@ fn external_proxy_credentials_stay_private() {
         veyra::feed::download_as("https://example.org/", None, Some("demo\r\nX: bad")).is_err()
     );
 }
+#[test]
+fn geo_categories_are_native_and_do_not_fake_a_match() {
+    use veyra::{engine, inspect};
+    let mut c = Catalog::default();
+    c.change("add", &json!({"links":key(1)}), 1).unwrap();
+    c.change(
+        "routes",
+        &json!({"routes":{"proxy":["geosite:youtube"],"networks":["geoip:de"]}}),
+        2,
+    )
+    .unwrap();
+    let cfg = engine::config(c.build().unwrap().1, &c.routes).unwrap();
+    assert_eq!(cfg["routing"]["rules"][1]["domain"][0], "geosite:youtube");
+    assert_eq!(cfg["routing"]["rules"][2]["ip"][0], "geoip:de");
+    for target in ["video.example", "192.0.2.1"] {
+        assert_eq!(
+            inspect::inspect(&cfg, &json!({"target":target})).unwrap()["geoUnknown"],
+            true
+        );
+    }
+    for bad in ["geosite:", "geosite:../foo", "geosite:a:b", "ext:foo"] {
+        assert!(
+            c.change("routes", &json!({"routes":{"proxy":[bad]}}), 3)
+                .is_err()
+        );
+    }
+}

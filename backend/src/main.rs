@@ -42,8 +42,15 @@ fn save(dir: &Path, name: &str, data: &[u8]) -> Result<()> {
         .and_then(|_| fs::rename(temp, dir.join(name)))
         .map_err(|_| "commit")
 }
+fn xray() -> Command {
+    let mut command = Command::new("xray");
+    if env::var_os("XRAY_LOCATION_ASSET").is_none() && Path::new("/usr/share/xray").is_dir() {
+        command.env("XRAY_LOCATION_ASSET", "/usr/share/xray");
+    }
+    command
+}
 fn check(config: &V) -> Result<()> {
-    let mut child = Command::new("xray")
+    let mut child = xray()
         .args(["run", "-test", "-config", "stdin:"])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -81,7 +88,7 @@ fn reload_routing(
             name,
             &serde_json::to_vec(&json!({"routing":routing})).map_err(|_| "encode")?,
         )?;
-        let status = Command::new("xray")
+        let status = xray()
             .args(["api", "adrules", "-s", endpoint, "-t", "2"])
             .arg(dir.join(name))
             .stdout(Stdio::null())
@@ -396,7 +403,7 @@ fn execute(action: &str, r: &V) -> Result<V> {
         )?;
         save(&runtime, "pid", std::process::id().to_string().as_bytes())?;
         drop(lock);
-        let _ = Command::new("xray")
+        let _ = xray()
             .args(["run", "-config"])
             .arg(runtime.join("active.json"))
             .exec();

@@ -22,6 +22,7 @@ export function normalizeDomain(value: string) {
 // A trailing separator keeps example.org distinct from notexample.org.
 function domain(value: string) {
   const name = normalizeDomain(value);
+  if (/^geosite:[a-z0-9-]{1,64}$/.test(name)) return name + ".";
   if (
     (/^\d+(\.\d+){3}$/.test(name) && network(name)) ||
     name.length < 2 ||
@@ -35,6 +36,8 @@ function domain(value: string) {
 }
 
 function network(value: string) {
+  if (/^geoip:[a-zA-Z0-9-]{1,64}$/.test(value))
+    return value.toLowerCase() + ".";
   const [addr, prefix, ...rest] = value.split("/");
   const v6 = addr.includes(":");
   const width = v6 ? 128 : 32;

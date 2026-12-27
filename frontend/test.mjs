@@ -235,6 +235,16 @@ try {
         mimeType: "text/plain",
         buffer: Buffer.from("# list\nexample.org\n192.0.2.0/24\nexample.org"),
       });
+      await page.getByText("GeoSite · GeoIP").click();
+      await button("+ geosite:youtube").click();
+      assert(
+        (
+          await page
+            .getByLabel("Через прокси · домены и поддомены")
+            .inputValue()
+        ).includes("geosite:youtube"),
+      );
+      await page.getByLabel("Через прокси · домены и поддомены").fill("");
       await page.getByText(/Устройства DHCP/).click();
       await page
         .getByLabel("Маршрут 192.168.1.9")
