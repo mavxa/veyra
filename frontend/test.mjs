@@ -99,7 +99,17 @@ try {
           activeId = null;
         window.veyraBoot = async (boot) => ({ boot });
         window.veyra_stop = async () => ({ stopped: !(running = false) });
+        const requestLive = window.veyraRequest;
+        window.veyraRequest = async (action, args) => {
+          const result = await requestLive(action, args);
+          if (args.live && !result.error) {
+            activeId = result.selected;
+            result.live = true;
+          }
+          return result;
+        };
         window.veyraApply = async () => {
+          if (running) throw Error("unexpected restart");
           activeId = (await window.veyraRequest("list", {})).selected;
           running = true;
           return { started: true };
@@ -216,7 +226,7 @@ try {
       await page.getByLabel("Поиск по спискам").fill("");
       await page
         .getByLabel("Через прокси · домены и поддомены")
-        .fill("manual.example\ncdn.example.org");
+        .fill("manual.example\n*.manual.example\ncdn.example.org");
       await page.getByLabel("Блокировать · домены").fill("ads.example.org");
       await button("Добавить группу").click();
       await page.getByLabel("Название группы").fill("Media");
@@ -294,7 +304,8 @@ try {
         .locator(".auditPair")
         .getByText("192.0.2.2 · work.txt · Интерфейс · wg0")
         .waitFor();
-      await button("Сохранить маршруты").click();
+      await button("Сохранить и применить без перезапуска").click();
+      await page.getByText(/Применено без перезапуска/).waitFor();
       await page.getByRole("status").waitFor();
       assert.equal(cli("list").routes.group_fail_open, true);
       assert.equal(cli("list").routes.groups[0].reserve, "Backup");

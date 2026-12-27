@@ -167,6 +167,7 @@ impl Catalog {
             }
             "routes" => {
                 self.routes = serde_json::from_value(r["routes"].clone()).map_err(|_| "routes")?;
+                self.routes.normalize_domains();
                 self.routes.validate()?;
             }
             "add" => {

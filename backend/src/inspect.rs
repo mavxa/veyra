@@ -27,10 +27,10 @@ fn contains(cidr: &str, ip: IpAddr) -> bool {
 
 // Follow the rule order emitted by engine::config for a LAN flow, without resolving DNS.
 pub fn inspect(cfg: &V, input: &V) -> Result<V> {
-    let target = input["target"]
-        .as_str()
-        .ok_or("invalid target")?
-        .trim()
+    let input_target = input["target"].as_str().ok_or("invalid target")?.trim();
+    let target = input_target
+        .strip_prefix("*.")
+        .unwrap_or(input_target)
         .trim_end_matches('.')
         .to_ascii_lowercase();
     let source = input["device"].as_str().unwrap_or("").trim();

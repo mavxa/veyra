@@ -6,7 +6,9 @@ if [ "$1" = metrics ]; then
  pool=null
  if echo "$metrics" | jq -e .running >/dev/null; then
   state=$(jq -r '[.outbounds[].tag|select(startswith("node-"))] as $nodes |
-    if any(.routing.balancers[]?; .tag=="auto") then ($nodes|length)
+    ([.routing.rules[]|select(.inboundTag==["local"])|.outboundTag][0]//"") as $local |
+    if ($local|startswith("node-")) then $local
+    elif any(.routing.balancers[]?; .tag=="auto") then ($nodes|length)
     elif ($nodes|length)==1 then $nodes[0] else "null" end' /var/run/veyra/active.json 2>/dev/null || echo null)
   case "$state" in node-*) active=$state; pool=1;; *) pool=$state;; esac
   if [ "$pool" != null ] && [ -z "$active" ]; then

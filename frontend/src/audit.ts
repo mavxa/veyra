@@ -14,7 +14,10 @@ type Finding = {
 
 // A trailing separator keeps example.org distinct from notexample.org.
 function domain(value: string) {
-  const name = value.toLowerCase().replace(/^\./, "");
+  const name = value
+    .toLowerCase()
+    .replace(/^(?:\*)?\./, "")
+    .replace(/\.$/, "");
   if (
     (/^\d+(\.\d+){3}$/.test(name) && network(name)) ||
     name.length < 2 ||

@@ -44,12 +44,14 @@ export function Routes({
   routes,
   servers,
   pinned,
+  running,
   save,
 }: {
   routes: Rules;
   servers: Member[];
   pinned: boolean;
-  save: (r: Rules) => void;
+  running: boolean;
+  save: (r: Rules, live: boolean) => void;
 }) {
   const [pending, set] = useState(false),
     [message, note] = useState("");
@@ -179,15 +181,16 @@ export function Routes({
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        const live = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("name") === "live";
         if (
           new TextEncoder().encode(
-            JSON.stringify({ action: "routes", routes: next }),
+            JSON.stringify({ action: "routes", routes: next, live }),
           ).length > 131072
         ) {
           note(t("Правила превышают лимит 128 КиБ.", "Rules exceed 128 KiB."));
           return;
         }
-        save(next);
+        save(next, live);
       }}
     >
       <h2>{t("Выборочная маршрутизация", "Selective routing")}</h2>
@@ -197,6 +200,12 @@ export function Routes({
           "LAN defaults to direct. Blocks and direct domains take priority, then device rules, groups, interfaces and the default proxy. Reserve device IPs in DHCP. Local SOCKS uses the proxy.",
         )}
       </p>
+      <small>
+        {t(
+          "example.org и *.example.org охватывают сам домен и все поддомены. Достаточно одной записи.",
+          "example.org and *.example.org cover the domain and all subdomains. One entry is enough.",
+        )}
+      </small>
       <h2>{t("Списки маршрутизации", "Routing lists")}</h2>
       <span>
         {t(
@@ -417,9 +426,14 @@ export function Routes({
         </label>
       ))}
       <RouteAudit rules={next} pinned={pinned} />
-      <button disabled={pending} className="accent">
+      <button disabled={pending}>
         {t("Сохранить маршруты", "Save routes")}
-      </button>
+      </button>{" "}
+      {running && (
+        <button disabled={pending} className="accent" name="live">
+          {t("Сохранить и применить без перезапуска", "Save and apply without restart")}
+        </button>
+      )}
     </form>
   );
 }

@@ -1,6 +1,6 @@
 """Offline primary failure and recovery through three Shadowsocks endpoints."""
 
-import sys, os, json, threading, subprocess as sp, time, tempfile, pathlib, http.server
+import socket, sys, os, json, threading, subprocess as sp, time, tempfile, pathlib, http.server
 from contextlib import contextmanager
 
 if len(sys.argv) == 1:
@@ -65,7 +65,7 @@ with tempfile.TemporaryDirectory() as d:
     os.environ.update(VEYRA_DIR=d + "/db", VEYRA_RUN=d + "/run")
     server = dict(inbounds=[], outbounds=[], routing=dict(rules=[]))
     for port in [18080, 18081, 18082, 18083]:
-        web = http.server.HTTPServer(("1.1.1.1", port), Handler)
+        web = http.server.ThreadingHTTPServer(("1.1.1.1", port), Handler)
         threading.Thread(target=web.serve_forever, daemon=True).start()
         if port == 18080:
             continue
@@ -182,3 +182,24 @@ with tempfile.TemporaryDirectory() as d:
                 else:
                     assert live["resolved"] == ("direct" if direct else "block"), live
                 print("outage", outage, "via", r.stdout or "blocked")
+
+            request = [*r.args, "--max-time", "6"]
+
+            with socket.create_connection(("127.0.0.1", 10810), timeout=15) as sock:
+                sock.sendall(b"\x05\x01\x00")
+                assert sock.recv(2, socket.MSG_WAITALL) == b"\x05\x00"
+                sock.sendall(b"\x05\x01\x00\x01\x01\x01\x01\x01" + (18080).to_bytes(2, "big"))
+                assert sock.recv(10, socket.MSG_WAITALL)[:2] == b"\x05\x00"
+                sock.sendall(b"GET / HTTP/1.1\r\nHost: direct.example\r\n")
+                time.sleep(0.2)
+                assert call("select", id=rows[1]["id"], live=True)["live"]
+                assert sp.check_output(request) == b"18082"
+                assert call("select", id="auto", live=True)["live"]
+                assert sp.check_output(request) == b"18081"
+                assert call("routes", routes=dict(direct=["*.first.example"]), live=True)["live"]
+                assert sp.check_output(request) == b"18080"
+                sock.sendall(b"\r\n")
+                assert sock.makefile("rb").read().endswith(b"18080")
+                print("live pin, auto, routes and direct stream OK")
+            assert not call("routes", routes=dict(lists=[dict(name="vpn", proxy=["first.example"], networks=[], interface="wg0")]), live=True)["live"]
+            assert sp.check_output(request) == b"18080"

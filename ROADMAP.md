@@ -3,6 +3,7 @@
 Milestones describe planned work. Check tasks only after tests pass. Keep old catalogs readable and unmatched LAN traffic direct. Test policy changes in isolation before deploying to a live router.
 
 ## v0.2.0 — Server groups and routing
+- [x] Apply compatible route changes and pin or release loaded servers without restarting Xray.
 - [x] Create named server groups, assign domain and CIDR lists, and show rule precedence.
 - [x] Choose least ping, random or round robin per group.
 - [x] Add Xray leastLoad over two healthy candidates ranked by observed delay.

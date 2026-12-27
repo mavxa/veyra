@@ -12,7 +12,7 @@ Pre-alpha for isolated testing. No Podkop dependency.
 - Automatic selection uses Xray leastPing for multiple eligible endpoints. Xray checks up to 66 endpoints concurrently if at least 128 MiB is available at launch. Larger groups and low-memory devices probe sequentially and can time out during startup. Pin a working server if needed. A pinned node takes precedence. Blocked domain suffixes win over direct routes. Local SOCKS uses the proxy. Unmatched LAN connections use direct freedom. Use SOCKS remote DNS to pass domain names.
 - Identical link identities share an outbound and a switch. Per-source filters do not remove a separate manual copy. Changed credentials produce new identities. Use country or name rules to exclude rotating nodes.
 - Configuration changes validate through Xray before atomic replacement. One previous catalog is retained. A catalog rollback is not an automatic connectivity rollback.
-- The service polls scheduled feeds every 15 minutes while running. Use Apply in LuCI to restart the service after catalog changes. Xray process state and open sockets are separate from the saved plan.
+- The service polls scheduled feeds every 15 minutes while running. Use Apply and restart in LuCI for a full reload. This interrupts all intercepted LAN flows, including direct routes. Xray process state and open sockets are separate from the saved plan.
 
 ## Local development
 
@@ -100,6 +100,10 @@ If a previous version left missing stars, use **Servers → Restore favorites** 
 - Favorites only limits automatic routing to enabled starred nodes. Removing the last viable favorite is rejected. Manual connections still take precedence and interactive tests can check other enabled servers.
 
 ### Route lists and stability
+
+Connect, Auto-select and Save and apply without restart send the saved routing table to the running Xray RoutingService. Existing streams keep their original path. This requires a running automatic pool with stable selection enabled at startup and matching loaded outbounds. Changing the pool, adding interfaces or starting with a single pinned node can require a full restart. LuCI saves the selection and prompts for a separate restart when live reload is unavailable.
+
+Domain rules match the apex and subdomains. `example.org` and `*.example.org` are equivalent and stored once within each field. Rules do not create DNS records.
 
 Upload a plain text file in Routing. Use a domain, IP or CIDR per line. Blank lines and # comments are ignored. Uploaded lists and Podkop community snapshots are stored independently from manual entries. Removing a list preserves manual duplicates. Save the draft, then apply to restart Xray. Total routing payload is limited to 128 KiB, 128 lists and 20,000 entries before deduplication.
 
