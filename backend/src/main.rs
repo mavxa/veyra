@@ -111,7 +111,7 @@ fn execute(action: &str, r: &V) -> Result<V> {
                 File::open(dir.join("previous.json")).map_err(|_| "no backup")?,
             )?)?
         }
-        "run" | "check" => {}
+        "run" | "check" | "inspect" => {}
         _ => {
             if r["scheduled"] == true && !catalog.due(now).iter().any(|name| r["name"] == *name) {
                 return Ok(json!({"skipped":true}));
@@ -138,6 +138,21 @@ fn execute(action: &str, r: &V) -> Result<V> {
         runtime_routes.groups.clear();
     }
     let mut config = engine::config(nodes, &runtime_routes)?;
+    if action == "inspect" {
+        let saved = veyra::inspect::inspect(&config, r)?;
+        let runtime =
+            PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
+        let active = if metrics::read(&runtime)["running"] == true {
+            File::open(runtime.join("active.json"))
+                .ok()
+                .and_then(|f| read(f).ok())
+                .and_then(|v| serde_json::from_slice(&v).ok())
+                .and_then(|cfg| veyra::inspect::inspect(&cfg, r).ok())
+        } else {
+            None
+        };
+        return Ok(json!({"saved":saved,"active":active}));
+    }
     if let Ok(ip) = env::var("VEYRA_TPROXY_BIND") {
         engine::tproxy(&mut config, ip.parse().map_err(|_| "invalid LAN address")?)?;
     }
@@ -212,8 +227,8 @@ fn rpc(input: &V) -> Result<V> {
         .ok_or("payload")?;
     let req: V = serde_json::from_str(raw).map_err(|_| "payload")?;
     match req["action"].as_str().ok_or("action")? {
-        action @ ("favorites" | "toggle" | "select" | "policy" | "refresh" | "subscribe"
-        | "add" | "routes" | "rollback") => execute(action, &req),
+        action @ ("inspect" | "favorites" | "toggle" | "select" | "policy" | "refresh"
+        | "subscribe" | "add" | "routes" | "rollback") => execute(action, &req),
         _ => Err("action"),
     }
 }
