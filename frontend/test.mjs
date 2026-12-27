@@ -127,6 +127,18 @@ try {
           running = true;
           return { started: true };
         };
+        window.veyra_usage = async () => ({
+          updated: 123456,
+          periods: [
+            {},
+            {
+              [(await window.veyraRequest("list", {})).nodes[0].id]: [
+                1024, 2097152,
+              ],
+            },
+            {},
+          ],
+        });
         window.veyra_diagnostics = async () => ({
           version: "26",
           dns: true,
@@ -139,6 +151,8 @@ try {
       await page.getByText("DE Berlin", { exact: true }).waitFor();
       const button = (name) => page.getByRole("button", { name, exact: true });
       await page.locator(".stability").first().waitFor();
+      await button("Статистика").click();
+      await page.getByText("↓ 2.00 MiB · ↑ 1.0 KiB").first().waitFor();
       await button("Источники").click();
       await page
         .getByLabel("Ключи", { exact: true })

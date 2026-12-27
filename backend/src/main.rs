@@ -1,4 +1,5 @@
 mod metrics;
+mod usage;
 use serde_json::{Value as V, json};
 use std::{
     env,
@@ -231,6 +232,14 @@ fn execute(action: &str, r: &V) -> Result<V> {
         )?;
         return Ok(json!({"ok":true}));
     }
+    if action == "usage" {
+        return usage::sample(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_err(|_| "time")?
+                .as_secs(),
+        );
+    }
     let current = dir.join("catalog.json");
     let original = match File::open(&current) {
         Ok(f) => Some(read(f)?),
@@ -362,6 +371,13 @@ fn execute(action: &str, r: &V) -> Result<V> {
         config["api"] =
             json!({"tag":"control","listen":"127.0.0.1:10990","services":["RoutingService"]});
     }
+    let collect = env::var("VEYRA_USAGE").as_deref() == Ok("1");
+    if collect {
+        config["api"] = json!({"tag":"control","listen":"127.0.0.1:10990","services":["RoutingService","StatsService"]});
+        config["stats"] = json!({});
+        config["policy"] =
+            json!({"system":{"statsOutboundUplink":true,"statsOutboundDownlink":true}});
+    }
     check(&config)?;
     if action == "run" {
         use std::os::unix::process::CommandExt;
@@ -390,6 +406,12 @@ fn execute(action: &str, r: &V) -> Result<V> {
         )?;
         for file in ["routing.pending", "routing.previous", "routing.reverted"] {
             let _ = fs::remove_file(runtime.join(file));
+        }
+        if collect {
+            save(&runtime, "usage.enabled", b"1")?
+        } else {
+            let _ = fs::remove_file(runtime.join("usage.enabled"));
+            let _ = fs::remove_file(runtime.join("usage.json"));
         }
         let preferred = if report["favoriteMode"] == "prefer" {
             report["favorites"].clone()
@@ -449,7 +471,7 @@ fn main() {
     }
     let result = if matches!(
         action.as_str(),
-        "probe-pool" | "run" | "list" | "due" | "check" | "rollback"
+        "usage" | "probe-pool" | "run" | "list" | "due" | "check" | "rollback"
     ) {
         execute(&action, &V::Null)
     } else {

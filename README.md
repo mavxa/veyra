@@ -171,3 +171,7 @@ Automatic activation of scheduled HTTPS list updates is off by default. When ena
 ## Optional Xray geodata in r30
 
 Routing accepts geosite:youtube and similar category names in domain fields, and geoip:de in IP lists. Install v2ray-geosite or v2ray-geoip from your signed OpenWrt repository only if you intend to use these rules. Check free space first. The packages in the test image require around 2.3 and 22 MiB respectively. Veyra uses /usr/share/xray when present and respects XRAY_LOCATION_ASSET. Xray validates category availability before writing. Neither the inspector nor the overlap audit expands the databases. Update the optional packages through OpenWrt and restart Xray to load changed database contents. Remote TXT lists cannot introduce new database references.
+
+### Traffic statistics
+
+Enable traffic accounting in Settings and restart Veyra once. The Statistics tab samples Xray outbound counters on demand and every five minutes. It counts traffic through node outbounds, including probes, without collecting destination names. Direct traffic is excluded. Shared nodes count once. Source labels reflect the current catalog. Totals cover the current hour, 24 or 168 hourly buckets, including the current hour. Deltas belong to the sampling hour and unsampled bytes can be lost when Xray stops. This is an estimate, not a provider quota. RAM history is capped at 16,384 node-hour records and cleared on router reboot or starting with accounting off.

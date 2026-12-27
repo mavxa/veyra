@@ -23,8 +23,11 @@ check(){ if "$@" >/dev/null 2>&1;then echo true;else echo false;fi; }
 switches=$(tail -64 /var/run/veyra/switches 2>/dev/null || :)
 load=$(cut -d' ' -f1 /proc/loadavg)
 ram=$(awk '/^MemAvailable:/{print int($2/1024)}' /proc/meminfo)
+cpu_ticks(){ awk 'NR==1 {printf "%.0f %.0f\n",$2+$3+$4+$5+$6+$7+$8+$9,$5+$6}' /proc/stat; }
+start=$(cpu_ticks)
 dns=$(check nslookup example.org)
 code=$(curl -qs --noproxy '' --proxy socks5h://127.0.0.1:10808 --max-time 5 -o /dev/null -w '%{http_code}' https://www.gstatic.com/generate_204 || :)
+cpu=$(printf '%s\n' "$start" "$(cpu_ticks)" | awk 'NR==1{total=$1;idle=$2;next} $1>total{print int(100*(1-($2-idle)/($1-total)))}')
 # Only emit known service names and event categories. Raw logs may contain credentials.
 logread | awk '
  $7~/^(sing-box|xray|veyra|podkop)(\[[0-9]+\])?:$/ {
@@ -32,8 +35,8 @@ logread | awk '
   line=tolower($0)
   event=line~/timeout|timed out/?"timeout":line~/refused/?"refused":line~/fail|error|fatal|\.err/?"error":line~/stop|exit/?"stop":line~/start/?"start":line~/warn/?"warning":"info"
   print $2,$3,$4,service,event
- }' | tail -40 | jq -Rs --arg history "$switches" --arg load "$load" --arg ram "$ram" --argjson dns "$dns" --argjson https "$(check test "$code" = 204)" \
+ }' | tail -40 | jq -Rs --arg history "$switches" --arg cpu "$cpu" --arg load "$load" --arg ram "$ram" --argjson dns "$dns" --argjson https "$(check test "$code" = 204)" \
  --argjson sing "$(check pidof sing-box)" --argjson podkop "$(check nft list table inet PodkopTable)" \
  --argjson boot "$(check /etc/init.d/veyra enabled)" --argjson podboot "$(check /etc/init.d/podkop enabled)" \
  --argjson nft "$(check nft list table inet veyra)" --arg version "$(xray version|awk 'NR==1{print $2}')" \
- '{load:$load,ram:$ram,switches:($history|split("\n")|map(split(" ")|select(length==5))|reverse),dns:$dns,https:$https,sing:$sing,podkop:$podkop,boot:$boot,podboot:$podboot,nft:$nft,version:$version,logs:(split("\n")|map(select(length>0))|reverse)}'
+ '{cpu:$cpu,load:$load,ram:$ram,switches:($history|split("\n")|map(split(" ")|select(length==5))|reverse),dns:$dns,https:$https,sing:$sing,podkop:$podkop,boot:$boot,podboot:$podboot,nft:$nft,version:$version,logs:(split("\n")|map(select(length>0))|reverse)}'

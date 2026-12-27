@@ -1,3 +1,4 @@
+import { Usage } from "./Usage";
 import { ImportQr } from "./ImportQr";
 import { Inspector, type Inspection } from "./Inspector";
 import { Diagnostics } from "./Diagnostics";
@@ -82,6 +83,7 @@ const tabs = [
   t("Маршруты", "Routing"),
   t("Настройки", "Settings"),
   t("Диагностика", "Diagnostics"),
+  t("Статистика", "Statistics"),
 ];
 const errors: Record<string, string> = {
   "empty list": t(
@@ -722,7 +724,7 @@ function App() {
           >
             <Icon path={icons.refresh} />
           </button>
-          {window.veyraApply && metrics?.running && page !== 4 && (
+          {window.veyraApply && metrics?.running && page < 4 && (
             <button
               className="accent"
               disabled={busy || !data.outbounds}
@@ -1396,6 +1398,8 @@ function App() {
                   </form>
                 ))}
             </>
+          ) : page === 5 ? (
+            <Usage nodes={data.nodes} label={label} />
           ) : page === 4 ? (
             <>
               <Inspector

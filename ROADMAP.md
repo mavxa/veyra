@@ -55,7 +55,8 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 ## v0.8.0 — Observability
 - [x] Check individual services through each candidate and distinguish reachability from authentication.
 - [x] Add server selection history with reasons, failure events and switch counts.
-- [ ] Show hourly, daily and weekly traffic by device, server and subscription, plus latency, jitter, failures, CPU and RAM.
+- [x] Show hourly, daily and weekly proxy traffic by server and source, CPU and RAM.
+- [ ] Keep historical device counters beyond active connections.
 - [ ] Bound RAM usage and offer optional USB persistence.
 
 ## v0.9.0 — LuCI redesign and testing

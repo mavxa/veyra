@@ -24,6 +24,7 @@ def request(action, success=True, **args):
 with tempfile.TemporaryDirectory() as tmp:
     os.chdir(tmp)
     os.environ.update(
+        VEYRA_USAGE="1",
         VEYRA_DIR=tmp + "/state",
         VEYRA_RUN=tmp + "/runtime",
         SSL_CERT_FILE=tmp + "/ca.pem",
@@ -262,6 +263,9 @@ with tempfile.TemporaryDirectory() as tmp:
             ]
         )
         assert result == b"403", result
+        usage=request("usage")["periods"]
+        assert sum(usage[0][one["nodes"][0]["id"]]) > 0
+        assert sum(request("usage")["periods"][1][one["nodes"][0]["id"]]) >= sum(usage[1][one["nodes"][0]["id"]])
         print(mode,"loopback OK")
         if client := os.getenv("VEYRA_TEST_CLIENT"):
             for host,expected in [("news.example",b"200"),("sub.video.example",b"403"),("notvideo.example",b"200")]:

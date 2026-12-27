@@ -5,6 +5,7 @@ type Report = {
   switches?: string[][];
   ram?: string;
   load?: string;
+  cpu?: string;
   version: string;
   dns: boolean;
   https: boolean;
@@ -83,6 +84,7 @@ export function Diagnostics({
               t("Доступно RAM", "Available RAM"),
               report.ram ? report.ram + " MiB" : "—",
             ],
+            ["CPU", report.cpu ? report.cpu + "%" : "—"],
             [t("Нагрузка за минуту", "1 min load"), report.load ?? "—"],
             ["LAN · nftables", report.nft ? on : off],
             ["sing-box", report.sing ? on : off],

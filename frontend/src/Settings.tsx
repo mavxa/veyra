@@ -17,6 +17,7 @@ export const profiles = [
 ];
 type Options = {
   auto_lists?: boolean;
+  usage?: boolean;
   profile: number;
   loss: number;
   jitter: number;
@@ -145,6 +146,13 @@ export function Settings({
               "Apply validated scheduled HTTPS lists without restart",
             ),
           ],
+          [
+            "usage",
+            t(
+              "Статистика трафика в ОЗУ до 7 дней (нужен перезапуск)",
+              "Traffic in RAM for up to 7 days (restart required)",
+            ),
+          ],
           ["stable", t("Стабильный автовыбор", "Stable automatic selection")],
           [
             "lan",
@@ -181,7 +189,10 @@ export function Settings({
             disabled={
               saving ||
               (key === "stable" && mode === "prefer" && options.stable) ||
-              (key !== "lan" && key !== "stable" && !options.lan)
+              (key !== "usage" &&
+                key !== "lan" &&
+                key !== "stable" &&
+                !options.lan)
             }
             checked={!!options[key]}
             onChange={(e) => set({ ...options, [key]: e.target.checked })}
