@@ -5,12 +5,14 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 ## v0.2.0 — Server groups and routing
 - [x] Create named server groups, assign domain and CIDR lists, and show rule precedence.
 - [x] Choose least ping, random or round robin per group.
-- [ ] Add least-load selection with appropriate health measurements.
+- [x] Add Xray leastLoad over two healthy candidates ranked by observed delay.
 - [x] Configure named reserve groups with automatic failover and recovery.
 - [x] Configure named group fail-open or block, Xray check interval, stable pool sweep pause, request timeout and hold time.
 - [x] Compare saved and running Xray rules for domains, IPs and source devices.
-- [ ] Inspect actual egress interface and per-group live server.
-- [ ] Detect conflicting rules and support explicit ordering and interface destinations.
+- [x] Inspect current leastPing and leastLoad group candidates and reserve decisions on demand.
+- [ ] Inspect actual egress interface and per-connection server.
+- [x] Show later matching rules shadowed by a higher-priority rule for an inspected target.
+- [ ] Audit conflicts across all lists and support explicit ordering and interface destinations.
 
 ## v0.3.0 — List management
 - [ ] Fetch HTTPS lists on a schedule, validate changes and retain last good data.
