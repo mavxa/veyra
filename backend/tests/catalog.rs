@@ -44,3 +44,89 @@ fn refresh_keeps_seven_keys_and_filters_without_leaks() {
     assert!(c.change("import", &import("bad".into()), 6).is_err());
     assert_eq!(c.build().unwrap().0, report);
 }
+
+#[test]
+fn rotating_credentials_preserves_preferences_and_manual_copy() {
+    let mut c = Catalog::default();
+    let body = format!("{}\n{}\n{}", key(1), key(2), key(3));
+    c.change("add", &json!({"links":key(1)}), 1).unwrap();
+    c.change("import", &json!({"name":"A","body":body}), 2)
+        .unwrap();
+    let rows = c.build().unwrap().0["nodes"].clone();
+    c.change(
+        "favorites",
+        &json!({"mode":"only","ids":[rows[1]["id"],rows[2]["id"]]}),
+        3,
+    )
+    .unwrap();
+    c.change("toggle", &json!({"id":rows[3]["id"],"enabled":false}), 4)
+        .unwrap();
+    c.change("select", &json!({"id":rows[2]["id"]}), 5).unwrap();
+    c.change("routes",&json!({"routes":{"lists":[{"name":"video","proxy":["video.example"],"networks":[]}],"groups":[{"name":"g","lists":["video"],"members":[rows[2]["id"]],"strategy":"leastPing"}]}}),6).unwrap();
+    let rotated = body
+        .lines()
+        .rev()
+        .collect::<Vec<_>>()
+        .join("\n")
+        .replace("synthetic-", "new-");
+    c.change("import", &json!({"name":"A","body":rotated}), 7)
+        .unwrap();
+    let (report, nodes) = c.build().unwrap();
+    let favorites = report["favorites"].as_array().unwrap();
+    let current = &report["nodes"];
+    assert_eq!(current[0]["id"], rows[0]["id"]);
+    assert_ne!(current[2]["id"], rows[2]["id"]);
+    assert_eq!(favorites.len(), 3);
+    for i in [0, 2, 3] {
+        assert!(favorites.contains(&current[i]["id"]));
+    }
+    assert!(!favorites.contains(&rows[2]["id"]));
+    assert_eq!(report["selected"], current[2]["id"]);
+    assert_eq!(
+        report["routes"]["groups"][0]["members"][0],
+        current[2]["id"]
+    );
+    assert_eq!(current[1]["enabled"], false);
+    assert_eq!(nodes.len(), 1);
+    assert!(!report.to_string().contains("new-"));
+}
+
+#[test]
+fn ambiguous_names_and_other_hosts_never_inherit_stars() {
+    for body in [
+        "trojan://replacement@other.example:443#DE-1",
+        "trojan://replacement@example.org:443?type=ws#DE-1",
+        "trojan://new1@example.org:443#DE-1\ntrojan://new2@example.org:443#DE-1",
+    ] {
+        let mut c = Catalog::default();
+        c.change("import", &json!({"name":"A","body":key(1)}), 1)
+            .unwrap();
+        let id = c.build().unwrap().0["nodes"][0]["id"].clone();
+        c.change("favorites", &json!({"mode":"prefer","ids":[id]}), 2)
+            .unwrap();
+        c.change("import", &json!({"name":"A","body":body}), 3)
+            .unwrap();
+        assert_eq!(c.build().unwrap().0["favorites"], json!([id]));
+    }
+}
+
+#[test]
+fn only_pool_survives_repeated_vless_rotation() {
+    let mut c = Catalog::default();
+    for i in 1..=4 {
+        let body = format!(
+            "vless://00000000-0000-4000-8000-{i:012}@de.example:443?type=grpc&security=tls#DE"
+        );
+        c.change("import", &json!({"name":"A","body":body}), i)
+            .unwrap();
+        let report = c.build().unwrap().0;
+        let id = &report["nodes"][0]["id"];
+        if i == 1 {
+            c.change("favorites", &json!({"mode":"only","ids":[id]}), 2)
+                .unwrap();
+        } else {
+            assert_eq!(report["favorites"], json!([id]));
+            assert_eq!(report["outbounds"], 1);
+        }
+    }
+}
