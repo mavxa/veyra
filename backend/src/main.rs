@@ -178,6 +178,18 @@ fn execute(action: &str, r: &V) -> Result<V> {
             }
             return Ok(json!({"attempted":names.len()+lists.len(),"failed":failed}));
         }
+        "backup" => {
+            let mut report = catalog.build()?.0;
+            save(&dir, "backup.json", original.as_deref().ok_or("no backup")?)?;
+            lock.sync_all().map_err(|_| "sync")?;
+            report["backedUp"] = json!(true);
+            return Ok(report);
+        }
+        "restore-backup" => {
+            catalog = decode(&read(
+                File::open(dir.join("backup.json")).map_err(|_| "no backup")?,
+            )?)?;
+        }
         "rollback" | "restore-favorites" => {
             let previous = decode(&read(
                 File::open(dir.join("previous.json")).map_err(|_| "no backup")?,
@@ -315,9 +327,9 @@ fn rpc(input: &V) -> Result<V> {
         .ok_or("payload")?;
     let req: V = serde_json::from_str(raw).map_err(|_| "payload")?;
     match req["action"].as_str().ok_or("action")? {
-        action @ ("fetch-list" | "restore-favorites" | "inspect" | "favorites" | "toggle"
-        | "select" | "policy" | "refresh" | "subscribe" | "add" | "routes"
-        | "rollback") => execute(action, &req),
+        action @ ("backup" | "restore-backup" | "fetch-list" | "restore-favorites" | "inspect"
+        | "favorites" | "toggle" | "select" | "policy" | "refresh" | "subscribe"
+        | "add" | "routes" | "rollback") => execute(action, &req),
         _ => Err("action"),
     }
 }

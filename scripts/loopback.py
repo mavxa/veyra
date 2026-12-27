@@ -205,6 +205,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert request("list") == one
     request("import", name="Primary", body=link)
     assert request("rollback") == one
+    request("backup")
+    request("import",name="Temporary",body="trojan://test@example.org:443")
+    assert request("restore-backup")==one
     request("import", name="Second", body="trojan://demo@other.example:443")
     assert request("select", id=one["nodes"][0]["id"])["outbounds"] == 1
     assert len(json.loads(subprocess.check_output([cli, "probe-pool"]))["outbounds"]) == 2
