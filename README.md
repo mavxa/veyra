@@ -142,3 +142,22 @@ Use Routing to search, edit or disable an uploaded list. Disabling a list preser
 In Routing, expand an uploaded list and choose a Linux network device under List destination. Assign either a server group or an interface. The selector excludes loopback and the configured LAN device. Choose an existing routed device such as a configured WireGuard tunnel. Veyra does not create interfaces, routes, firewall permissions or DNS policies. Selecting a physical WAN sends matching connections outside the proxy. The router must already have working routes for that device and accept replies on it.
 
 Use Move up/down to resolve overlapping interface lists. Pins override server groups only. The inspector reports the configured binding, not observed packets. Missing devices retain their assignment. During active interception, a failed bind does not select another proxy. If the LAN guard disables interception, ordinary system routing applies. Test in isolation with `bash scripts/netns.sh` after a debug build and with Xray on PATH.
+
+## Preview r29
+
+CI produces the core APK for x86_64 or aarch64_cortex-a53 and a noarch LuCI APK. Download both matching packages and SHA256SUMS from the same trusted Actions run. Compare the hashes of both downloaded files with that manifest. A checksum detects corruption, it does not authenticate a publisher. The packages are unsigned. On an isolated OpenWrt 25.12.2 test router with Xray 26.11.9 or newer, place only the matching pair in an empty directory and run:
+
+```sh
+apk add --simulate --allow-untrusted ./veyra-*.apk ./luci-app-veyra-*.apk
+apk add --allow-untrusted ./veyra-*.apk ./luci-app-veyra-*.apk
+/etc/init.d/rpcd reload
+```
+
+Open Services → Veyra over HTTPS. Keep an independent SSH session and a private copy of /etc/veyra and /etc/config/veyra. Back up any local package file modifications before upgrading. Keep LAN off until the local SOCKS test works. Do not combine with another transparent proxy. A service restart interrupts existing LAN flows. The LAN guard releases interception on repeated failed checks, so traffic can go direct.
+
+- Sources supports HTTP CONNECT and SOCKS5 URLs with optional percent-encoded credentials. Both proxy hops are plaintext. HTTP CONNECT is TCP only. Subscription creation accepts an optional User-Agent and HWID. QR image import requires browser BarcodeDetector support. Recognition stays in the browser until form submission. Refresh preview is read-only and a later refresh downloads again.
+- Diagnostics can save one private router-local catalog snapshot independent of the previous-change undo slot. Restore validates with Xray and leaves the running process alone. This is not a full router backup. Keep free flash for the snapshot and temporary writes.
+- Routing accepts up to 16 scheduled HTTPS lists, one domain or IP prefix per line with optional # comments. No redirects. Polling runs every 15 minutes while Veyra runs. Invalid updates leave the previous list in place. Refresh replaces list contents and preserves source devices, group membership and interface. Apply reviewed changes separately.
+- Device selectors match the whole source address or subnet independently of list destinations. Global block and direct domains win. Only RFC1918 and ULA source ranges are supported. Reserve DHCP addresses. Device byte counts cover current tracked connections where conntrack accounting is available, not billing totals.
+- Stable selection checks the last five probes. After two consecutive failures the selector requires two successes to recover while the failures remain in that window. Xray may still choose a node independently when no override is available. The favorites profile requires Prefer favorites. Streaming penalizes failures without testing bandwidth. Diagnostics retains 64 automatic selection events in RAM.
+- Service checks issue HTTPS HEAD requests in batches of up to five. HTTP status only describes the requested endpoint. No user login or media playback is tested. These requests do not feed the latency ranking.

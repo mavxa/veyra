@@ -1,3 +1,4 @@
+import { ImportQr } from "./ImportQr";
 import { Inspector, type Inspection } from "./Inspector";
 import { Diagnostics } from "./Diagnostics";
 import { Routes, type Rules } from "./Routes";
@@ -243,6 +244,51 @@ function App() {
     [q, search] = usePreference("search", ""),
     [busy, wait] = useState(false),
     [msg, note] = useState("");
+  async function previewSource(name: string) {
+    if (!request || busy) return;
+    wait(true);
+    note("");
+    try {
+      const next = await request("refresh", { name, preview: true });
+      if (next.error) {
+        note(errors[next.error] ?? next.error);
+        return;
+      }
+      const index = (rows: NodeRow[]) =>
+        new Map(rows.filter((n) => n.source === name).map((n) => [n.id, n]));
+      const before = index(data.nodes),
+        after = index(next.nodes);
+      const additions = [...after.values()].filter((n) => !before.has(n.id));
+      const removals = [...before.values()].filter((n) => !after.has(n.id));
+      const renamed = [...after.values()].filter(
+        (n) => before.has(n.id) && before.get(n.id)?.name !== n.name,
+      );
+      setPreview({
+        name,
+        lines: [
+          ...removals.map((n) => "− " + n.name),
+          ...additions.map((n) => "+ " + n.name),
+          ...renamed.map((n) => before.get(n.id)?.name + " → " + n.name),
+        ],
+        summary:
+          "+" +
+          additions.length +
+          " / −" +
+          removals.length +
+          " / ↻" +
+          renamed.length,
+      });
+    } catch {
+      note(t("Не удалось получить подписку.", "Could not load subscription."));
+    } finally {
+      wait(false);
+    }
+  }
+  const [preview, setPreview] = useState<{
+    name: string;
+    lines: string[];
+    summary: string;
+  }>();
   async function run(action: string, args: object = {}) {
     if (!request || busy) return false;
     wait(true);
@@ -254,7 +300,17 @@ function App() {
         return false;
       }
       if (!Array.isArray(result.nodes)) throw Error();
+      setPreview(undefined);
       set(result);
+      if (action === "backup") {
+        note(
+          t(
+            "Копия каталога сохранена на роутере.",
+            "Catalog backed up on router.",
+          ),
+        );
+        return true;
+      }
       if (result.live) {
         note(
           t(
@@ -930,6 +986,18 @@ function App() {
                     <button onClick={reset}>{t("Сбросить", "Reset")}</button>
                   </div>
                   <div className="checks">
+                    <select
+                      aria-label={t("Сервис проверки", "Probe service")}
+                      value={latency.service}
+                      disabled={!!latency.current}
+                      onChange={(e) => latency.choose(e.target.value)}
+                    >
+                      <option value="">{t("Задержка", "Latency")}</option>
+                      <option value="youtube">YouTube</option>
+                      <option value="discord">Discord</option>
+                      <option value="github">GitHub</option>
+                      <option value="telegram">Telegram Web</option>
+                    </select>
                     <button
                       disabled={
                         !window.veyraProbe ||
@@ -953,6 +1021,14 @@ function App() {
                       · {visible.length} {t("из", "of")} {data.nodes.length}
                     </span>
                   </div>
+                  {latency.service && (
+                    <small>
+                      {t(
+                        "HTTP 401 — сервис отвечает и требует входа. 403 — доступ запрещён. Проверка не меняет рейтинг узлов.",
+                        "HTTP 401 means reachable, login required. 403 means access denied. Checks do not affect ranking.",
+                      )}
+                    </small>
+                  )}
                 </>
               )}
               {(query || data.nodes.length > 0) && !groups.length && (
@@ -1042,6 +1118,16 @@ function App() {
                         </div>
                         <div className="tags">
                           <Stability rows={latency.past[n.id]} />
+                          {latency.service && latency.codes[n.id] && (
+                            <small>
+                              {latency.service} ·{" "}
+                              {latency.codes[n.id] === "000"
+                                ? t("Нет ответа", "No reply")
+                                : latency.codes[n.id] === "error"
+                                  ? t("Ошибка", "Error")
+                                  : "HTTP " + latency.codes[n.id]}
+                            </small>
+                          )}
                           <small>{n.protocol}</small>
                           <small>{n.transport}</small>
                           {n.xhttpMode && <small>{n.xhttpMode}</small>}
@@ -1131,6 +1217,7 @@ function App() {
                     }}
                   >
                     <h2>{t("Подписка", "Subscription")}</h2>
+                    <ImportQr field="url" />
                     <input
                       name="name"
                       required
@@ -1176,6 +1263,7 @@ function App() {
                     }}
                   >
                     <h2>{t("Мои ключи", "My keys")}</h2>
+                    <ImportQr field="links" />
                     <small>
                       {t(
                         "SOCKS5 и HTTP не шифруют канал до прокси. Используйте доверенную сеть.",
@@ -1263,6 +1351,26 @@ function App() {
                     {s.online && (
                       <button
                         type="button"
+                        onClick={() => previewSource(s.name)}
+                      >
+                        {t("Предпросмотр обновления", "Preview refresh")}
+                      </button>
+                    )}
+                    {preview?.name === s.name && (
+                      <div className="routeFile">
+                        <strong>{preview.summary}</strong>
+                        <small>
+                          {t(
+                            "Без сохранения. Обновление повторно запросит подписку. Смена ключа показана как удаление и добавление.",
+                            "Preview only. Refresh downloads again. Key changes appear as removal and addition.",
+                          )}
+                        </small>
+                        <pre>{preview.lines.join("\n")}</pre>
+                      </div>
+                    )}
+                    {s.online && (
+                      <button
+                        type="button"
                         onClick={() =>
                           run("refresh", {
                             name: s.name,
@@ -1286,6 +1394,49 @@ function App() {
                 active={active?.name}
                 lan={metrics?.mode === "active"}
               />
+              <details className="groups">
+                <summary>
+                  {t("Резервная копия каталога", "Catalog backup")}
+                </summary>
+                <p>
+                  {t(
+                    "Одна локальная копия с ключами, подписками и маршрутами. Не включает UCI. Восстановление не перезапускает Xray.",
+                    "One local copy with keys, subscriptions and routes. Excludes UCI. Restore leaves Xray running.",
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (
+                      confirm(
+                        t(
+                          "Создать копию вместо предыдущей?",
+                          "Replace previous backup?",
+                        ),
+                      )
+                    )
+                      void run("backup");
+                  }}
+                >
+                  {t("Создать копию", "Back up")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (
+                      confirm(
+                        t(
+                          "Заменить каталог резервной копией?",
+                          "Replace catalog with backup?",
+                        ),
+                      )
+                    )
+                      void run("restore-backup");
+                  }}
+                >
+                  {t("Восстановить копию", "Restore backup")}
+                </button>
+              </details>
               <Diagnostics nodes={data.nodes} running={metrics?.running} />
             </>
           ) : page === 3 ? (

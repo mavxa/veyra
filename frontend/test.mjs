@@ -60,7 +60,9 @@ try {
             [3, 67],
           ],
         });
-        window.veyraProbe = async (ids) => {
+        window.veyraProbe = async (ids, service) => {
+          if (service)
+            return Object.fromEntries(ids.map((id) => [id, { code: "401" }]));
           if (first) {
             first = false;
             return { error: "busy" };
@@ -190,6 +192,10 @@ try {
       assert(await button("Проверить FR Paris").isEnabled());
       await button("Проверить все").click();
       await page.getByText("172 мс").nth(1).waitFor();
+      await page.getByLabel("Сервис проверки").selectOption("github");
+      await button("Проверить все").click();
+      await page.getByText("github · HTTP 401").first().waitFor();
+      await page.getByLabel("Сервис проверки").selectOption("");
       assert.equal(cli("list").outbounds, 1);
       await page.getByText("Включить автовыбор").waitFor();
       await button("Автовыбор").click();

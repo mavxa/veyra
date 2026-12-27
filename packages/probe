@@ -7,7 +7,18 @@ exec 9>probe.lock
 flock -n 9 || fail busy
 limit=$(uci -q get veyra.main.parallel || echo 5)
 case "$limit" in 0) limit=2000;; 1|3|5|10) ;; *) limit=5;; esac
-ids=$(jq -ce --argjson limit "$limit" '(.ids | if type=="string" then fromjson else . end) |
+input=$(jq -ce '.ids | if type=="string" then fromjson else . end' ) || fail invalid
+url=''
+case "$(printf "%s" "$input" | jq -r 'if type=="object" then .service else "default" end')" in
+ default) ;;
+ youtube) url=https://www.youtube.com/generate_204;;
+ discord) url=https://discord.com/api/v10/users/@me;;
+ github) url=https://api.github.com/user;;
+ telegram) url=https://web.telegram.org/;;
+ *) fail invalid;;
+esac
+[ -z "$url" ] || [ "$limit" -le 5 ] || limit=5
+ids=$(printf "%s" "$input" | jq -ce --argjson limit "$limit" '(if type=="object" then .ids else . end) |
  select(type=="array" and length>0 and length<=$limit) |
  select(all(.[];type=="string" and length==24 and (explode|all((.>=48 and .<=57) or (.>=97 and .<=102))))) | unique') || fail invalid
 dir=$(mktemp -d)
@@ -40,6 +51,11 @@ pid=$!
 sleep 0.25
 kill -0 "$pid" 2>/dev/null || fail startup
 measure(){
+ if [ -n "$url" ];then
+   curl -qs --head --max-time 5 --noproxy '' --proxy "socks5h://127.0.0.1:$1" -o /dev/null \
+     -w '{"code":"%{http_code}"}\n' "$url" || :
+   return
+ fi
  url=https://www.gstatic.com/generate_204
  curl -qs --max-time "$timeout" --fail-early --noproxy '' --proxy "socks5h://127.0.0.1:$1" \
    -w '%{http_code} %{num_connects} %{time_total}\n' \
@@ -78,6 +94,7 @@ else
  for job in $jobs;do wait "$job";done
  jq -n 'reduce inputs as $r ({}; .[input_filename|split("/")|last|split(".")[0]]=$r)' "$dir"/*.out >"$dir/report"
 fi
+if [ -n "$url" ];then cat "$dir/report";exit;fi
 [ -s history.json ] || echo '{}' >history.json
 jq --slurpfile batch "$dir/report" --argjson now "$(date +%s)" '
  reduce ($batch[0]|to_entries[]) as $p (.;

@@ -45,12 +45,12 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [ ] Add external SOCKS5 and HTTP proxies, extend Shadowsocks, Hysteria2, XHTTP and chain support.
 - [ ] Evaluate PhobosWG, PhobosS5 and OpenWrt tunnel adapters.
 - [ ] Expose advanced transport options, mux, TLS fingerprints, fragmentation and noise controls where supported.
-- [ ] Add per-feed User-Agent and HWID, QR import, backups and preview of additions, changes and removals.
+- [x] Add per-feed User-Agent and HWID, QR import, backups and preview of additions, changes and removals.
 - [x] Preserve favorites across credential rotation and recover missing stars from the previous snapshot.
 - [ ] Safely auto-apply verified updates.
 
 ## v0.8.0 — Observability
-- [ ] Check individual services through each candidate and distinguish reachability from authentication.
+- [x] Check individual services through each candidate and distinguish reachability from authentication.
 - [x] Add server selection history with reasons, failure events and switch counts.
 - [ ] Show hourly, daily and weekly traffic by device, server and subscription, plus latency, jitter, failures, CPU and RAM.
 - [ ] Bound RAM usage and offer optional USB persistence.
@@ -62,4 +62,4 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 
 ## v1.0.0 — Stable release
 - [ ] Verify upgrades, backups, rollback, clean installs and IPv4/IPv6 selective routing.
-- [ ] Publish supported targets, install guides, limitations, checksums and release notes.
+- [x] Publish supported targets, install guides, limitations, checksums and release notes.

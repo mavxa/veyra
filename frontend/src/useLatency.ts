@@ -2,6 +2,7 @@ import { t } from "./lang";
 import { read, save, ttl } from "./history";
 import { useRef, useState, useEffect } from "react";
 type Measurement = {
+  code?: string;
   ms?: number;
   error?: string;
   cold?: number;
@@ -12,6 +13,7 @@ declare global {
   interface Window {
     veyraProbe?: (
       ids: string[],
+      service?: string,
     ) => Promise<Record<string, Measurement> & { error?: string }>;
     veyra_history?: () => Promise<History>;
   }
@@ -27,6 +29,8 @@ export function useLatency() {
   const [samples, set] = useState<Record<string, Sample>>(
     () => read("latency") ?? {},
   );
+  const [service, choose] = useState("");
+  const [codes, setCodes] = useState<Record<string, string>>({});
   const results: Record<string, string | number> = {};
   for (const [id, r] of Object.entries(samples)) {
     if (Date.now() - r.time >= ttl) continue;
@@ -89,12 +93,12 @@ export function useLatency() {
     try {
       const limit = (await window.veyraSettings?.())?.parallel ?? 5;
       if (![0, 1, 3, 5, 10].includes(limit)) throw Error();
-      const size = limit || unique.length;
+      const size = service ? Math.min(limit || 5, 5) : limit || unique.length;
       while (done < unique.length && !stop.current) {
         const batch = unique.slice(done, done + size);
         show(batch.join(","));
         report(done + " / " + unique.length);
-        let result = await window.veyraProbe(batch);
+        let result = await window.veyraProbe(batch, service);
         for (
           let retry = 0;
           result.error === "busy" && retry < 8 && !stop.current;
@@ -104,17 +108,25 @@ export function useLatency() {
             t("Ожидание очереди ", "Queued ") + done + " / " + unique.length,
           );
           await new Promise((resolve) => setTimeout(resolve, 750));
-          if (!stop.current) result = await window.veyraProbe(batch);
+          if (!stop.current) result = await window.veyraProbe(batch, service);
         }
         if (result.error === "busy") {
           report(t("Измеритель занят", "Probe busy"));
           return;
         }
-        for (const id of batch)
-          record(id, {
-            ...(result[id] ?? { error: result.error ?? "inactive" }),
-            time: Date.now(),
-          });
+        if (service) {
+          setCodes((previous) => ({
+            ...previous,
+            ...Object.fromEntries(
+              batch.map((id) => [id, result[id]?.code ?? "error"]),
+            ),
+          }));
+        } else
+          for (const id of batch)
+            record(id, {
+              ...(result[id] ?? { error: result.error ?? "inactive" }),
+              time: Date.now(),
+            });
         done += batch.length;
       }
       report(
@@ -134,6 +146,13 @@ export function useLatency() {
     }
   }
   return {
+    service,
+    codes,
+    choose: (name: string) => {
+      choose(name);
+      setCodes({});
+      report("");
+    },
     results,
     title,
     current,
