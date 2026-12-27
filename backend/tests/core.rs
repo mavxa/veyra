@@ -169,7 +169,7 @@ fn list_groups() {
     let b = "b".repeat(24);
     let mut routes:engine::Routes=serde_json::from_value(json!({"direct":["local.example"],"lists":[{"name":"video","proxy":["video.example"],"networks":["192.0.2.0/24"]}],"groups":[{"name":"Media","strategy":"leastPing","members":[a,b],"lists":["video"]}]})).unwrap();
     let node = |id: &str| json!({"tag":format!("node-{id}"),"protocol":"freedom"});
-    for strategy in ["leastPing", "roundRobin", "random"] {
+    for strategy in ["leastPing", "leastLoad", "roundRobin", "random"] {
         routes.groups[0].strategy = strategy.into();
         let cfg = engine::config(vec![node(&a), node(&b)], &routes).unwrap();
         let rules = &cfg["routing"]["rules"];
@@ -177,6 +177,12 @@ fn list_groups() {
         assert_eq!(rules[2]["balancerTag"], "group-0");
         assert_eq!(rules[3]["balancerTag"], "group-0");
         assert_eq!(cfg["routing"]["balancers"][1]["strategy"]["type"], strategy);
+        if strategy == "leastLoad" {
+            assert_eq!(
+                cfg["routing"]["balancers"][1]["strategy"]["settings"]["expected"],
+                2
+            );
+        }
         if let Ok(path) = std::env::var("XRAY") {
             use std::{
                 io::Write,

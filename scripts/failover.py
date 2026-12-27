@@ -35,7 +35,7 @@ def run(*cmd):
     try:
         time.sleep(0.4)
         assert p.poll() is None
-        yield
+        yield p
     finally:
         p.terminate()
         p.wait()
@@ -44,7 +44,9 @@ def run(*cmd):
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/health":
-            if outage == "all" or (outage == "primary" and self.server.server_port == 18081):
+            if outage == "all" or (
+                outage == "primary" and self.server.server_port == 18081
+            ):
                 self.connection.close()
                 return
             self.send_response(204)
@@ -99,7 +101,12 @@ with tempfile.TemporaryDirectory() as d:
         dict(name=n["name"], proxy=[n["name"] + ".example"], networks=[]) for n in rows
     ]
     groups = [
-        dict(name=n["name"], lists=[n["name"]], members=[n["id"]], strategy="leastPing")
+        dict(
+            name=n["name"],
+            lists=[n["name"]],
+            members=[n["id"]],
+            strategy=os.getenv("TEST_STRATEGY", "leastPing"),
+        )
         for n in rows
     ]
     groups[0]["reserve"] = "second"
@@ -107,6 +114,7 @@ with tempfile.TemporaryDirectory() as d:
     direct = os.getenv("TEST_DIRECT") == "1"
     call("routes", routes=dict(lists=lists, groups=groups, group_fail_open=direct))
     outage = "none"
+    os.environ["VEYRA_STABLE"] = "1"
     os.environ["VEYRA_HEALTH_MINUTES"] = "1"
     with run("xray", "run", "-config", "ss.json"):
         with run(cli, "run"):
@@ -127,7 +135,8 @@ with tempfile.TemporaryDirectory() as d:
         )
 
         pathlib.Path("test.json").write_text(json.dumps(c))
-        with run("xray", "run", "-config", "test.json"):
+        with run("xray", "run", "-config", "test.json") as client:
+            pathlib.Path("run/pid").write_text(str(client.pid))
             for outage, expected in [
                 ("none", ["18081"]),
                 ("primary", ["18082", "18083"]),
@@ -158,4 +167,18 @@ with tempfile.TemporaryDirectory() as d:
                         break
                 else:
                     raise AssertionError((outage, r.stdout))
+                live = call("inspect", target="first.example")["active"]
+                if groups[0]["strategy"] in ("random", "roundRobin"):
+                    assert (
+                        live["strategy"] == groups[0]["strategy"]
+                        and "candidates" not in live
+                    )
+                elif outage == "none":
+                    assert live["candidates"] == [rows[0]["id"]], live
+                elif outage == "primary":
+                    assert live["reserve"] and set(live["candidates"]) <= set(
+                        groups[1]["members"]
+                    ), live
+                else:
+                    assert live["resolved"] == ("direct" if direct else "block"), live
                 print("outage", outage, "via", r.stdout or "blocked")

@@ -215,7 +215,7 @@ try {
       await page.getByLabel("Поиск по спискам").fill("");
       await page
         .getByLabel("Через прокси · домены и поддомены")
-        .fill("manual.example");
+        .fill("manual.example\ncdn.example.org");
       await page.getByLabel("Блокировать · домены").fill("ads.example.org");
       await button("Добавить группу").click();
       await page.getByLabel("Название группы").fill("Media");
@@ -229,6 +229,7 @@ try {
       const backup = page.locator(".groups details").last();
       await backup.getByLabel("Название группы").fill("Backup");
       await backup.getByLabel(/FR Paris/).check();
+      await backup.getByLabel("Балансировка").selectOption("leastLoad");
       await page.getByLabel("Резервная группа").first().selectOption("Backup");
       assert(await backup.getByText("Убрать группу").isDisabled());
       assert.equal(await page.getByLabel("Резервная группа").count(), 1);
@@ -246,6 +247,7 @@ try {
       assert.equal(cli("list").routes.group_fail_open, true);
       assert.equal(cli("list").routes.groups[0].reserve, "Backup");
       assert.deepEqual(cli("list").routes.groups[1].lists, []);
+      assert.equal(cli("list").routes.groups[1].strategy, "leastLoad");
       assert.equal(cli("list").routes.groups[0].strategy, "roundRobin");
       assert.deepEqual(cli("list").routes.groups[0].lists, ["mixed.txt"]);
       assert.deepEqual(cli("list").routes.lists, [
@@ -255,12 +257,39 @@ try {
           networks: ["192.0.2.0/24"],
         },
       ]);
-      assert.deepEqual(cli("list").routes.proxy, ["manual.example"]);
+      assert.deepEqual(cli("list").routes.proxy, [
+        "manual.example",
+        "cdn.example.org",
+      ]);
       assert.deepEqual(cli("list").routes.block, ["ads.example.org"]);
       await button("Диагностика").click();
+      await page.evaluate(() => {
+        const request = window.veyraRequest;
+        window.veyraRequest = async (action, args) => {
+          const result = await request(action, args);
+          if (action === "inspect") {
+            const node = (await request("list", {})).nodes.find(
+              (n) => n.name === "FR Paris",
+            );
+            result.active = {
+              ...result.saved,
+              shadowed: [],
+              strategy: "leastPing",
+              reserve: true,
+              resolved: "node-" + node.id,
+            };
+          }
+          return result;
+        };
+      });
       await page.getByLabel("Домен или IP").fill("cdn.example.org");
       await button("Проверить маршрут").click();
       await page.locator("output", { hasText: "Media" }).waitFor();
+      await page.locator("output", { hasText: "Резерв · FR Paris" }).waitFor();
+      await page.getByText("Перекрытые правила", { exact: false }).click();
+      await page
+        .locator("output details div", { hasText: "cdn.example.org" })
+        .waitFor();
       await page.evaluate(() =>
         sessionStorage.setItem(
           "veyra:traffic",

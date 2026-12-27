@@ -6,6 +6,12 @@ type Match = {
   value: string;
   tag: string;
   group?: string;
+  shadowed?: Match[];
+  strategy?: string;
+  resolved?: string;
+  reserve?: boolean;
+  candidates?: string[];
+  count?: number;
 };
 export type Inspection = { active?: Match; saved?: Match };
 export function Inspector({
@@ -20,24 +26,63 @@ export function Inspector({
   const [result, set] = useState<Inspection | null>(),
     [busy, wait] = useState(false);
   const describe = (m: Match, live: boolean) => {
-    const name = nodes.find((n) => "node-" + n.id === m.tag)?.name;
-    const via =
-      m.tag === "direct"
-        ? t("Напрямую", "Direct")
-        : m.tag === "block"
-          ? t("Блокировка", "Blocked")
-          : m.tag === "auto"
-            ? t("Автовыбор", "Automatic") +
-              (live && active ? " · " + active : "")
-            : (name ?? t("Прокси", "Proxy"));
+    const tag = m.resolved ?? m.tag;
+    const pool = m.candidates?.map(
+      (id) =>
+        nodes.find((n) => n.id === id)?.name ??
+        t("Вне каталога", "Outside catalog"),
+    );
+    let via = t("Прокси", "Proxy");
+    if (tag === "direct") via = t("Напрямую", "Direct");
+    else if (tag === "block") via = t("Блокировка", "Blocked");
+    else if (tag === "auto")
+      via =
+        t("Автовыбор", "Automatic") + (live && active ? " · " + active : "");
+    else if (tag.startsWith("node-"))
+      via =
+        nodes.find((n) => "node-" + n.id === tag)?.name ??
+        t("Вне каталога", "Outside catalog");
+    else if (pool?.length) {
+      const extra = (m.count ?? 0) - pool.length;
+      via = pool.join(", ") + (extra > 0 ? " +" + extra : "");
+    } else if (m.strategy === "roundRobin")
+      via = t(
+        "По кругу · выбор для каждого соединения",
+        "Round robin · per connection",
+      );
+    else if (m.strategy === "random")
+      via = t(
+        "Случайный выбор для каждого соединения",
+        "Random per connection",
+      );
+    else if (m.strategy)
+      via = t("Выбор Xray недоступен", "Xray selection unavailable");
     return (
       <span>
         #{m.rule} · {m.value || t("По умолчанию", "Default")} →{" "}
         {m.group && m.group + " · "}
+        {m.reserve && t("Резерв · ", "Reserve · ")}
+        {pool?.length ? t("Кандидаты Xray · ", "Xray candidates · ") : ""}
         {via}
       </span>
     );
   };
+  const decision = (match: Match, live: boolean) => (
+    <>
+      {describe(match, live)}
+      {!!match.shadowed?.length && (
+        <details>
+          <summary>
+            {t("Перекрытые правила", "Shadowed rules")} ·{" "}
+            {match.shadowed.length}
+          </summary>
+          {match.shadowed.map((rule) => (
+            <div key={rule.rule}>{describe(rule, false)}</div>
+          ))}
+        </details>
+      )}
+    </>
+  );
   return (
     <form
       className="inspector"
@@ -90,9 +135,9 @@ export function Inspector({
       {result?.saved && (
         <output>
           <b>{t("Сохранено", "Saved")}</b>
-          {describe(result.saved, false)}
+          {decision(result.saved, false)}
           <b>{t("Запущено", "Running")}</b>
-          {result.active ? describe(result.active, true) : "—"}
+          {result.active ? decision(result.active, true) : "—"}
           {!lan && (
             <small>
               {t("Перехват LAN не подтверждён", "LAN interception unconfirmed")}

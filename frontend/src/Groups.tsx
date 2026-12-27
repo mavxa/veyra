@@ -76,12 +76,23 @@ export function Groups({ groups, change, servers, lists, pinned }: Props) {
                 <option value="leastPing">
                   {t("Минимальная задержка", "Lowest latency")}
                 </option>
+                <option value="leastLoad">
+                  {t("Два лучших по задержке", "Two lowest latencies")}
+                </option>
                 <option value="roundRobin">
                   {t("По кругу", "Round robin")}
                 </option>
                 <option value="random">{t("Случайный выбор", "Random")}</option>
               </select>
             </label>
+            {g.strategy === "leastLoad" && (
+              <small>
+                {t(
+                  "Для каждого нового соединения Xray случайно выбирает один из двух самых быстрых доступных серверов. Если доступен один, используется он.",
+                  "For each new connection Xray randomly picks one of the two fastest available servers, or the only available one.",
+                )}
+              </small>
+            )}
             {owners.length ? (
               <p>
                 {t("Резерв для", "Reserve for")}{" "}

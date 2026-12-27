@@ -139,6 +139,7 @@ fn execute(action: &str, r: &V) -> Result<V> {
     }
     let mut config = engine::config(nodes, &runtime_routes)?;
     if action == "inspect" {
+        drop(lock);
         let saved = veyra::inspect::inspect(&config, r)?;
         let runtime =
             PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
@@ -147,7 +148,7 @@ fn execute(action: &str, r: &V) -> Result<V> {
                 .ok()
                 .and_then(|f| read(f).ok())
                 .and_then(|v| serde_json::from_slice(&v).ok())
-                .and_then(|cfg| veyra::inspect::inspect(&cfg, r).ok())
+                .and_then(|cfg| veyra::inspect::live(&cfg, r).ok())
         } else {
             None
         };

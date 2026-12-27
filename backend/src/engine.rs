@@ -210,7 +210,10 @@ impl Routes {
                         .any(|other| &other.name == name && other.reserve.is_none())
                 })
                 || g.lists.iter().any(|name| !names.remove(name))
-                || !matches!(g.strategy.as_str(), "leastPing" | "random" | "roundRobin")
+                || !matches!(
+                    g.strategy.as_str(),
+                    "leastPing" | "leastLoad" | "random" | "roundRobin"
+                )
             {
                 return Err("invalid group");
             }
@@ -418,7 +421,11 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
             }
             _ => {
                 let tag = format!("group-{index}");
-                cfg["routing"]["balancers"].as_array_mut().ok_or("invalid group")?.push(json!({"tag":tag,"selector":tags,"strategy":{"type":g.strategy},"fallbackTag":fallback}));
+                let mut strategy = json!({"type":g.strategy});
+                if g.strategy == "leastLoad" {
+                    strategy["settings"] = json!({"expected":2});
+                }
+                cfg["routing"]["balancers"].as_array_mut().ok_or("invalid group")?.push(json!({"tag":tag,"selector":tags,"strategy":strategy,"fallbackTag":fallback}));
                 json!({"balancerTag":tag})
             }
         };

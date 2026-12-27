@@ -51,6 +51,7 @@ pub fn inspect(cfg: &V, input: &V) -> Result<V> {
         }
         .validate()?;
     }
+    let mut matches = Vec::new();
     for (index, rule) in cfg["routing"]["rules"]
         .as_array()
         .ok_or("rules")?
@@ -88,11 +89,21 @@ pub fn inspect(cfg: &V, input: &V) -> Result<V> {
             .as_str()
             .or(rule["balancerTag"].as_str())
             .ok_or("route")?;
-        return Ok(
+        if kind == "default" && !matches.is_empty() {
+            break;
+        }
+        matches.push(
             json!({"rule":index+1,"kind":kind,"value":value,"tag":tag,"group":rule["ruleTag"]}),
         );
     }
-    Err("route")
+    if matches.is_empty() {
+        return Err("route");
+    }
+    let mut first = matches.remove(0);
+    if !matches.is_empty() {
+        first["shadowed"] = json!(matches);
+    }
+    Ok(first)
 }
 
 #[test]
@@ -120,4 +131,112 @@ fn matches() {
         "source"
     );
     assert!(inspect(&cfg, &json!({"target":"https://example.org"})).is_err());
+}
+
+#[test]
+fn precedence() {
+    let cfg = json!({"routing":{"rules":[
+        {"domain":["domain:example.org"],"outboundTag":"block"},
+        {"domain":["domain:video.example.org"],"balancerTag":"group-0","ruleTag":"Media"},
+        {"network":"tcp,udp","outboundTag":"direct"}
+    ]}});
+    let result = inspect(&cfg, &json!({"target":"video.example.org"})).unwrap();
+    assert_eq!(result["tag"], "block");
+    assert_eq!(result["shadowed"].as_array().unwrap().len(), 1);
+    assert_eq!(result["shadowed"][0]["group"], "Media");
+    assert!(inspect(&cfg, &json!({"target":"example.org"})).unwrap()["shadowed"].is_null());
+}
+
+// Query only the matching balancer, never the entire pool on dashboard polls.
+pub fn live(cfg: &V, input: &V) -> Result<V> {
+    let mut result = inspect(cfg, input)?;
+    let mut tag = result["tag"].as_str().unwrap_or_default().to_owned();
+    for _ in 0..2 {
+        if let Some(index) = tag.strip_prefix("reserve-") {
+            tag = format!("group-{index}");
+            result["reserve"] = json!(true);
+        }
+        if !tag.starts_with("group-") {
+            result["resolved"] = json!(tag);
+            break;
+        }
+        let Some(group) = cfg["routing"]["balancers"]
+            .as_array()
+            .and_then(|bs| bs.iter().find(|b| b["tag"] == tag))
+        else {
+            break;
+        };
+        result["strategy"] = group["strategy"]["type"].clone();
+        // random and roundRobin report configured members even during failover.
+        if cfg["api"].is_null()
+            || !matches!(result["strategy"].as_str(), Some("leastPing" | "leastLoad"))
+        {
+            break;
+        }
+        let Some(output) = std::process::Command::new("xray")
+            .args(["api", "bi", "-t", "1", "-s", "127.0.0.1:10990", &tag])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+        else {
+            break;
+        };
+        let text = String::from_utf8_lossy(&output.stdout);
+        let Some(nodes) = selections(&text) else {
+            break;
+        };
+        if !nodes.is_empty() {
+            result["count"] = json!(nodes.len());
+            result["candidates"] = json!(&nodes[..nodes.len().min(5)]);
+            break;
+        }
+        tag = group["fallbackTag"].as_str().unwrap_or_default().to_owned();
+        if tag.starts_with("node-") {
+            result["reserve"] = json!(true);
+        }
+        if !tag.starts_with("reserve-") {
+            result["resolved"] = json!(tag);
+            break;
+        }
+    }
+    Ok(result)
+}
+
+fn selections(text: &str) -> Option<Vec<&str>> {
+    let (overrides, selected) = text.split_once("- Selects:")?;
+    let mut nodes = Vec::new();
+    for section in [overrides, selected] {
+        for line in section
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && *s != "- Selecting Override:")
+        {
+            let mut fields = line.split_whitespace();
+            fields.next()?.parse::<usize>().ok()?;
+            if let Some(tag) = fields.next() {
+                let id = tag.strip_prefix("node-")?;
+                if id.len() != 24 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return None;
+                }
+                nodes.push(id);
+            }
+        }
+        if !nodes.is_empty() {
+            break;
+        }
+    }
+    Some(nodes)
+}
+
+#[test]
+fn selection_format() {
+    let id = "a".repeat(24);
+    let response = format!(
+        "- Selecting Override:\n 1 node-{id}\n - Selects:\n 1 node-{}",
+        "b".repeat(24)
+    );
+    assert_eq!(selections(&response), Some(vec![id.as_str()]));
+    assert_eq!(selections("- Selects:\n 1   "), Some(vec![]));
+    assert_eq!(selections("unavailable"), None);
+    assert_eq!(selections("- Selects:\n 1 malformed"), None);
 }

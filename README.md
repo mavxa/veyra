@@ -107,7 +107,7 @@ Shadowsocks links support AES-128-GCM, AES-256-GCM and ChaCha20-Poly1305 without
 
 In Routing, add a list, create a group, select its lists and servers, save and apply. Each list has one owner. Move a group up to give it precedence for overlapping destinations. LAN order is block, direct, device overrides, ordered groups, default proxy lists and finally direct. Local SOCKS continues to use the main selection.
 
-A manual pin temporarily overrides all groups. Favorites-only restricts the available members. By default, without a reserve, Xray blocks a group with no eligible members and uses a single member directly. Multiple members use native leastPing, random or roundRobin. The stability override and favorite discount apply only to the default balancer. Router-wide fail-open still applies if LAN interception stops.
+A manual pin temporarily overrides all groups. Favorites-only restricts the available members. By default, without a reserve, Xray blocks a group with no eligible members and uses a single member directly. Multiple members use native leastPing, leastLoad, random or roundRobin. With the standard Xray observatory, leastLoad randomly distributes new connections among up to two healthy nodes with the lowest observed delay. It does not measure remote CPU or available bandwidth. The stability override and favorite discount apply only to the default balancer. Router-wide fail-open still applies if LAN interception stops.
 
 To add a reserve, create another group and choose it in the primary group’s **Reserve group** field. Give it distinct servers. A reserve can serve multiple primary groups without owning lists. Unlink it before renaming or deleting it. Reserve chains are rejected.
 
@@ -117,6 +117,8 @@ Settings → Health checks separates the LAN guard from Xray checks (1, 3, 5 or 
 
 Run `python3 scripts/failover.py` after a debug build with Xray on PATH to test failure and recovery in a Linux network namespace. The offline test uses a one-second interval. Repeat with `TEST_DIRECT=1` to verify direct fallback during a total outage.
 
-Use Diagnostics → Route inspector to compare the saved catalog and the running Xray rules. Enter either a host name or an IPv4/IPv6 address and optionally a source device IP. The result simulates LAN matching after interception. It does not resolve domains, send test traffic, or verify a particular connection. A group balancer can select different servers per connection.
+Use Diagnostics → Route inspector to compare the saved catalog and the running Xray rules. Enter either a host name or an IPv4/IPv6 address and optionally a source device IP. The result simulates LAN matching after interception. It does not resolve domains, send test traffic, or verify a particular connection. Expand shadowed rules to see later matches for the same input, excluding the default catch-all. This check is scoped to the entered target and optional device.
+
+With the local RoutingService enabled (stable selection on), the inspector requests a snapshot of leastPing or leastLoad candidates from Xray for the matching group. It follows one reserve tier. Random and round-robin API results can include unavailable members, so only the strategy is shown. Existing connections may use different nodes. To exercise each strategy in the offline test, set `TEST_STRATEGY` to `leastPing`, `leastLoad`, `random` or `roundRobin`.
 
 Use Routing to search, edit or disable an uploaded list. Disabling a list preserves its contents and group assignment. Manual duplicates remain effective. Importing Podkop again replaces same-name list contents and preserves the disabled flag.
