@@ -916,3 +916,11 @@
   background: var(--bg);
   color: var(--ink);
 }
+#veyra .auditPair {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  overflow-wrap: anywhere;
+}
+#veyra .auditPair div:last-child {
+  color: var(--muted);
+}

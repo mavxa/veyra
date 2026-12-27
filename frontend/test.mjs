@@ -242,6 +242,22 @@ try {
       assert(!(await direct.isChecked()));
       await direct.check();
       await page.getByText(/Сайты увидят/).waitFor();
+      await button("Проверить пересечения").click();
+      const pair = page
+        .locator(".auditPair")
+        .filter({ hasText: "cdn.example.org" });
+      await pair.getByText("example.org · mixed.txt · Media").waitFor();
+      await page
+        .getByLabel("Блокировать · домены")
+        .fill("ads.example.org\ncdn.example.org");
+      assert.equal(await pair.count(), 0);
+      await button("Проверить пересечения").click();
+      await page
+        .locator(".auditPair")
+        .getByText("cdn.example.org · Блокировка")
+        .first()
+        .waitFor();
+      await page.getByLabel("Блокировать · домены").fill("ads.example.org");
       await button("Сохранить маршруты").click();
       await page.getByRole("status").waitFor();
       assert.equal(cli("list").routes.group_fail_open, true);
