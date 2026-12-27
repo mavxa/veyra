@@ -135,12 +135,16 @@ export function Routes({
   servers,
   pinned,
   running,
+  remote,
+  fetchList,
   save,
 }: {
   routes: Rules;
   servers: Member[];
   pinned: boolean;
   running: boolean;
+  remote: { name: string; hours: number; updated: number }[];
+  fetchList: (args: object) => void;
   save: (r: Rules, live: boolean) => void;
 }) {
   const [pending, set] = useState(false),
@@ -268,268 +272,336 @@ export function Routes({
     [draft, files, groups, failOpen],
   );
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        const live =
-          (e.nativeEvent as SubmitEvent).submitter?.getAttribute("name") ===
-          "live";
-        if (
-          new TextEncoder().encode(
-            JSON.stringify({ action: "routes", routes: next, live }),
-          ).length > 131072
-        ) {
-          note(t("Правила превышают лимит 128 КиБ.", "Rules exceed 128 KiB."));
-          return;
-        }
-        save(next, live);
-      }}
-    >
-      <h2>{t("Выборочная маршрутизация", "Selective routing")}</h2>
-      <p>
-        {t(
-          "По умолчанию LAN идёт напрямую. Сначала действуют блокировки и прямые домены, затем правила устройств, группы, интерфейсы и общий прокси. Закрепите адреса устройств в DHCP. Локальный SOCKS использует прокси.",
-          "LAN defaults to direct. Blocks and direct domains take priority, then device rules, groups, interfaces and the default proxy. Reserve device IPs in DHCP. Local SOCKS uses the proxy.",
-        )}
-      </p>
-      <small>
-        {t(
-          "example.org и *.example.org охватывают сам домен и все поддомены. Достаточно одной записи.",
-          "example.org and *.example.org cover the domain and all subdomains. One entry is enough.",
-        )}
-      </small>
-      <h2>{t("Списки маршрутизации", "Routing lists")}</h2>
-      <span>
-        {t(
-          "TXT · домены, IP и CIDR по одному на строку. Лимит всех правил 128 КиБ.",
-          "TXT · one domain, IP or CIDR per line. All rules combined up to 128 KiB.",
-        )}
-      </span>
-      <input
-        type="file"
-        aria-label={t("Добавить файл", "Add file")}
-        disabled={pending}
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = "";
-          if (f) void upload(f);
-        }}
-      />
-      {files.length > 0 && (
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => find(e.target.value)}
-          placeholder={t("Поиск по спискам", "Search lists")}
-          aria-label={t("Поиск по спискам", "Search lists")}
-        />
-      )}
-      {files.map((f) => {
-        const q = search.trim().toLowerCase();
-        const hits = q
-          ? [...f.proxy, ...f.networks].filter((v) =>
-              v.toLowerCase().includes(q),
-            )
-          : [];
-        if (q && !hits.length && !f.name.toLowerCase().includes(q)) return null;
-        const index = bound.indexOf(f);
-        const owner = groups.find((g) => g.lists.includes(f.name));
-        const patch = (part: Partial<List>) =>
-          update(files.map((v) => (v === f ? { ...f, ...part } : v)));
-        return (
-          <details
-            key={revision + ":" + f.name}
-            className="routeFile"
-            open={!!q}
-          >
-            <summary>
-              {f.name} · {f.proxy.length} {t("доменов", "domains")} ·{" "}
-              {f.networks.length} IP {f.interface && "→ " + f.interface}{" "}
-              {f.disabled && t(" · Выкл", " · Off")}
-            </summary>
-            <button
-              type="button"
-              role="switch"
-              aria-label={f.name}
-              aria-checked={!f.disabled}
-              disabled={pending}
-              onClick={() => patch({ disabled: !f.disabled || undefined })}
-            >
-              {f.disabled
-                ? t("Включить список", "Enable list")
-                : t("Выключить список", "Disable list")}
-            </button>
-            <label>
-              {t("Выход для списка", "List destination")}
-              <select
-                disabled={pending || !!owner}
-                value={f.interface ?? ""}
-                onChange={(e) =>
-                  patch({ interface: e.target.value || undefined })
-                }
-              >
-                <option value="">
-                  {owner
-                    ? t("Группа", "Group") + " · " + owner.name
-                    : t("Общий прокси", "Default proxy")}
-                </option>
-                {f.interface && !devices.includes(f.interface) && (
-                  <option value={f.interface}>
-                    {f.interface} · {t("Не найден", "Not found")}
-                  </option>
-                )}
-                {devices.map((name) => (
-                  <option value={name} key={name}>
-                    {t("Интерфейс", "Interface")} · {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {f.interface && (
-              <small>
-                {t(
-                  "Трафик пойдёт через выбранное устройство без прокси Veyra. При отключении перехвата LAN действуют маршруты роутера.",
-                  "Traffic uses this device without the Veyra proxy. Router routes apply when LAN interception stops.",
-                )}
-              </small>
-            )}
-            {f.interface && bound.length > 1 && (
-              <div>
-                <button
-                  type="button"
-                  disabled={pending || index === 0}
-                  onClick={() => swap(f, bound[index - 1])}
-                >
-                  {t("↑ Выше", "↑ Move up")}
-                </button>{" "}
-                <button
-                  type="button"
-                  disabled={pending || index === bound.length - 1}
-                  onClick={() => swap(f, bound[index + 1])}
-                >
-                  {t("↓ Ниже", "↓ Move down")}
-                </button>
-              </div>
-            )}
-            {owner && (
-              <small>
-                {t(
-                  "Сначала отвяжите список от группы.",
-                  "Unassign the list from its group first.",
-                )}
-              </small>
-            )}
-            {q ? (
-              <pre>
-                {hits.join("\n") || t("Совпадение в названии", "Name match")}
-              </pre>
-            ) : (
-              <>
-                {(["proxy", "networks"] as const).map((key) => (
-                  <label key={key}>
-                    {key === "proxy"
-                      ? t("Домены списка", "List domains")
-                      : t("IP и CIDR списка", "List IPs and CIDRs")}
-                    <textarea
-                      disabled={pending}
-                      defaultValue={f[key].join("\n")}
-                      onChange={(e) =>
-                        patch({ [key]: [...new Set(parse(e.target.value))] })
-                      }
-                    />
-                  </label>
-                ))}
-              </>
-            )}
-            <button
-              type="button"
-              disabled={pending || !!owner}
-              onClick={() => update(files.filter((v) => v !== f))}
-            >
-              {t("Убрать из черновика", "Remove from draft")}
-            </button>
-          </details>
-        );
-      })}
-      {window.veyra_importlists && (
-        <button type="button" disabled={pending} onClick={load}>
-          {pending
-            ? t("Загрузка…", "Loading…")
-            : t("Импорт из Podkop · main", "Import Podkop · main")}
-        </button>
-      )}
-      <span aria-live="polite">{message}</span>
-      <Groups
-        groups={groups}
-        change={change}
-        servers={servers}
-        pinned={pinned}
-        lists={files.filter((f) => !f.interface).map((f) => f.name)}
-      />
-      {groups.length > 0 && (
-        <section className="groups">
-          <h3>
-            {t(
-              "При отказе группы и резерва",
-              "When a group and its reserve fail",
-            )}
-          </h3>
-          <label>
-            <input
-              type="checkbox"
-              checked={failOpen}
-              disabled={pending}
-              onChange={(e) => setFailOpen(e.target.checked)}
-            />
-            {t(
-              "Разрешить прямой выход для всех групп",
-              "Allow direct fallback for all groups",
-            )}
-          </label>
-          <p>
-            {failOpen
-              ? t(
-                  "Сайты увидят ваш обычный IP, если группа и её резерв недоступны.",
-                  "Sites will see your regular IP if a group and its reserve are unavailable.",
-                )
-              : t(
-                  "Xray заблокирует запросы к спискам недоступной группы.",
-                  "Xray will block requests matching the unavailable group’s lists.",
-                )}{" "}
-            {t(
-              "При отключении перехвата LAN трафик всё равно пойдёт напрямую.",
-              "If LAN interception stops, traffic still goes direct.",
-            )}
-          </p>
-        </section>
-      )}
-      <h2>{t("Мои правила", "My rules")}</h2>
-      {keys.map((k) => (
-        <label key={k}>
-          {fields[k]}
-          <span>{parse(draft[k]).length}</span>
-          <textarea
-            aria-label={fields[k]}
-            spellCheck={false}
-            disabled={pending}
-            value={draft[k]}
-            onChange={(e) => edit({ ...draft, [k]: e.target.value })}
-          />
-        </label>
-      ))}
-      <RouteChanges saved={routes} draft={next} servers={servers} />
-      <RouteAudit rules={next} pinned={pinned} />
-      <button disabled={pending}>
-        {t("Сохранить маршруты", "Save routes")}
-      </button>{" "}
-      {running && (
-        <button disabled={pending} className="accent" name="live">
+    <>
+      <details className="routeFile">
+        <summary>
+          {t("Списки по HTTPS", "HTTPS lists")} · {remote.length}/16
+        </summary>
+        <p>
           {t(
-            "Сохранить и применить без перезапуска",
-            "Save and apply without restart",
+            "TXT по одному домену или CIDR в строке. Обновляется сохранённый каталог. Для включения изменений примените маршруты. Ручные правки внутри такого списка заменяются при обновлении.",
+            "TXT with one domain or CIDR per line. Updates the saved catalog. Apply routes to activate changes. Refresh replaces manual edits within the list.",
           )}
-        </button>
-      )}
-    </form>
+        </p>
+        <form
+          className="settings"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const fields = new FormData(e.currentTarget);
+            fetchList({
+              name: fields.get("name"),
+              url: fields.get("url"),
+              hours: Number(fields.get("hours")),
+            });
+          }}
+        >
+          <label>
+            {t("Имя HTTPS-списка", "HTTPS list name")}
+            <input name="name" required maxLength={100} />
+          </label>
+          <label>
+            HTTPS URL
+            <input
+              type="password"
+              autoComplete="off"
+              name="url"
+              required
+              pattern="https://.+"
+              maxLength={4096}
+            />
+          </label>
+          <label>
+            {t("Обновлять каждые, ч", "Refresh every, h")}
+            <select name="hours" defaultValue="24">
+              {[1, 6, 12, 24, 168].map((h) => (
+                <option key={h}>{h}</option>
+              ))}
+            </select>
+          </label>
+          <button disabled={pending || remote.length >= 16}>
+            {t("Загрузить и сохранить", "Download and save")}
+          </button>
+        </form>
+        {remote.map((l) => (
+          <p key={l.name}>
+            {l.name} · {l.hours} {t("ч", "h")} ·{" "}
+            {new Date(l.updated * 1000).toLocaleString()}{" "}
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => fetchList({ name: l.name })}
+            >
+              {t("Обновить список", "Refresh list")}
+            </button>
+          </p>
+        ))}
+      </details>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const live =
+            (e.nativeEvent as SubmitEvent).submitter?.getAttribute("name") ===
+            "live";
+          if (
+            new TextEncoder().encode(
+              JSON.stringify({ action: "routes", routes: next, live }),
+            ).length > 130990
+          ) {
+            note(
+              t("Правила превышают лимит 128 КиБ.", "Rules exceed 128 KiB."),
+            );
+            return;
+          }
+          save(next, live);
+        }}
+      >
+        <h2>{t("Выборочная маршрутизация", "Selective routing")}</h2>
+        <p>
+          {t(
+            "По умолчанию LAN идёт напрямую. Сначала действуют блокировки и прямые домены, затем правила устройств, группы, интерфейсы и общий прокси. Закрепите адреса устройств в DHCP. Локальный SOCKS использует прокси.",
+            "LAN defaults to direct. Blocks and direct domains take priority, then device rules, groups, interfaces and the default proxy. Reserve device IPs in DHCP. Local SOCKS uses the proxy.",
+          )}
+        </p>
+        <small>
+          {t(
+            "example.org и *.example.org охватывают сам домен и все поддомены. Достаточно одной записи.",
+            "example.org and *.example.org cover the domain and all subdomains. One entry is enough.",
+          )}
+        </small>
+        <h2>{t("Списки маршрутизации", "Routing lists")}</h2>
+        <span>
+          {t(
+            "TXT · домены, IP и CIDR по одному на строку. Лимит всех правил 128 КиБ.",
+            "TXT · one domain, IP or CIDR per line. All rules combined up to 128 KiB.",
+          )}
+        </span>
+        <input
+          type="file"
+          aria-label={t("Добавить файл", "Add file")}
+          disabled={pending}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) void upload(f);
+          }}
+        />
+        {files.length > 0 && (
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => find(e.target.value)}
+            placeholder={t("Поиск по спискам", "Search lists")}
+            aria-label={t("Поиск по спискам", "Search lists")}
+          />
+        )}
+        {files.map((f) => {
+          const q = search.trim().toLowerCase();
+          const hits = q
+            ? [...f.proxy, ...f.networks].filter((v) =>
+                v.toLowerCase().includes(q),
+              )
+            : [];
+          if (q && !hits.length && !f.name.toLowerCase().includes(q))
+            return null;
+          const index = bound.indexOf(f);
+          const owner = groups.find((g) => g.lists.includes(f.name));
+          const patch = (part: Partial<List>) =>
+            update(files.map((v) => (v === f ? { ...f, ...part } : v)));
+          return (
+            <details
+              key={revision + ":" + f.name}
+              className="routeFile"
+              open={!!q}
+            >
+              <summary>
+                {f.name} · {f.proxy.length} {t("доменов", "domains")} ·{" "}
+                {f.networks.length} IP {f.interface && "→ " + f.interface}{" "}
+                {f.disabled && t(" · Выкл", " · Off")}
+              </summary>
+              <button
+                type="button"
+                role="switch"
+                aria-label={f.name}
+                aria-checked={!f.disabled}
+                disabled={pending}
+                onClick={() => patch({ disabled: !f.disabled || undefined })}
+              >
+                {f.disabled
+                  ? t("Включить список", "Enable list")
+                  : t("Выключить список", "Disable list")}
+              </button>
+              <label>
+                {t("Выход для списка", "List destination")}
+                <select
+                  disabled={pending || !!owner}
+                  value={f.interface ?? ""}
+                  onChange={(e) =>
+                    patch({ interface: e.target.value || undefined })
+                  }
+                >
+                  <option value="">
+                    {owner
+                      ? t("Группа", "Group") + " · " + owner.name
+                      : t("Общий прокси", "Default proxy")}
+                  </option>
+                  {f.interface && !devices.includes(f.interface) && (
+                    <option value={f.interface}>
+                      {f.interface} · {t("Не найден", "Not found")}
+                    </option>
+                  )}
+                  {devices.map((name) => (
+                    <option value={name} key={name}>
+                      {t("Интерфейс", "Interface")} · {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {f.interface && (
+                <small>
+                  {t(
+                    "Трафик пойдёт через выбранное устройство без прокси Veyra. При отключении перехвата LAN действуют маршруты роутера.",
+                    "Traffic uses this device without the Veyra proxy. Router routes apply when LAN interception stops.",
+                  )}
+                </small>
+              )}
+              {f.interface && bound.length > 1 && (
+                <div>
+                  <button
+                    type="button"
+                    disabled={pending || index === 0}
+                    onClick={() => swap(f, bound[index - 1])}
+                  >
+                    {t("↑ Выше", "↑ Move up")}
+                  </button>{" "}
+                  <button
+                    type="button"
+                    disabled={pending || index === bound.length - 1}
+                    onClick={() => swap(f, bound[index + 1])}
+                  >
+                    {t("↓ Ниже", "↓ Move down")}
+                  </button>
+                </div>
+              )}
+              {owner && (
+                <small>
+                  {t(
+                    "Сначала отвяжите список от группы.",
+                    "Unassign the list from its group first.",
+                  )}
+                </small>
+              )}
+              {q ? (
+                <pre>
+                  {hits.join("\n") || t("Совпадение в названии", "Name match")}
+                </pre>
+              ) : (
+                <>
+                  {(["proxy", "networks"] as const).map((key) => (
+                    <label key={key}>
+                      {key === "proxy"
+                        ? t("Домены списка", "List domains")
+                        : t("IP и CIDR списка", "List IPs and CIDRs")}
+                      <textarea
+                        disabled={pending}
+                        defaultValue={f[key].join("\n")}
+                        onChange={(e) =>
+                          patch({ [key]: [...new Set(parse(e.target.value))] })
+                        }
+                      />
+                    </label>
+                  ))}
+                </>
+              )}
+              <button
+                type="button"
+                disabled={pending || !!owner}
+                onClick={() => update(files.filter((v) => v !== f))}
+              >
+                {t("Убрать из черновика", "Remove from draft")}
+              </button>
+            </details>
+          );
+        })}
+        {window.veyra_importlists && (
+          <button type="button" disabled={pending} onClick={load}>
+            {pending
+              ? t("Загрузка…", "Loading…")
+              : t("Импорт из Podkop · main", "Import Podkop · main")}
+          </button>
+        )}
+        <span aria-live="polite">{message}</span>
+        <Groups
+          groups={groups}
+          change={change}
+          servers={servers}
+          pinned={pinned}
+          lists={files.filter((f) => !f.interface).map((f) => f.name)}
+        />
+        {groups.length > 0 && (
+          <section className="groups">
+            <h3>
+              {t(
+                "При отказе группы и резерва",
+                "When a group and its reserve fail",
+              )}
+            </h3>
+            <label>
+              <input
+                type="checkbox"
+                checked={failOpen}
+                disabled={pending}
+                onChange={(e) => setFailOpen(e.target.checked)}
+              />
+              {t(
+                "Разрешить прямой выход для всех групп",
+                "Allow direct fallback for all groups",
+              )}
+            </label>
+            <p>
+              {failOpen
+                ? t(
+                    "Сайты увидят ваш обычный IP, если группа и её резерв недоступны.",
+                    "Sites will see your regular IP if a group and its reserve are unavailable.",
+                  )
+                : t(
+                    "Xray заблокирует запросы к спискам недоступной группы.",
+                    "Xray will block requests matching the unavailable group’s lists.",
+                  )}{" "}
+              {t(
+                "При отключении перехвата LAN трафик всё равно пойдёт напрямую.",
+                "If LAN interception stops, traffic still goes direct.",
+              )}
+            </p>
+          </section>
+        )}
+        <h2>{t("Мои правила", "My rules")}</h2>
+        {keys.map((k) => (
+          <label key={k}>
+            {fields[k]}
+            <span>{parse(draft[k]).length}</span>
+            <textarea
+              aria-label={fields[k]}
+              spellCheck={false}
+              disabled={pending}
+              value={draft[k]}
+              onChange={(e) => edit({ ...draft, [k]: e.target.value })}
+            />
+          </label>
+        ))}
+        <RouteChanges saved={routes} draft={next} servers={servers} />
+        <RouteAudit rules={next} pinned={pinned} />
+        <button disabled={pending}>
+          {t("Сохранить маршруты", "Save routes")}
+        </button>{" "}
+        {running && (
+          <button disabled={pending} className="accent" name="live">
+            {t(
+              "Сохранить и применить без перезапуска",
+              "Save and apply without restart",
+            )}
+          </button>
+        )}
+      </form>
+    </>
   );
 }

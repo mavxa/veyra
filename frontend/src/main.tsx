@@ -42,6 +42,8 @@ type State = Inspection & {
   sources: Source[];
   selected: string | null;
   outbounds: number;
+  routeVersion?: string;
+  remoteLists?: {name:string;hours:number;updated:number}[];
   routes: Rules;
   error?: string;
 };
@@ -80,6 +82,7 @@ const tabs = [
   t("Диагностика", "Diagnostics"),
 ];
 const errors: Record<string, string> = {
+  "empty list": t("Список пуст. Предыдущий сохранён.","Empty list. Previous version retained."),
   "no matching favorites": t(
     "В предыдущем снимке нет однозначных совпадений. Изменения не внесены.",
     "No unique matches in the previous snapshot. Nothing changed.",
@@ -252,6 +255,8 @@ function App() {
       if (result.live) {
         note(t("Применено без перезапуска. Открытые соединения сохраняют прежний маршрут.", "Applied without restart. Existing connections keep their route."));
         void window.veyraMetrics?.().then(stats).catch(() => {});
+      } else if (action==="fetch-list" || (action==="routes" && result.live===undefined && metrics?.running)) {
+        note(t("Каталог сохранён. Для активации выберите «Сохранить и применить без перезапуска».","Catalog saved. Choose Save and apply without restart to activate."));
       } else if (result.live === false) {
         note(t("Каталог сохранён. Для активации нужен перезапуск Veyra. Он прервёт соединения.", "Catalog saved. Restart Veyra to activate changes. This interrupts connections."));
       } else if (
@@ -1250,7 +1255,9 @@ function App() {
               pinned={!!data.selected}
               routes={data.routes}
               running={!!metrics?.running}
-              save={(routes, live) => void run("routes", { routes, live })}
+              remote={data.remoteLists ?? []}
+              fetchList={args=>{if(confirm(t("Обновить сохранённый каталог? Несохранённые изменения маршрутов будут сброшены.","Update saved catalog? Unsaved routing edits will be discarded."))) void run("fetch-list",{...args,routeVersion:data.routeVersion})}}
+              save={(routes, live) => void run("routes", { routes, live,routeVersion:data.routeVersion })}
             />
           )}
         </fieldset>

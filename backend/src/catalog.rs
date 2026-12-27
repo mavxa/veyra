@@ -13,6 +13,14 @@ pub struct Catalog {
     favorite_mode: String,
     #[serde(default)]
     pub routes: engine::Routes,
+    #[serde(default)]
+    remote_lists: BTreeMap<String, RemoteList>,
+}
+#[derive(Serialize, Deserialize)]
+struct RemoteList {
+    url: String,
+    hours: u64,
+    updated: u64,
 }
 #[derive(Default, Serialize, Deserialize)]
 struct Source {
@@ -150,7 +158,112 @@ fn favorite_ids(value: &V) -> Result<BTreeSet<String>> {
     Ok(ids)
 }
 impl Catalog {
+    fn route_version(&self) -> String {
+        use base64::Engine;
+        use sha2::{Digest, Sha256};
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(
+            serde_json::to_vec(&self.routes).expect("serializable routes"),
+        ))
+    }
+    pub fn due_lists(&self, now: u64) -> Vec<String> {
+        self.remote_lists
+            .iter()
+            .filter(|(_, l)| now.saturating_sub(l.updated) >= l.hours * 3600)
+            .map(|(name, _)| name.clone())
+            .collect()
+    }
+    fn update_list(&mut self, r: &V, now: u64) -> Result<()> {
+        let name = text(r, "name")?.trim();
+        let existing = self.remote_lists.get(name);
+        if name.is_empty()
+            || name.len() > 160
+            || name.chars().any(char::is_control)
+            || (existing.is_some() && r.get("url").is_some())
+        {
+            return Err("invalid list name");
+        }
+        let (url, hours) = if let Some(source) = existing {
+            (source.url.clone(), source.hours)
+        } else {
+            if r["scheduled"] == true
+                || self.routes.lists.iter().any(|l| l.name == name)
+                || self.remote_lists.len() >= 16
+            {
+                return Err("invalid list name");
+            }
+            let hours = r["hours"]
+                .as_u64()
+                .filter(|h| matches!(h, 1 | 6 | 12 | 24 | 168))
+                .ok_or("interval")?;
+            (text(r, "url")?.to_owned(), hours)
+        };
+        let (body, _) = feed::download(&url)?;
+        self.replace_list(name, &body)?;
+        self.remote_lists.insert(
+            name.into(),
+            RemoteList {
+                url,
+                hours,
+                updated: now,
+            },
+        );
+        Ok(())
+    }
+    fn replace_list(&mut self, name: &str, body: &str) -> Result<()> {
+        if body.len() > 131072 {
+            return Err("route limit");
+        }
+        let mut proxy = vec![];
+        let mut networks = BTreeSet::new();
+        for line in body.lines() {
+            let entry = line.split('#').next().unwrap_or("").trim();
+            if entry.is_empty() || entry.starts_with("//") {
+                continue;
+            }
+            if entry.contains('/')
+                || entry.contains(':')
+                || entry.parse::<std::net::IpAddr>().is_ok()
+            {
+                networks.insert(entry.to_owned());
+            } else if !entry.contains('.') || entry.bytes().all(|c| c.is_ascii_digit() || c == b'.')
+            {
+                return Err("invalid domain");
+            } else {
+                proxy.push(entry.to_owned())
+            }
+        }
+        if proxy.is_empty() && networks.is_empty() {
+            return Err("empty list");
+        }
+        let mut routes = self.routes.clone();
+        let networks = networks.into_iter().collect();
+        if let Some(list) = routes.lists.iter_mut().find(|l| l.name == name) {
+            list.proxy = proxy;
+            list.networks = networks;
+        } else {
+            routes.lists.push(engine::RouteList {
+                name: name.into(),
+                proxy,
+                networks,
+                disabled: false,
+                interface: None,
+            });
+        }
+        routes.normalize_domains();
+        routes.validate()?;
+        if serde_json::to_vec(&routes).map_err(|_| "routes")?.len() > 130000 {
+            return Err("route limit");
+        }
+        self.routes = routes;
+        Ok(())
+    }
     pub fn change(&mut self, action: &str, r: &V, now: u64) -> Result<()> {
+        if matches!(action, "fetch-list" | "routes")
+            && r.get("routeVersion")
+                .is_some_and(|v| *v != self.route_version())
+        {
+            return Err("state changed");
+        }
         match action {
             "favorites" => {
                 if let Some(expected) = r.get("expected")
@@ -165,10 +278,13 @@ impl Catalog {
                 self.favorites = Some(favorite_ids(&r["ids"])?);
                 self.favorite_mode = mode.into();
             }
+            "fetch-list" => self.update_list(r, now)?,
             "routes" => {
                 self.routes = serde_json::from_value(r["routes"].clone()).map_err(|_| "routes")?;
                 self.routes.normalize_domains();
                 self.routes.validate()?;
+                self.remote_lists
+                    .retain(|name, _| self.routes.lists.iter().any(|l| l.name == *name));
             }
             "add" => {
                 let s = self.sources.entry(MANUAL.into()).or_default();
@@ -438,8 +554,46 @@ impl Catalog {
             return Err("no enabled favorites");
         }
         Ok((
-            json!({"favorites":self.favorites,"favoriteMode":self.favorite_mode,"routes":self.routes,"sources":sources,"nodes":rows,"selected":self.selected,"outbounds":nodes.len()}),
+            json!({"routeVersion":self.route_version(),"remoteLists":self.remote_lists.iter().map(|(name,l)|json!({"name":name,"hours":l.hours,"updated":l.updated})).collect::<Vec<_>>(),"favorites":self.favorites,"favoriteMode":self.favorite_mode,"routes":self.routes,"sources":sources,"nodes":rows,"selected":self.selected,"outbounds":nodes.len()}),
             nodes.into_values().collect(),
         ))
+    }
+}
+#[cfg(test)]
+mod list_tests {
+    use super::*;
+    #[test]
+    fn update_preserves_last_good_and_private_origin() {
+        let mut c = Catalog::default();
+        c.replace_list(
+            "demo",
+            "# foo\n*.Test.example\ntest.example\n203.0.113.0/24",
+        )
+        .unwrap();
+        c.routes.lists[0].interface = Some("wg0".into());
+        c.remote_lists.insert(
+            "demo".into(),
+            RemoteList {
+                url: "https://private.example/token".into(),
+                hours: 1,
+                updated: 100,
+            },
+        );
+        assert!(c.due_lists(3699).is_empty());
+        assert_eq!(c.due_lists(3700), ["demo"]);
+        for body in ["#empty", "<html>", "bad..example", "192.0.2.0/0", "*."] {
+            assert!(c.replace_list("demo", body).is_err());
+        }
+        assert_eq!(c.routes.lists[0].proxy, ["test.example"]);
+        let stale = c.route_version();
+        c.replace_list("demo", "new.example").unwrap();
+        assert_eq!(
+            c.change("routes", &json!({"routeVersion":stale,"routes":{}}), 101),
+            Err("state changed")
+        );
+        assert_eq!(c.routes.lists[0].interface.as_deref(), Some("wg0"));
+        assert!(!c.build().unwrap().0.to_string().contains("token"));
+        c.change("routes", &json!({"routes":{}}), 101).unwrap();
+        assert!(c.remote_lists.is_empty());
     }
 }

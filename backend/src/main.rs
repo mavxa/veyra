@@ -163,6 +163,7 @@ fn execute(action: &str, r: &V) -> Result<V> {
         "list" => return Ok(catalog.build()?.0),
         "due" => {
             let names = catalog.due(now);
+            let lists = catalog.due_lists(now);
             drop(lock);
             let mut failed = 0;
             for name in &names {
@@ -170,7 +171,12 @@ fn execute(action: &str, r: &V) -> Result<V> {
                     failed += 1
                 }
             }
-            return Ok(json!({"attempted":names.len(),"failed":failed}));
+            for name in &lists {
+                if execute("fetch-list", &json!({"name":name,"scheduled":true})).is_err() {
+                    failed += 1
+                }
+            }
+            return Ok(json!({"attempted":names.len()+lists.len(),"failed":failed}));
         }
         "rollback" | "restore-favorites" => {
             let previous = decode(&read(
@@ -184,14 +190,22 @@ fn execute(action: &str, r: &V) -> Result<V> {
         }
         "run" | "check" | "inspect" => {}
         _ => {
-            if r["scheduled"] == true && !catalog.due(now).iter().any(|name| r["name"] == *name) {
+            if r["scheduled"] == true
+                && !(if action == "fetch-list" {
+                    catalog.due_lists(now)
+                } else {
+                    catalog.due(now)
+                })
+                .iter()
+                .any(|name| r["name"] == *name)
+            {
                 return Ok(json!({"skipped":true}));
             }
-            if matches!(action, "subscribe" | "refresh") {
+            if matches!(action, "subscribe" | "refresh" | "fetch-list") {
                 lock.unlock().map_err(|_| "lock")?;
             }
             catalog.change(action, r, now)?;
-            if matches!(action, "subscribe" | "refresh") {
+            if matches!(action, "subscribe" | "refresh" | "fetch-list") {
                 lock.try_lock().map_err(|_| "busy")?;
                 if current.exists() != original.is_some()
                     || original
@@ -301,10 +315,9 @@ fn rpc(input: &V) -> Result<V> {
         .ok_or("payload")?;
     let req: V = serde_json::from_str(raw).map_err(|_| "payload")?;
     match req["action"].as_str().ok_or("action")? {
-        action @ ("restore-favorites" | "inspect" | "favorites" | "toggle" | "select"
-        | "policy" | "refresh" | "subscribe" | "add" | "routes" | "rollback") => {
-            execute(action, &req)
-        }
+        action @ ("fetch-list" | "restore-favorites" | "inspect" | "favorites" | "toggle"
+        | "select" | "policy" | "refresh" | "subscribe" | "add" | "routes"
+        | "rollback") => execute(action, &req),
         _ => Err("action"),
     }
 }

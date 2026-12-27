@@ -18,7 +18,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Support interface destinations and explicit ordering among interface lists.
 
 ## v0.3.0 — List management
-- [ ] Fetch HTTPS lists on a schedule, validate changes and retain last good data.
+- [x] Fetch HTTPS lists on a schedule, validate changes and retain last good data.
 - [ ] Add GeoIP and GeoSite databases, curated presets and automatic updates.
 - [x] Enable, edit and search individual lists.
 - [x] Identify overlaps and preview diffs.
