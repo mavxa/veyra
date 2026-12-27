@@ -8,7 +8,33 @@ pub fn outbound(u: &Url, tag: &str) -> Result<V> {
     let params: BTreeMap<_, _> = u.query_pairs().collect();
     let get = |key: &str| params.get(key).map(|s| s.as_ref()).unwrap_or("");
     let host = u.host_str().ok_or("host")?.trim_matches(['[', ']']);
-    let port = u.port().ok_or("port")?;
+    let port = u.port_or_known_default().ok_or("port")?;
+    if matches!(u.scheme(), "socks5" | "http") {
+        if !matches!(u.path(), "" | "/") || u.query().is_some() || port == 0 {
+            return Err("proxy address");
+        }
+        let protocol = if u.scheme() == "http" {
+            "http"
+        } else {
+            "socks"
+        };
+        let mut server = json!({"address":host,"port":port});
+        if !u.username().is_empty() || u.password().is_some() {
+            let decode = |s: &str| {
+                percent_decode_str(s)
+                    .decode_utf8()
+                    .ok()
+                    .filter(|v| !v.is_empty() && v.len() <= 255 && !v.chars().any(char::is_control))
+                    .map(|v| v.into_owned())
+                    .ok_or("proxy credentials")
+            };
+            let user = decode(u.username())?;
+            let pass = decode(u.password().unwrap_or(""))?;
+            server["user"] = json!(user);
+            server["pass"] = json!(pass);
+        }
+        return Ok(json!({"tag":tag,"protocol":protocol,"settings":server}));
+    }
     let hy2 = matches!(u.scheme(), "hy2" | "hysteria2");
     let protocol = if hy2 { "hysteria" } else { u.scheme() };
     if protocol == "ss" {

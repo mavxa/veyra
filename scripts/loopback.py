@@ -188,9 +188,14 @@ with tempfile.TemporaryDirectory() as tmp:
             inbound["settings"]={"clients":[{"id":uuid}]}
             profile={"add":"127.0.0.1","port":str(port),"net":"tcp","id":uuid,"aid":0}
             link="vmess://"+base64.b64encode(json.dumps(profile).encode()).decode()
+    if mode in ("http","socks5"):
+        inbound.pop("streamSettings")
+        inbound["protocol"]="http" if mode=="http" else "socks"
+        inbound["settings"]={"accounts":[{"user":"demo","pass":"test@pass"}],"auth":"password"}
+        link=f"{mode}://demo:test%40pass@127.0.0.1:{port}#DE"
     pathlib.Path("server.json").write_text(json.dumps(server))
     one = request("add", links=link)
-    if mode not in ("httpupgrade","hysteria","vmess","shadowsocks"):
+    if mode not in ("httpupgrade","hysteria","vmess","shadowsocks","http","socks5"):
         assert one["nodes"][0]["xmux"] and one["nodes"][0]["xhttpMode"]==mode
     snapshot = pathlib.Path("state/catalog.json")
     assert snapshot.stat().st_mode & 0o777 == 0o600

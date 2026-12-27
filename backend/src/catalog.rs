@@ -27,6 +27,7 @@ struct Source {
     body: String,
     url: Option<String>,
     device: Option<String>,
+    agent: Option<String>,
     hours: u64,
     updated: u64,
     usage: V,
@@ -138,6 +139,7 @@ impl Source {
         let (body, usage) = feed::download_as(
             self.url.as_deref().ok_or("offline source")?,
             self.device.as_deref(),
+            self.agent.as_deref(),
         )?;
         self.replace(body, usage, now)
     }
@@ -297,7 +299,13 @@ impl Catalog {
                     let u = parser::link(line.trim())?;
                     if !matches!(
                         u.scheme(),
-                        "ss" | "vmess" | "trojan" | "vless" | "hy2" | "hysteria2"
+                        "ss" | "vmess"
+                            | "trojan"
+                            | "vless"
+                            | "hy2"
+                            | "hysteria2"
+                            | "http"
+                            | "socks5"
                     ) {
                         return Err("unsupported manual protocol");
                     }
@@ -369,6 +377,11 @@ impl Catalog {
                                 .as_str()
                                 .map(str::trim)
                                 .filter(|x| !x.is_empty())
+                                .map(String::from);
+                            s.agent = r["agent"]
+                                .as_str()
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty())
                                 .map(String::from);
                             s.url = Some(text(r, "url")?.into());
                             s.fetch(now)?

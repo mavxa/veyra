@@ -233,3 +233,24 @@ fn source_routes() {
         );
     }
 }
+#[test]
+fn external_proxy_credentials_stay_private() {
+    let mut c = Catalog::default();
+    for scheme in ["http", "socks5"] {
+        c.change(
+            "add",
+            &json!({"links":format!("{scheme}://local:synth%40pass@example.org:8080#Demo")}),
+            1,
+        )
+        .unwrap();
+    }
+    let (report, nodes) = c.build().unwrap();
+    assert_eq!(nodes.len(), 2);
+    assert!(!report.to_string().contains("synth"));
+    for node in nodes {
+        assert_eq!(node["settings"]["pass"], "synth@pass");
+    }
+    assert!(
+        veyra::feed::download_as("https://example.org/", None, Some("demo\r\nX: bad")).is_err()
+    );
+}

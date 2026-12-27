@@ -167,16 +167,17 @@ fn node(mut u: Url, name: &str) -> Result<V> {
         params.remove("encryption");
     }
     params.retain(|_, v| !v.is_empty());
+    let external = matches!(u.scheme(), "socks5" | "http");
     let reason = if !matches!(
         u.scheme(),
-        "ss" | "vmess" | "vless" | "trojan" | "hysteria2"
+        "ss" | "vmess" | "vless" | "trojan" | "hysteria2" | "socks5" | "http"
     ) {
         Some("protocol")
     } else if u.host_str().is_none()
-        || u.port().unwrap_or(0) == 0
-        || u.username().is_empty()
+        || u.port_or_known_default().unwrap_or(0) == 0
+        || (!external && u.username().is_empty())
         || (matches!(u.scheme(), "vmess" | "vless") && uuid::Uuid::parse_str(u.username()).is_err())
-        || u.password().is_some()
+        || (!external && u.password().is_some())
     {
         Some("invalid")
     } else if !hy2
@@ -216,7 +217,7 @@ fn node(mut u: Url, name: &str) -> Result<V> {
         .map(|b| format!("{b:02x}"))
         .collect::<String>();
     Ok(
-        json!({"id":&id[..24],"name":if name.is_empty(){format!("Node {}",&id[..6])}else{name.clone()},"region":region(&name),"protocol":match u.scheme(){"ss"=>"Shadowsocks","vmess"=>"VMess","vless"=>"VLESS","trojan"=>"Trojan","hysteria2"=>"Hysteria2",_=>"?"},"transport":if hy2||matches!(transport.as_str(),"tcp"|"ws"|"grpc"|"xhttp"|"httpupgrade"){transport.as_str()}else{"?"},"reason":reason,"enabled":reason.is_none()}),
+        json!({"id":&id[..24],"name":if name.is_empty(){format!("Node {}",&id[..6])}else{name.clone()},"region":region(&name),"protocol":match u.scheme(){"http"=>"HTTP","socks5"=>"SOCKS5","ss"=>"Shadowsocks","vmess"=>"VMess","vless"=>"VLESS","trojan"=>"Trojan","hysteria2"=>"Hysteria2",_=>"?"},"transport":if hy2||matches!(transport.as_str(),"tcp"|"ws"|"grpc"|"xhttp"|"httpupgrade"){transport.as_str()}else{"?"},"reason":reason,"enabled":reason.is_none()}),
     )
 }
 fn xray(item: &V) -> Result<(V, Url)> {

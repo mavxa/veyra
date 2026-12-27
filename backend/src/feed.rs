@@ -37,13 +37,25 @@ fn endpoint(raw: &str) -> Result<Url> {
     Ok(u)
 }
 pub fn download(raw: &str) -> Result<(String, V)> {
-    download_as(raw, None)
+    download_as(raw, None, None)
 }
-pub fn download_as(raw: &str, device: Option<&str>) -> Result<(String, V)> {
+pub fn download_as(raw: &str, device: Option<&str>, agent: Option<&str>) -> Result<(String, V)> {
     let mut profile = String::new();
+    if let Some(agent) = agent {
+        if agent.len() > 128
+            || !agent
+                .bytes()
+                .all(|b| (b.is_ascii_graphic() || b == b' ') && !matches!(b, b'"' | b'\\'))
+        {
+            return Err("invalid user agent");
+        }
+        profile.push_str(&format!("user-agent = \"{agent}\"\n"));
+    }
     if let Some(device) = device {
         let id = uuid::Uuid::parse_str(device).map_err(|_| "device")?;
-        profile.push_str("user-agent = \"Happ/1.0\"\n");
+        if agent.is_none() {
+            profile.push_str("user-agent = \"Happ/1.0\"\n");
+        }
         for key in ["X-Hwid", "X-Device-Id", "Device-Id", "Hwid"] {
             profile.push_str(&format!("header = \"{key}: {id}\"\n"));
         }

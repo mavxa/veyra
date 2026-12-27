@@ -1147,6 +1147,13 @@ function App() {
                       aria-label={t("Ссылка на подписку", "Subscription URL")}
                     />
                     <input
+                      name="agent"
+                      maxLength={128}
+                      autoComplete="off"
+                      placeholder="User-Agent"
+                      aria-label="User-Agent"
+                    />
+                    <input
                       name="device"
                       type="password"
                       autoComplete="off"
@@ -1169,14 +1176,20 @@ function App() {
                     }}
                   >
                     <h2>{t("Мои ключи", "My keys")}</h2>
+                    <small>
+                      {t(
+                        "SOCKS5 и HTTP не шифруют канал до прокси. Используйте доверенную сеть.",
+                        "SOCKS5 and HTTP do not encrypt the proxy hop. Use a trusted network.",
+                      )}
+                    </small>
                     <textarea
                       name="links"
                       aria-label={t("Ключи", "Keys")}
                       required
                       spellCheck={false}
                       placeholder={t(
-                        "ss://, vmess://, vless://, trojan:// или hy2:// по одному на строку",
-                        "ss://, vmess://, vless://, trojan:// or hy2://, one per line",
+                        "socks5://, http://, ss://, vmess://, vless://, trojan:// или hy2:// по одному на строку",
+                        "socks5://, http://, ss://, vmess://, vless://, trojan:// or hy2://, one per line",
                       )}
                     />
                     <button>{t("Добавить ключи", "Add keys")}</button>
@@ -1290,6 +1303,7 @@ function App() {
               pinned={!!data.selected}
               routes={data.routes}
               running={!!metrics?.running}
+              secure={https}
               remote={data.remoteLists ?? []}
               fetchList={(args) => {
                 if (

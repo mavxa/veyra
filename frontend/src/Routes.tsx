@@ -137,6 +137,7 @@ export function Routes({
   servers,
   pinned,
   running,
+  secure,
   remote,
   fetchList,
   save,
@@ -145,6 +146,7 @@ export function Routes({
   servers: Member[];
   pinned: boolean;
   running: boolean;
+  secure: boolean;
   remote: { name: string; hours: number; updated: number }[];
   fetchList: (args: object) => void;
   save: (r: Rules, live: boolean) => void;
@@ -289,45 +291,54 @@ export function Routes({
             "TXT with one domain or CIDR per line. Updates the saved catalog. Apply routes to activate changes. Refresh replaces manual edits within the list.",
           )}
         </p>
-        <form
-          className="settings"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const fields = new FormData(e.currentTarget);
-            fetchList({
-              name: fields.get("name"),
-              url: fields.get("url"),
-              hours: Number(fields.get("hours")),
-            });
-          }}
-        >
-          <label>
-            {t("Имя HTTPS-списка", "HTTPS list name")}
-            <input name="name" required maxLength={100} />
-          </label>
-          <label>
-            HTTPS URL
-            <input
-              type="password"
-              autoComplete="off"
-              name="url"
-              required
-              pattern="https://.+"
-              maxLength={4096}
-            />
-          </label>
-          <label>
-            {t("Обновлять каждые, ч", "Refresh every, h")}
-            <select name="hours" defaultValue="24">
-              {[1, 6, 12, 24, 168].map((h) => (
-                <option key={h}>{h}</option>
-              ))}
-            </select>
-          </label>
-          <button disabled={pending || remote.length >= 16}>
-            {t("Загрузить и сохранить", "Download and save")}
-          </button>
-        </form>
+        {secure ? (
+          <form
+            className="settings"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const fields = new FormData(e.currentTarget);
+              fetchList({
+                name: fields.get("name"),
+                url: fields.get("url"),
+                hours: Number(fields.get("hours")),
+              });
+            }}
+          >
+            <label>
+              {t("Имя HTTPS-списка", "HTTPS list name")}
+              <input name="name" required maxLength={100} />
+            </label>
+            <label>
+              HTTPS URL
+              <input
+                type="password"
+                autoComplete="off"
+                name="url"
+                required
+                pattern="https://.+"
+                maxLength={4096}
+              />
+            </label>
+            <label>
+              {t("Обновлять каждые, ч", "Refresh every, h")}
+              <select name="hours" defaultValue="24">
+                {[1, 6, 12, 24, 168].map((h) => (
+                  <option key={h}>{h}</option>
+                ))}
+              </select>
+            </label>
+            <button disabled={pending || remote.length >= 16}>
+              {t("Загрузить и сохранить", "Download and save")}
+            </button>
+          </form>
+        ) : (
+          <small>
+            {t(
+              "Откройте LuCI по HTTPS для ввода ссылки.",
+              "Open LuCI over HTTPS to enter a URL.",
+            )}
+          </small>
+        )}
         {remote.map((l) => (
           <p key={l.name}>
             {l.name} · {l.hours} {t("ч", "h")} ·{" "}
