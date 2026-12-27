@@ -68,6 +68,13 @@ sysctl -qw net.ipv4.conf.alternate.rp_filter=2
 # Ignore the TProxy destination mark during reverse path checks in this lab.
 sysctl -qw net.ipv4.conf.all.src_valid_mark=0
 packages/network up
+# Simulate a separate fw4 table replacement and LAN carrier loss.
+nft add table inet fw4
+nft delete table inet fw4
+nft add table inet fw4
+ip link set lan0 down
+ip link set lan0 up
+ip -6 addr replace fd77::1/64 dev lan0 nodad
 packages/network renew
 echo active > "$VEYRA_RUN/health"
 backend/target/debug/veyra metrics | grep -q '"mode":"active"'
