@@ -85,11 +85,15 @@ Interactive tests use enabled servers matching the current filters, even while a
 
 The stable selector probes in groups of 1, 3, 5 or 10, retaining 12 samples per node in runtime storage. Every sweep ranks the latest five samples by mean delay, jitter and failed requests. Two consecutive failures remove the node from consideration until recovery. Healthy choices have a five-minute hold by default and require a 20% plus 25 ms improvement for replacement. If no candidate remains, Xray resumes leastPing. Manual pinning disables automatic ranking. Probes use gstatic and consume traffic. The dashboard checks proxy exit IP and country through Cloudflare trace while running. The local RoutingService listens on 127.0.0.1:10990 for automatic groups only.
 
-Server flags use bundled flag-icons (MIT). Browser favorites, filters and collapsed groups are local to the current origin.
+Server flags use bundled flag-icons (MIT). Filters and collapsed groups are local to the current browser origin.
 
 ### Favorites
 
-Starred servers appear in a separate collapsible group. Stars and pool mode are saved on the router. Existing browser stars are imported on the first change in that browser. Choose a pool in Settings and apply the catalog to restart Xray.
+Starred servers appear in a separate collapsible group. Stars and pool mode are saved on the router. Existing browser stars are imported on the first favorites change or manual feed refresh in that browser. Choose a pool in Settings and apply the catalog to restart Xray.
+
+When credentials rotate, refresh matches nodes within the same source by protocol, host, port, transport and security mode. Shared endpoints also need a unique matching label. Stars, disabled switches and server group membership follow the match. If another source or manual key still uses the original ID, it keeps its settings and an existing pin stays on it. Otherwise a pin follows the replacement. Neither list position nor a display name alone can transfer a preference.
+
+If a previous version left missing stars, use **Servers → Restore favorites** before making further changes. This compares the current feed with the one previous catalog snapshot and only replaces missing favorite IDs with matching ones. A successful save rotates that snapshot as usual. If the previous feed is gone or the match is ambiguous, re-star the intended node manually.
 
 - All equally keeps normal ranking.
 - Prefer favorites multiplies mean delay by 0.85 for starred candidates during stable ranking. Failure penalties, jitter, the switching threshold and the hold time stay unchanged. Initial Xray leastPing and recovery before a stable choice do not apply the discount.

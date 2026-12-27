@@ -46,6 +46,57 @@ fn list(v: &V) -> Result<Vec<String>> {
         })
         .collect()
 }
+type Rotations = BTreeMap<String, String>;
+
+// Compare only profiles from one feed. Never match by position or display name alone.
+fn rotations(old: &str, new: &[(V, url::Url)]) -> Result<Rotations> {
+    if old.is_empty() {
+        return Ok(Rotations::new());
+    }
+    let old = parser::profiles(old)?;
+    let index = |profiles: &[(V, url::Url)]| {
+        let mut keys = BTreeMap::new();
+        let mut ids = BTreeSet::new();
+        for (row, u) in profiles {
+            let id = row["id"].as_str().unwrap();
+            ids.insert(id.to_owned());
+            if !compatible(row) {
+                continue;
+            }
+            let security = u
+                .query_pairs()
+                .find(|(k, _)| k == "security")
+                .map(|(_, v)| v.into_owned())
+                .unwrap_or_default();
+            let endpoint = (
+                row["protocol"].as_str().unwrap().to_owned(),
+                u.host_str().unwrap_or_default().to_ascii_lowercase(),
+                u.port(),
+                row["transport"].as_str().unwrap().to_owned(),
+                security,
+            );
+            for label in [None, Some(row["name"].as_str().unwrap().to_owned())] {
+                keys.entry((endpoint.clone(), label))
+                    .and_modify(|v| *v = None)
+                    .or_insert_with(|| Some(id.to_owned()));
+            }
+        }
+        (keys, ids)
+    };
+    let (before, old_ids) = index(&old);
+    let (after, new_ids) = index(new);
+    let mut changes = Rotations::new();
+    for (key, from) in before {
+        if let (Some(from), Some(Some(to))) = (from, after.get(&key))
+            && !new_ids.contains(&from)
+            && !old_ids.contains(to)
+        {
+            changes.insert(from, to.clone());
+        }
+    }
+    Ok(changes)
+}
+
 impl Source {
     fn excluded(&self, row: &V) -> bool {
         let name = row["name"].as_str().unwrap_or("").to_lowercase();
@@ -57,7 +108,7 @@ impl Source {
                 .iter()
                 .any(|w| name.contains(&w.to_lowercase()))
     }
-    fn replace(&mut self, body: String, usage: V, now: u64) -> Result<()> {
+    fn replace(&mut self, body: String, usage: V, now: u64) -> Result<Rotations> {
         let profiles = parser::profiles(&body)?;
         if !profiles
             .iter()
@@ -65,12 +116,17 @@ impl Source {
         {
             return Err("no supported nodes");
         }
+        let changes = if self.body == body {
+            Rotations::new()
+        } else {
+            rotations(&self.body, &profiles)?
+        };
         self.body = body;
         self.updated = now;
         self.usage = usage;
-        Ok(())
+        Ok(changes)
     }
-    fn fetch(&mut self, now: u64) -> Result<()> {
+    fn fetch(&mut self, now: u64) -> Result<Rotations> {
         let (body, usage) = feed::download_as(
             self.url.as_deref().ok_or("offline source")?,
             self.device.as_deref(),
@@ -81,24 +137,32 @@ impl Source {
 fn compatible(row: &V) -> bool {
     row["reason"].is_null() || row["reason"] == "unverified"
 }
+fn favorite_ids(value: &V) -> Result<BTreeSet<String>> {
+    let ids: BTreeSet<String> =
+        serde_json::from_value(value.clone()).map_err(|_| "invalid favorites")?;
+    if ids.len() > 2000
+        || ids
+            .iter()
+            .any(|id| id.len() != 24 || !id.bytes().all(|c| c.is_ascii_hexdigit()))
+    {
+        return Err("invalid favorites");
+    }
+    Ok(ids)
+}
 impl Catalog {
     pub fn change(&mut self, action: &str, r: &V, now: u64) -> Result<()> {
         match action {
             "favorites" => {
+                if let Some(expected) = r.get("expected")
+                    && expected != &json!(self.favorites)
+                {
+                    return Err("state changed");
+                }
                 let mode = text(r, "mode")?;
                 if !matches!(mode, "all" | "only" | "prefer") {
                     return Err("invalid favorite mode");
                 }
-                let ids: BTreeSet<String> =
-                    serde_json::from_value(r["ids"].clone()).map_err(|_| "invalid favorites")?;
-                if ids.len() > 2000
-                    || ids
-                        .iter()
-                        .any(|id| id.len() != 24 || !id.bytes().all(|c| c.is_ascii_hexdigit()))
-                {
-                    return Err("invalid favorites");
-                }
-                self.favorites = Some(ids);
+                self.favorites = Some(favorite_ids(&r["ids"])?);
                 self.favorite_mode = mode.into();
             }
             "routes" => {
@@ -163,7 +227,13 @@ impl Catalog {
                 {
                     return Err("invalid source");
                 }
-                match action {
+                if action == "refresh"
+                    && self.favorites.is_none()
+                    && let Some(ids) = r.get("legacy")
+                {
+                    self.favorites = Some(favorite_ids(ids)?);
+                }
+                let changes = match action {
                     "import" | "subscribe" => {
                         if !self.sources.contains_key(name) && self.sources.len() >= 8 {
                             return Err("source limit");
@@ -207,13 +277,100 @@ impl Catalog {
                         {
                             return Err("country");
                         }
+                        return Ok(());
                     }
                     _ => return Err("action"),
+                };
+                if !changes.is_empty() {
+                    self.migrate(name, changes)?;
                 }
             }
         }
         Ok(())
     }
+    fn migrate(&mut self, source: &str, changes: Rotations) -> Result<()> {
+        // Old IDs may still belong to manual keys or other subscriptions.
+        let mut shared = BTreeSet::new();
+        for (name, other) in &self.sources {
+            if name == source {
+                continue;
+            }
+            for (row, _) in parser::profiles(&other.body)? {
+                let id = row["id"].as_str().unwrap();
+                if changes.contains_key(id) {
+                    shared.insert(id.to_owned());
+                }
+            }
+        }
+        let transfer = |ids: &mut BTreeSet<String>| {
+            for (from, to) in &changes {
+                if ids.contains(from) {
+                    if !shared.contains(from) {
+                        ids.remove(from);
+                    }
+                    ids.insert(to.clone());
+                }
+            }
+        };
+        if let Some(ids) = &mut self.favorites {
+            transfer(ids);
+            if ids.len() > 2000 {
+                return Err("invalid favorites");
+            }
+        }
+        transfer(&mut self.disabled);
+        if let Some(id) = &mut self.selected
+            && !shared.contains(id)
+            && let Some(to) = changes.get(id)
+        {
+            *id = to.clone();
+        }
+        for g in &mut self.routes.groups {
+            let mut extra = vec![];
+            for id in &mut g.members {
+                if let Some(to) = changes.get(id) {
+                    if shared.contains(id) {
+                        extra.push(to.clone());
+                    } else {
+                        *id = to.clone();
+                    }
+                }
+            }
+            g.members.extend(extra);
+            let mut seen = BTreeSet::new();
+            g.members.retain(|id| seen.insert(id.clone()));
+        }
+        Ok(())
+    }
+    pub fn restore_favorites(&mut self, previous: &Catalog) -> Result<()> {
+        let missing = "no matching favorites";
+        let favorites = self.favorites.as_mut().ok_or(missing)?;
+        let mut absent = favorites.clone();
+        let mut matches = Rotations::new();
+        for (name, source) in &self.sources {
+            let current = parser::profiles(&source.body)?;
+            for (row, _) in &current {
+                absent.remove(row["id"].as_str().ok_or("id")?);
+            }
+            if name != MANUAL
+                && let Some(old) = previous.sources.get(name)
+                && old.url == source.url
+                && old.body != source.body
+            {
+                matches.extend(rotations(&old.body, &current)?);
+            }
+        }
+        let mut restored = false;
+        for id in absent {
+            if let Some(to) = matches.remove(&id) {
+                favorites.remove(&id);
+                favorites.insert(to);
+                restored = true;
+            }
+        }
+        if restored { Ok(()) } else { Err(missing) }
+    }
+
     pub fn due(&self, now: u64) -> Vec<String> {
         self.sources
             .iter()

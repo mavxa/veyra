@@ -79,6 +79,18 @@ const tabs = [
   t("Диагностика", "Diagnostics"),
 ];
 const errors: Record<string, string> = {
+  "no matching favorites": t(
+    "В предыдущем снимке нет однозначных совпадений. Изменения не внесены.",
+    "No unique matches in the previous snapshot. Nothing changed.",
+  ),
+  "no backup": t(
+    "Предыдущий снимок недоступен.",
+    "No previous snapshot is available.",
+  ),
+  "state changed": t(
+    "Каталог изменился. Перечитайте его перед повтором.",
+    "Catalog changed. Reload it before retrying.",
+  ),
   "no enabled favorites": t(
     "Оставьте хотя бы один включённый сервер в избранном или смените режим в настройках.",
     "Keep one enabled favorite or change the mode in Settings.",
@@ -116,7 +128,6 @@ const errors: Record<string, string> = {
     "Укажите домены без протокола и пути.",
     "Enter domains without scheme or path.",
   ),
-  "no backup": t("Предыдущей версии пока нет.", "No previous version yet."),
 };
 
 const icons = {
@@ -405,11 +416,14 @@ function App() {
   const favorites = data.favorites ?? legacy;
   const mode = data.favoriteMode || "all";
   const starred = new Set(favorites);
+  const known = new Set(data.nodes.map((n) => n.id));
+  const missingStars =
+    data.favorites?.filter((id) => !known.has(id)).length ?? 0;
   const enabledFavorites = new Set(
     data.nodes.filter((n) => n.enabled && starred.has(n.id)).map((n) => n.id),
   ).size;
   const updateFavorites = (ids: string[], next = mode) =>
-    run("favorites", { ids, mode: next });
+    run("favorites", { ids, mode: next, expected: data.favorites ?? null });
 
   const [closed, collapse] = usePreference<string[]>("closed", []);
   const [exit, setExit] = useState("");
@@ -745,6 +759,30 @@ function App() {
                   </span>
                 </div>
               </section>
+              {missingStars > 0 && (
+                <section className="groups routeFile">
+                  <strong>
+                    {t(
+                      "Избранные серверы вне каталога",
+                      "Favorites missing from catalog",
+                    )}{" "}
+                    · {missingStars}
+                  </strong>
+                  <small>
+                    {t(
+                      "Можно сопоставить звёзды с текущими серверами по предыдущему снимку. Ключи и правила останутся текущими.",
+                      "Match missing stars using the previous snapshot. Current keys and rules stay in place.",
+                    )}
+                  </small>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void run("restore-favorites")}
+                  >
+                    {t("Восстановить избранное", "Restore favorites")}
+                  </button>
+                </section>
+              )}
               {!data.sources.length && (
                 <section>
                   <h2>{t("Первое подключение", "First connection")}</h2>
@@ -1161,7 +1199,15 @@ function App() {
                     {s.online && (
                       <button
                         type="button"
-                        onClick={() => run("refresh", { name: s.name })}
+                        onClick={() =>
+                          run("refresh", {
+                            name: s.name,
+                            legacy:
+                              data.favorites == null && legacy.length
+                                ? legacy
+                                : undefined,
+                          })
+                        }
                       >
                         {t("Обновить подписку", "Refresh subscription")}
                       </button>

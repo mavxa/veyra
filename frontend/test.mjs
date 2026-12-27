@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -277,14 +277,12 @@ try {
         mimeType: "text/plain",
         buffer: Buffer.from("office.example\n192.0.2.2"),
       });
-      const work = page
-        .locator("details.routeFile")
-        .filter({
-          has: page.getByRole("switch", {
-            name: "work.txt",
-            includeHidden: true,
-          }),
-        });
+      const work = page.locator("details.routeFile").filter({
+        has: page.getByRole("switch", {
+          name: "work.txt",
+          includeHidden: true,
+        }),
+      });
       await work.locator("summary").click();
       await work.getByLabel("Выход для списка").selectOption("wg0");
       assert.equal(
@@ -423,6 +421,32 @@ try {
         "favorite",
       );
       assert.equal(await page.locator(".star[aria-pressed=true]").count(), 1);
+      // Simulate an older Veyra snapshot with a stale star after a feed rotation.
+      const oldId = seed.nodes[0].id;
+      const before = cli("list");
+      cli("favorites", { mode: "all", ids: [...before.favorites, oldId] });
+      const rotated = cli("import", {
+        name: "Primary",
+        body: [
+          link(2, "RU Moscow"),
+          link(9, "DE Berlin"),
+          link(3, "LTE Helsinki"),
+        ].join("\n"),
+      });
+      const newId = rotated.nodes.find((n) => n.name === "DE Berlin").id;
+      assert(rotated.favorites.includes(newId));
+      assert(!rotated.favorites.includes(oldId));
+      const file = resolve(state, "catalog.json");
+      const snapshot = JSON.parse(readFileSync(file, "utf8"));
+      snapshot.favorites = [...before.favorites, oldId];
+      writeFileSync(file, JSON.stringify(snapshot));
+      await page.reload();
+      await button("Restore favorites").click();
+      await page
+        .getByText("Favorites missing from catalog", { exact: false })
+        .waitFor({ state: "detached" });
+      assert.deepEqual(cli("list").favorites, rotated.favorites);
+      assert.deepEqual(cli("list").nodes, rotated.nodes);
       await page.close();
       console.log(width, "ok");
     } finally {
