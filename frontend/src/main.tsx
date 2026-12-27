@@ -35,6 +35,7 @@ type Source = {
   updated: number;
 };
 type State = Inspection & {
+  live?: boolean;
   favorites?: string[] | null;
   favoriteMode?: string;
   nodes: NodeRow[];
@@ -248,7 +249,12 @@ function App() {
       }
       if (!Array.isArray(result.nodes)) throw Error();
       set(result);
-      if (
+      if (result.live) {
+        note(t("Применено без перезапуска. Открытые соединения сохраняют прежний маршрут.", "Applied without restart. Existing connections keep their route."));
+        void window.veyraMetrics?.().then(stats).catch(() => {});
+      } else if (result.live === false) {
+        note(t("Каталог сохранён. Для активации нужен перезапуск Veyra. Он прервёт соединения.", "Catalog saved. Restart Veyra to activate changes. This interrupts connections."));
+      } else if (
         action !== "list" &&
         !(
           action === "favorites" &&
@@ -258,8 +264,8 @@ function App() {
       )
         note(
           t(
-            "Каталог сохранён. Нажмите «Применить каталог», чтобы перезапустить Veyra.",
-            "Catalog saved. Choose Apply catalog to restart Veyra.",
+            "Каталог сохранён. Нажмите «Применить и перезапустить», чтобы перезапустить Veyra.",
+            "Catalog saved. Choose Apply and restart to restart Veyra.",
           ),
         );
       return true;
@@ -333,6 +339,11 @@ function App() {
   }, []);
   const active = data.nodes.find((n) => n.id === metrics?.activeId);
   async function control(stop: boolean, node?: NodeRow | "auto") {
+    if (node && metrics?.running) {
+      if (!confirm(t("Применить выбор и сохранённые маршруты для новых соединений?", "Apply selection and saved routes to new connections?"))) return;
+      await run("select", { id: node === "auto" ? "auto" : node.id, live: true });
+      return;
+    }
     const target = node === "auto" ? t("Автовыбор", "Automatic") : node?.name;
     if (
       busy ||
@@ -621,7 +632,7 @@ function App() {
               onClick={() => control(false)}
             >
               <Icon path={icons.apply} />
-              {t("Применить каталог", "Apply catalog")}
+              {t("Применить и перезапустить", "Apply and restart")}
             </button>
           )}
         </div>
@@ -1238,7 +1249,8 @@ function App() {
               )}
               pinned={!!data.selected}
               routes={data.routes}
-              save={(routes) => void run("routes", { routes })}
+              running={!!metrics?.running}
+              save={(routes, live) => void run("routes", { routes, live })}
             />
           )}
         </fieldset>
