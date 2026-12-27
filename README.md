@@ -181,3 +181,9 @@ Enable traffic accounting in Settings and restart Veyra once. The Statistics tab
 On OpenWrt with jq and BusyBox time, run `sh scripts/catalog-bench.sh` to measure synthetic catalog reads in a temporary directory. It checks 100, 500, 2000 nodes and rejection of 2001. It never starts the proxy engine.
 
 After building the frontend, run `bun theme-test.mjs /path/to/luci-static` in the frontend directory with a local copy of the Bootstrap and mavxa theme stylesheets. The Chromium test checks font-independent layout width, colors and keyboard navigation at 390px with the opposite OS color preference. No router login or subscription is needed.
+
+### Hybrid interception
+
+Enable Hybrid interception in Settings (UCI `veyra.main.hybrid=1`). Apply and restart once to change modes. It is off by default. After the usual LAN, DNS, NTP, local and QUIC exceptions, nftables sends matching proxy/group/interface destination networks and source devices to Xray on any port. When non-direct domain rules exist it also sends TCP 80/443/8080/8081/8443 and UDP 443/8443 for Host, TLS or QUIC inspection. Xray retains final rule precedence. Other flows stay on the normal firewall and WAN path. LAN traffic counters cover intercepted packets only.
+
+Domain-only rules on other ports require an additional IP or device rule. Encrypted or absent server names may prevent domain detection. Domain blocks and GeoIP destination categories conservatively disable the shortcut. Unsupported LAN address families remain outside interception. A mode change or a change to the matching networks can interrupt affected sessions. Full restarts still interrupt intercepted sessions. Hot routing updates and guard rollback refresh only the classifier, without flushing conntrack.

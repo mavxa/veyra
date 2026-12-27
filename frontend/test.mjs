@@ -485,6 +485,8 @@ try {
       await button("Favorite FR Paris").click();
       await page.locator("summary", { hasText: "Favorites" }).waitFor();
       await button("Settings").click();
+      await page.getByRole("switch", { name: /Hybrid interception/ }).click();
+      await page.getByText(/Xray inspects TCP/).waitFor();
       const pool = page.getByLabel("Automatic server pool");
       for (const mode of ["prefer", "only", "all"]) {
         await pool.selectOption(mode);

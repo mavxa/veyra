@@ -18,6 +18,7 @@ export const profiles = [
 type Options = {
   auto_lists?: boolean;
   usage?: boolean;
+  hybrid?: boolean;
   profile: number;
   loss: number;
   jitter: number;
@@ -159,6 +160,13 @@ export function Settings({
             t(
               "Направлять трафик LAN через Xray",
               "Route LAN traffic through Xray",
+            ),
+          ],
+          [
+            "hybrid",
+            t(
+              "Гибридный перехват · веб, сети и устройства из правил",
+              "Hybrid interception · web traffic, listed networks and devices",
             ),
           ],
           [
@@ -337,6 +345,14 @@ export function Settings({
           "Xray checks groups for failover. Sweep pause, timeout and hold apply to stable selection in the default pool. Two consecutive failures cancel the hold.",
         )}
       </span>
+      {options.hybrid && (
+        <span>
+          {t(
+            "Xray проверяет TCP 80, 443, 8080, 8081, 8443 и UDP 443, 8443. На других портах для прокси нужен IP или правило устройства. Блокировки доменов и GeoIP возвращают полную проверку.",
+            "Xray inspects TCP 80, 443, 8080, 8081, 8443 and UDP 443, 8443. Other ports require an IP or device rule. Domain blocks and GeoIP restore full inspection.",
+          )}
+        </span>
+      )}
       <button className="accent" disabled={saving || !options.iface}>
         {t("Сохранить настройки", "Save settings")}
       </button>
