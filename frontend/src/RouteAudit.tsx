@@ -28,6 +28,9 @@ export function RouteAudit({
     ...(pinned ? [] : (rules.groups ?? [])).map(
       (g) => g.name || t("Новая группа", "New group"),
     ),
+    ...(report?.interfaces ?? []).map(
+      (name) => t("Интерфейс", "Interface") + " · " + name,
+    ),
     t("Общий прокси", "Default proxy"),
   ];
   const source = (e: (typeof findings)[number]["first"]) =>

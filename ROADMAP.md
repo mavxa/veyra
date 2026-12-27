@@ -14,7 +14,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Show later matching rules shadowed by a higher-priority rule for an inspected target.
 - [x] Audit enabled lists and manual entries for overlaps, duplicates and device contradictions before saving.
 - [x] Reorder groups in both directions while keeping server searches attached.
-- [ ] Support interface destinations and explicit ordering beyond server groups.
+- [x] Support interface destinations and explicit ordering among interface lists.
 
 ## v0.3.0 — List management
 - [ ] Fetch HTTPS lists on a schedule, validate changes and retain last good data.

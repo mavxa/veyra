@@ -88,3 +88,18 @@ test("group order changes the winner and device conflicts appear first", () => {
       .file,
   ).toBe("news");
 });
+test("interface priority follows list order even with a pin", () => {
+  const lists = ["wg1", "wg0", "wg1"].map((device, i) => ({
+    name: String(i),
+    interface: device,
+    networks: [],
+    proxy: ["work.example"],
+  }));
+  const r = audit({ lists, proxy: ["work.example"] }, true);
+  expect(r.findings.map((f) => f.kind)).toEqual([
+    "overlap",
+    "overlap",
+    "duplicate",
+  ]);
+  expect(r.findings.every((f) => f.first.file === "0")).toBe(true);
+});

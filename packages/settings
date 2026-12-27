@@ -28,5 +28,11 @@ set veyra.main.probe_timeout=${12}
 commit veyra
 UCI
 fi
-jq -n --arg health "$(get health_minutes 3)" --arg sweep "$(get sweep_minutes 5)" --arg hold "$(get hold_minutes 5)" --arg timeout "$(get probe_timeout 4)" \
- --arg parallel "$(get parallel 5)" --arg stable "$(get stable 1)" --arg iface "$(get interface '')" --arg ip "$(get ipv4 '')" --arg lan "$(get lan_enabled 1)" --arg dns "$(get dns_redirect 0)" --arg quic "$(get block_quic 0)" --arg ntp "$(get direct_ntp 0)" --arg interval "$(get interval 10)" --arg failures "$(get failures 2)" '{health_minutes:($health|tonumber),sweep_minutes:($sweep|tonumber),hold_minutes:($hold|tonumber),probe_timeout:($timeout|tonumber),parallel:($parallel|tonumber),stable:($stable=="1"),iface:$iface,ip:$ip,lan:($lan=="1" and $iface!=""),dns:($dns=="1"),quic:($quic=="1"),ntp:($ntp=="1"),interval:($interval|tonumber),failures:($failures|tonumber)}'
+devices=$(for path in /sys/class/net/*; do
+ [ -d "$path" ] || continue
+ name=${path##*/}
+ case "$name" in lo|[!a-zA-Z0-9]*|*[!a-zA-Z0-9_.-]*) continue;; esac
+ printf '%s\n' "$name"
+done)
+jq -n --arg devices "$devices" --arg health "$(get health_minutes 3)" --arg sweep "$(get sweep_minutes 5)" --arg hold "$(get hold_minutes 5)" --arg timeout "$(get probe_timeout 4)" \
+ --arg parallel "$(get parallel 5)" --arg stable "$(get stable 1)" --arg iface "$(get interface '')" --arg ip "$(get ipv4 '')" --arg lan "$(get lan_enabled 1)" --arg dns "$(get dns_redirect 0)" --arg quic "$(get block_quic 0)" --arg ntp "$(get direct_ntp 0)" --arg interval "$(get interval 10)" --arg failures "$(get failures 2)" '{devices:($devices|split("\n")|map(select(.!=$iface))),health_minutes:($health|tonumber),sweep_minutes:($sweep|tonumber),hold_minutes:($hold|tonumber),probe_timeout:($timeout|tonumber),parallel:($parallel|tonumber),stable:($stable=="1"),iface:$iface,ip:$ip,lan:($lan=="1" and $iface!=""),dns:($dns=="1"),quic:($quic=="1"),ntp:($ntp=="1"),interval:($interval|tonumber),failures:($failures|tonumber)}'

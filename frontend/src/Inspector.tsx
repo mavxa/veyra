@@ -38,6 +38,8 @@ export function Inspector({
     else if (tag === "auto")
       via =
         t("Автовыбор", "Automatic") + (live && active ? " · " + active : "");
+    else if (tag.startsWith("iface-"))
+      via = t("Интерфейс", "Interface") + " · " + tag.slice(6);
     else if (tag.startsWith("node-"))
       via =
         nodes.find((n) => "node-" + n.id === tag)?.name ??

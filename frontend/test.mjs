@@ -69,6 +69,7 @@ try {
         };
         window.veyraSettings = async () => ({
           iface: "br-lan",
+          devices: ["wg0", "wan"],
           parallel: 0,
           stable: true,
           ip: "192.168.2.1",
@@ -271,6 +272,30 @@ try {
         .first()
         .waitFor();
       await page.getByLabel("Блокировать · домены").fill("ads.example.org");
+      await page.getByLabel("Добавить файл").setInputFiles({
+        name: "work.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("office.example\n192.0.2.2"),
+      });
+      const work = page
+        .locator("details.routeFile")
+        .filter({
+          has: page.getByRole("switch", {
+            name: "work.txt",
+            includeHidden: true,
+          }),
+        });
+      await work.locator("summary").click();
+      await work.getByLabel("Выход для списка").selectOption("wg0");
+      assert.equal(
+        await page.locator(".groups").getByLabel("work.txt").count(),
+        0,
+      );
+      await button("Проверить пересечения").click();
+      await page
+        .locator(".auditPair")
+        .getByText("192.0.2.2 · work.txt · Интерфейс · wg0")
+        .waitFor();
       await button("Сохранить маршруты").click();
       await page.getByRole("status").waitFor();
       assert.equal(cli("list").routes.group_fail_open, true);
@@ -285,6 +310,12 @@ try {
           proxy: ["example.org"],
           networks: ["192.0.2.0/24"],
         },
+        {
+          name: "work.txt",
+          interface: "wg0",
+          proxy: ["office.example"],
+          networks: ["192.0.2.2"],
+        },
       ]);
       assert.deepEqual(cli("list").routes.proxy, [
         "manual.example",
@@ -292,6 +323,9 @@ try {
       ]);
       assert.deepEqual(cli("list").routes.block, ["ads.example.org"]);
       await button("Диагностика").click();
+      await page.getByLabel("Домен или IP").fill("office.example");
+      await button("Проверить маршрут").click();
+      await page.locator("output", { hasText: "Интерфейс · wg0" }).waitFor();
       await page.evaluate(() => {
         const request = window.veyraRequest;
         window.veyraRequest = async (action, args) => {

@@ -2,6 +2,7 @@ import { t } from "./lang";
 import { useEffect, useState } from "react";
 type Options = {
   iface: string;
+  devices?: string[];
   parallel: number;
   stable: boolean;
   ip: string;

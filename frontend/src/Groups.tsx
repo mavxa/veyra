@@ -265,7 +265,12 @@ export function Groups({ groups, change, servers, lists, pinned }: Props) {
         {t("Добавить группу", "Add group")}
       </button>
       {!lists.length && (
-        <small>{t("Сначала загрузите список.", "Upload a list first.")}</small>
+        <small>
+          {t(
+            "Нужен список без привязки к интерфейсу.",
+            "A list without an interface binding is required.",
+          )}
+        </small>
       )}
     </section>
   );
