@@ -103,6 +103,10 @@ const errors: Record<string, string> = {
     "Limit of 20,000 rules and 128 lists.",
   ),
   "invalid list name": t("Проверьте имена списков.", "Check list names."),
+  "invalid group": t(
+    "Проверьте уникальность названий, серверы и списки групп.",
+    "Check group names, members and lists.",
+  ),
   "invalid domain": t(
     "Укажите домены без протокола и пути.",
     "Enter domains without scheme or path.",
@@ -1171,6 +1175,10 @@ function App() {
           ) : (
             <Routes
               key={JSON.stringify(data.routes)}
+              servers={data.nodes.filter(
+                (n) => mode !== "only" || starred.has(n.id),
+              )}
+              pinned={!!data.selected}
               routes={data.routes}
               save={(routes) => void run("routes", { routes })}
             />

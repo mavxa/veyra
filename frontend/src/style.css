@@ -877,3 +877,31 @@
   width: 100%;
   margin: 8px 0;
 }
+#veyra .groups,
+#veyra .groups details[open] {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+#veyra .groups label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+#veyra .groups .members {
+  max-height: 240px;
+  overflow: auto;
+}
+#veyra .groups .members label {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+#veyra .groups input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  appearance: auto;
+  accent-color: var(--accent);
+}

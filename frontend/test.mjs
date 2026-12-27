@@ -190,20 +190,33 @@ try {
       await page.getByRole("status").waitFor();
       assert.equal(cli("list").outbounds, 1);
       await button("Маршруты").click();
-      await page
-        .getByLabel("Добавить файл")
-        .setInputFiles({
-          name: "mixed.txt",
-          mimeType: "text/plain",
-          buffer: Buffer.from("# list\nexample.org\n192.0.2.0/24\nexample.org"),
-        });
+      await page.getByLabel("Добавить файл").setInputFiles({
+        name: "mixed.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("# list\nexample.org\n192.0.2.0/24\nexample.org"),
+      });
       await page.locator(".routeFile summary").waitFor();
       await page
         .getByLabel("Через прокси · домены и поддомены")
         .fill("manual.example");
       await page.getByLabel("Блокировать · домены").fill("ads.example.org");
+      await button("Добавить группу").click();
+      await page.getByLabel("Название группы").fill("Media");
+      await page.getByLabel("Балансировка").selectOption("roundRobin");
+      await page.locator(".groups").getByLabel("mixed.txt").check();
+      await page
+        .locator(".groups")
+        .getByLabel(/FR Paris/)
+        .check();
+      assert(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
       await button("Сохранить маршруты").click();
       await page.getByRole("status").waitFor();
+      assert.equal(cli("list").routes.groups[0].strategy, "roundRobin");
+      assert.deepEqual(cli("list").routes.groups[0].lists, ["mixed.txt"]);
       assert.deepEqual(cli("list").routes.lists, [
         {
           name: "mixed.txt",

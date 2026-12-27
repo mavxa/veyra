@@ -200,6 +200,15 @@ impl Routes {
             }
         }
         r.validate_flat()?;
+        // Assigned lists are emitted once, ahead of the default proxy rules.
+        if !self.groups.is_empty() {
+            r.proxy = self.proxy.clone();
+            r.networks = self.networks.clone();
+            for list in self.lists.iter().filter(|l| names.contains(&l.name)) {
+                r.proxy.extend_from_slice(&list.proxy);
+                r.networks.extend_from_slice(&list.networks);
+            }
+        }
         r.proxy.sort();
         r.proxy.dedup();
         r.networks.sort();
@@ -333,9 +342,9 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
     if !routes.proxy_devices.is_empty() {
         rules.push(via(json!({"type":"field","source":routes.proxy_devices})));
     }
+    let available: std::collections::BTreeSet<_> =
+        nodes.iter().filter_map(|n| n["tag"].as_str()).collect();
     for (index, g) in routes.groups.iter().enumerate() {
-        let available: std::collections::BTreeSet<_> =
-            nodes.iter().filter_map(|n| n["tag"].as_str()).collect();
         let tags: std::collections::BTreeSet<_> = g
             .members
             .iter()

@@ -1,0 +1,193 @@
+import { useState } from "react";
+import { t } from "./lang";
+export type Group = {
+  name: string;
+  strategy: string;
+  members: string[];
+  lists: string[];
+};
+export type Member = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  source: string;
+};
+type Props = {
+  groups: Group[];
+  change: (g: Group[]) => void;
+  servers: Member[];
+  lists: string[];
+  pinned: boolean;
+};
+const toggle = (a: string[], v: string) =>
+  a.includes(v) ? a.filter((x) => x !== v) : [...a, v];
+export function Groups({ groups, change, servers, lists, pinned }: Props) {
+  const [queries, search] = useState<Record<number, string>>({});
+  const choices = [
+    ...new Map(servers.filter((n) => n.enabled).map((n) => [n.id, n])).values(),
+  ];
+  return (
+    <section className="groups">
+      <h2>{t("Группы серверов", "Server groups")}</h2>
+      <p>
+        {t(
+          "Правила устройств выше групп. При совпадении нескольких групп сработает первая. Остальные списки используют общий сервер.",
+          "Device rules take precedence. First matching group wins. Other lists use the default server.",
+        )}
+      </p>
+      {pinned && (
+        <p role="alert">
+          {t(
+            "Закреплённый сервер заменяет все группы. Верните автовыбор для их активации.",
+            "A pinned server overrides groups. Return to automatic selection to activate them.",
+          )}
+        </p>
+      )}
+      {groups.map((g, i) => {
+        const patch = (p: Partial<Group>) =>
+          change(groups.map((v, j) => (i === j ? { ...v, ...p } : v)));
+        const missing = g.members.filter(
+          (id) => !choices.some((n) => n.id === id),
+        );
+        return (
+          <details key={i} open className="routeFile">
+            <summary>
+              {i + 1}. {g.name || t("Новая группа", "New group")} ·{" "}
+              {g.members.length - missing.length}/{g.members.length}
+            </summary>
+            <label>
+              {t("Название группы", "Group name")}
+              <input
+                required
+                maxLength={48}
+                value={g.name}
+                onChange={(e) => patch({ name: e.target.value })}
+              />
+            </label>
+            <label>
+              {t("Балансировка", "Balancing")}
+              <select
+                value={g.strategy}
+                onChange={(e) => patch({ strategy: e.target.value })}
+              >
+                <option value="leastPing">
+                  {t("Минимальная задержка", "Lowest latency")}
+                </option>
+                <option value="roundRobin">
+                  {t("По кругу", "Round robin")}
+                </option>
+                <option value="random">{t("Случайный выбор", "Random")}</option>
+              </select>
+            </label>
+            <h3>{t("Списки", "Lists")}</h3>
+            {lists.map((name) => (
+              <label key={name}>
+                <input
+                  type="checkbox"
+                  checked={g.lists.includes(name)}
+                  disabled={groups.some(
+                    (v, j) => j !== i && v.lists.includes(name),
+                  )}
+                  onChange={() => patch({ lists: toggle(g.lists, name) })}
+                />
+                {name}
+              </label>
+            ))}
+            <h3>{t("Серверы", "Servers")}</h3>
+            <input
+              type="search"
+              aria-label={t("Поиск в группе", "Search group")}
+              placeholder={t("Название или источник", "Name or source")}
+              value={queries[i] ?? ""}
+              onChange={(e) => search({ ...queries, [i]: e.target.value })}
+            />
+            <div className="members">
+              {choices
+                .filter((n) =>
+                  (n.name + " " + n.source)
+                    .toLowerCase()
+                    .includes((queries[i] ?? "").trim().toLowerCase()),
+                )
+                .map((n) => (
+                  <label key={n.id}>
+                    <input
+                      type="checkbox"
+                      checked={g.members.includes(n.id)}
+                      onChange={() =>
+                        patch({ members: toggle(g.members, n.id) })
+                      }
+                    />
+                    {n.name} ·{" "}
+                    {n.source === "@manual"
+                      ? t("Мои ключи", "My keys")
+                      : n.source}
+                  </label>
+                ))}
+            </div>
+            {missing.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  patch({
+                    members: g.members.filter((id) => !missing.includes(id)),
+                  })
+                }
+              >
+                {t("Убрать недоступные", "Remove unavailable")} ·{" "}
+                {missing.length}
+              </button>
+            )}
+            {(!g.members.length || !g.lists.length) && (
+              <p>
+                {t("Выберите список и сервер.", "Select a list and a server.")}
+              </p>
+            )}
+            {missing.length > 0 && missing.length === g.members.length && (
+              <p role="alert">
+                {t(
+                  "Нет доступных серверов. Xray заблокирует трафик группы.",
+                  "No available members. Xray will block group traffic.",
+                )}
+              </p>
+            )}
+            {i > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = [...groups];
+                  next.splice(i, 1);
+                  next.splice(i - 1, 0, g);
+                  change(next);
+                }}
+              >
+                {t("↑ Поднять приоритет", "↑ Move up")}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => change(groups.filter((_, j) => i !== j))}
+            >
+              {t("Убрать группу", "Remove group")}
+            </button>
+          </details>
+        );
+      })}
+      <button
+        type="button"
+        disabled={!lists.length || groups.length >= 32}
+        onClick={() => {
+          search({});
+          change([
+            ...groups,
+            { name: "", strategy: "leastPing", members: [], lists: [] },
+          ]);
+        }}
+      >
+        {t("Добавить группу", "Add group")}
+      </button>
+      {!lists.length && (
+        <small>{t("Сначала загрузите список.", "Upload a list first.")}</small>
+      )}
+    </section>
+  );
+}
