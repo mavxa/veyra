@@ -1,5 +1,6 @@
 import { Groups, type Group, type Member } from "./Groups";
-import { useState } from "react";
+import { RouteAudit } from "./RouteAudit";
+import { useMemo, useState } from "react";
 import { t } from "./lang";
 const fields = {
   proxy: t("Через прокси · домены и поддомены", "Proxy domains and subdomains"),
@@ -19,6 +20,8 @@ const fields = {
   ),
 };
 type Field = keyof typeof fields;
+const keys = Object.keys(fields) as Field[];
+const parse = (s: string) => s.split(/[,\s]+/).filter(Boolean);
 type List = {
   disabled?: boolean;
   name: string;
@@ -95,14 +98,14 @@ export function Routes({
       set(false);
     }
   }
-  const keys = Object.keys(fields) as Field[];
+
   const [draft, edit] = useState(
     () =>
       Object.fromEntries(
         keys.map((k) => [k, (routes[k] ?? []).join("\n")]),
       ) as Record<Field, string>,
   );
-  const parse = (s: string) => s.split(/[,\s]+/).filter(Boolean);
+
   async function load() {
     set(true);
     try {
@@ -143,18 +146,21 @@ export function Routes({
       set(false);
     }
   }
+  const next = useMemo(
+    () => ({
+      ...Object.fromEntries(
+        keys.map((k) => [k, [...new Set(parse(draft[k]))]]),
+      ),
+      lists: files,
+      groups,
+      group_fail_open: groups.length > 0 && failOpen,
+    }),
+    [draft, files, groups, failOpen],
+  );
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        const next = {
-          ...Object.fromEntries(
-            keys.map((k) => [k, [...new Set(parse(draft[k]))]]),
-          ),
-          lists: files,
-          groups,
-          group_fail_open: groups.length > 0 && failOpen,
-        };
         if (
           new TextEncoder().encode(
             JSON.stringify({ action: "routes", routes: next }),
@@ -329,6 +335,7 @@ export function Routes({
           />
         </label>
       ))}
+      <RouteAudit rules={next} pinned={pinned} />
       <button disabled={pending} className="accent">
         {t("Сохранить маршруты", "Save routes")}
       </button>

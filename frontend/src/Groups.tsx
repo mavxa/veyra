@@ -24,6 +24,18 @@ const toggle = (a: string[], v: string) =>
   a.includes(v) ? a.filter((x) => x !== v) : [...a, v];
 export function Groups({ groups, change, servers, lists, pinned }: Props) {
   const [queries, search] = useState<Record<number, string>>({});
+  function move(i: number, to: number) {
+    const next = [...groups];
+    const filters = groups.map((_, j) => queries[j] ?? "");
+    const [group] = next.splice(i, 1);
+    const [filter] = filters.splice(i, 1);
+    if (to >= 0) {
+      next.splice(to, 0, group);
+      filters.splice(to, 0, filter);
+    }
+    search({ ...filters });
+    change(next);
+  }
   const choices = [
     ...new Map(servers.filter((n) => n.enabled).map((n) => [n.id, n])).values(),
   ];
@@ -211,23 +223,28 @@ export function Groups({ groups, change, servers, lists, pinned }: Props) {
                     )}
               </p>
             )}
-            {i > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  const next = [...groups];
-                  next.splice(i, 1);
-                  next.splice(i - 1, 0, g);
-                  change(next);
-                }}
-              >
-                {t("↑ Поднять приоритет", "↑ Move up")}
-              </button>
+            {groups.length > 1 && (
+              <div>
+                <button
+                  type="button"
+                  disabled={i === 0}
+                  onClick={() => move(i, i - 1)}
+                >
+                  {t("↑ Поднять приоритет", "↑ Move up")}
+                </button>{" "}
+                <button
+                  type="button"
+                  disabled={i === groups.length - 1}
+                  onClick={() => move(i, i + 1)}
+                >
+                  {t("↓ Снизить приоритет", "↓ Move down")}
+                </button>
+              </div>
             )}
             <button
               type="button"
               disabled={owners.length > 0}
-              onClick={() => change(groups.filter((_, j) => i !== j))}
+              onClick={() => move(i, -1)}
             >
               {t("Убрать группу", "Remove group")}
             </button>

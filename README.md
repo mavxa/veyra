@@ -121,4 +121,8 @@ Use Diagnostics → Route inspector to compare the saved catalog and the running
 
 With the local RoutingService enabled (stable selection on), the inspector requests a snapshot of leastPing or leastLoad candidates from Xray for the matching group. It follows one reserve tier. Random and round-robin API results can include unavailable members, so only the strategy is shown. Existing connections may use different nodes. To exercise each strategy in the offline test, set `TEST_STRATEGY` to `leastPing`, `leastLoad`, `random` or `roundRobin`.
 
+In Routing, choose **Check overlaps** before saving. The browser checks the draft locally without sending it to the router. It compares domain suffixes and IPv4/IPv6 ranges across enabled lists and manual entries. The first row wins for the shared destination range. A narrower high-priority exception leaves the rest of the broader rule intact. Repeated coverage with the same destination policy is listed separately. Search by address, file or group. Changing the draft clears the result.
+
+The audit flags devices in both direct and proxy lists. It compares source addresses separately from destinations. Use the inspector for an individual device and target combination. A pin temporarily ignores group order. Backend validation still runs on save.
+
 Use Routing to search, edit or disable an uploaded list. Disabling a list preserves its contents and group assignment. Manual duplicates remain effective. Importing Podkop again replaces same-name list contents and preserves the disabled flag.

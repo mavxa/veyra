@@ -242,6 +242,35 @@ try {
       assert(!(await direct.isChecked()));
       await direct.check();
       await page.getByText(/Сайты увидят/).waitFor();
+      const media = page.locator(".groups details").first();
+      await media.getByLabel("Поиск в группе").fill("Paris");
+      await media.getByText("↓ Снизить приоритет").click();
+      assert.equal(
+        await backup.getByLabel("Поиск в группе").inputValue(),
+        "Paris",
+      );
+      await backup.getByText("↑ Поднять приоритет").click();
+      await button("Проверить пересечения").click();
+      const pair = page
+        .locator(".auditPair")
+        .filter({ hasText: "cdn.example.org" });
+      await pair.getByText("example.org · mixed.txt · Media").waitFor();
+      const filter = page.getByLabel("Поиск по пересечениям");
+      await filter.fill("unmatched");
+      await page.getByText("Совпадений нет", { exact: true }).waitFor();
+      await filter.fill("MIXED.txt");
+      assert.equal(await pair.count(), 1);
+      await page
+        .getByLabel("Блокировать · домены")
+        .fill("ads.example.org\ncdn.example.org");
+      assert.equal(await pair.count(), 0);
+      await button("Проверить пересечения").click();
+      await page
+        .locator(".auditPair")
+        .getByText("cdn.example.org · Блокировка")
+        .first()
+        .waitFor();
+      await page.getByLabel("Блокировать · домены").fill("ads.example.org");
       await button("Сохранить маршруты").click();
       await page.getByRole("status").waitFor();
       assert.equal(cli("list").routes.group_fail_open, true);
