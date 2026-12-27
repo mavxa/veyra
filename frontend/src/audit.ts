@@ -12,12 +12,16 @@ type Finding = {
   second: Entry;
 };
 
-// A trailing separator keeps example.org distinct from notexample.org.
-function domain(value: string) {
-  const name = value
+export function normalizeDomain(value: string) {
+  return value
     .toLowerCase()
     .replace(/^(?:\*)?\./, "")
     .replace(/\.$/, "");
+}
+
+// A trailing separator keeps example.org distinct from notexample.org.
+function domain(value: string) {
+  const name = normalizeDomain(value);
   if (
     (/^\d+(\.\d+){3}$/.test(name) && network(name)) ||
     name.length < 2 ||

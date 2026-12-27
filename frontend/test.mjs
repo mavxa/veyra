@@ -304,9 +304,29 @@ try {
         .locator(".auditPair")
         .getByText("192.0.2.2 · work.txt · Интерфейс · wg0")
         .waitFor();
+      const compare = button("Сравнить с сохранёнными");
+      await compare.click();
+      const diff = compare.locator("..").locator("pre");
+      const lines = await diff.innerText();
+      assert.equal(lines.match(/manual\.example/g)?.length, 1);
+      assert(lines.includes("work.txt · #1 wg0"));
+      assert(lines.includes("Media") || lines.includes("Backup"));
+      await direct.uncheck();
+      assert.equal(await diff.count(), 0);
+      await direct.check();
       await button("Сохранить и применить без перезапуска").click();
       await page.getByText(/Применено без перезапуска/).waitFor();
       await page.getByRole("status").waitFor();
+      await compare.click();
+      await page.getByText("Добавлено +0 · Удалено −0").waitFor();
+      const domains = page.getByLabel("Через прокси · домены и поддомены");
+      await domains.fill("cdn.example.org");
+      await compare.click();
+      assert.equal(
+        await diff.innerText(),
+        "− Через прокси · домены и поддомены · manual.example",
+      );
+      await domains.fill("manual.example\ncdn.example.org");
       assert.equal(cli("list").routes.group_fail_open, true);
       assert.equal(cli("list").routes.groups[0].reserve, "Backup");
       assert.deepEqual(cli("list").routes.groups[1].lists, []);

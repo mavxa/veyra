@@ -1,3 +1,4 @@
+import { normalizeDomain } from "./audit";
 import { Groups, type Group, type Member } from "./Groups";
 import { RouteAudit } from "./RouteAudit";
 import { useEffect, useMemo, useState } from "react";
@@ -40,6 +41,95 @@ declare global {
     veyra_exitinfo?: () => Promise<{ ip?: string; loc?: string }>;
   }
 }
+function routeLines(rules: Rules, servers: Member[]) {
+  const lines = new Set<string>();
+  const entries = (label: string, values: string[] = [], domains = false) => {
+    for (const value of values) {
+      const item = domains ? normalizeDomain(value) : value;
+      lines.add(label + " · " + item);
+    }
+  };
+  for (const k of keys)
+    entries(fields[k], rules[k], ["proxy", "direct", "block"].includes(k));
+
+  let priority = 0;
+  for (const file of rules.lists ?? []) {
+    const label = t("Список", "List") + " · " + file.name;
+    lines.add(
+      label + " · " + (file.disabled ? t("выкл.", "off") : t("вкл.", "on")),
+    );
+    if (file.interface)
+      lines.add(label + " · #" + ++priority + " " + file.interface);
+    entries(label, file.proxy, true);
+    entries(label, file.networks);
+  }
+  const names = new Map(servers.map((s) => [s.id, s.name]));
+  rules.groups?.forEach((group, i) => {
+    const label = t("Группа", "Group") + " · " + group.name;
+    lines.add(label + " · #" + (i + 1) + " " + group.strategy);
+    if (group.reserve)
+      lines.add(label + " · " + t("Резерв", "Reserve") + " " + group.reserve);
+    entries(label + t(" · Список", " · List"), group.lists);
+    entries(
+      label + t(" · Сервер", " · Server"),
+      group.members.map(
+        (id) => (names.get(id) ?? "?") + " (" + id.slice(0, 8) + ")",
+      ),
+    );
+  });
+  if (rules.group_fail_open)
+    lines.add(t("Прямой выход при отказе групп", "Direct fallback for groups"));
+  return lines;
+}
+
+function RouteChanges({
+  saved,
+  draft,
+  servers,
+}: {
+  saved: Rules;
+  draft: Rules;
+  servers: Member[];
+}) {
+  const [preview, show] = useState<{
+    draft: Rules;
+    added: string[];
+    removed: string[];
+  }>();
+  function compare() {
+    const before = routeLines(saved, servers);
+    const after = routeLines(draft, servers);
+    show({
+      draft,
+      added: [...after].filter((line) => !before.has(line)),
+      removed: [...before].filter((line) => !after.has(line)),
+    });
+  }
+  return (
+    <section className="groups routeFile">
+      <button type="button" onClick={compare}>
+        {t("Сравнить с сохранёнными", "Compare with saved rules")}
+      </button>
+      {preview?.draft === draft && (
+        <>
+          <strong aria-live="polite">
+            {t("Добавлено", "Added")} +{preview.added.length} ·{" "}
+            {t("Удалено", "Removed")} −{preview.removed.length}
+          </strong>
+          {(preview.added.length > 0 || preview.removed.length > 0) && (
+            <pre tabIndex={0}>
+              {[
+                ...preview.removed.map((line) => "− " + line),
+                ...preview.added.map((line) => "+ " + line),
+              ].join("\n")}
+            </pre>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 export function Routes({
   routes,
   servers,
@@ -181,7 +271,9 @@ export function Routes({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        const live = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("name") === "live";
+        const live =
+          (e.nativeEvent as SubmitEvent).submitter?.getAttribute("name") ===
+          "live";
         if (
           new TextEncoder().encode(
             JSON.stringify({ action: "routes", routes: next, live }),
@@ -425,13 +517,17 @@ export function Routes({
           />
         </label>
       ))}
+      <RouteChanges saved={routes} draft={next} servers={servers} />
       <RouteAudit rules={next} pinned={pinned} />
       <button disabled={pending}>
         {t("Сохранить маршруты", "Save routes")}
       </button>{" "}
       {running && (
         <button disabled={pending} className="accent" name="live">
-          {t("Сохранить и применить без перезапуска", "Save and apply without restart")}
+          {t(
+            "Сохранить и применить без перезапуска",
+            "Save and apply without restart",
+          )}
         </button>
       )}
     </form>

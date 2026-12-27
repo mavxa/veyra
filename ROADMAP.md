@@ -21,7 +21,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [ ] Fetch HTTPS lists on a schedule, validate changes and retain last good data.
 - [ ] Add GeoIP and GeoSite databases, curated presets and automatic updates.
 - [x] Enable, edit and search individual lists.
-- [ ] Identify overlaps and preview diffs.
+- [x] Identify overlaps and preview diffs.
 
 ## v0.4.0 — Devices
 - [ ] Discover DHCP clients with name, MAC, IP and activity.
