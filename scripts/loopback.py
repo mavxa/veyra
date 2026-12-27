@@ -219,9 +219,17 @@ with tempfile.TemporaryDirectory() as tmp:
     try:
         children.append(subprocess.Popen(["xray", "run", "-config", "server.json"]))
         children.append(subprocess.Popen([cli, "run"]))
-        time.sleep(0.6)
-        assert all(p.poll() is None for p in children)
-        assert request("metrics")["running"]
+        for _ in range(50):
+            assert all(p.poll() is None for p in children)
+            if request("metrics")["running"]:
+                try:
+                    with socket.create_connection(("127.0.0.1", 10808), timeout=0.1):
+                        break
+                except OSError:
+                    pass
+            time.sleep(0.1)
+        else:
+            raise AssertionError("Xray did not become ready")
         request("routes",routes={"block":["video.example"]})
         inspected=request("rpc",payload=json.dumps({"action":"inspect","target":"sub.video.example"}))
         assert inspected["saved"]["tag"]=="block"
