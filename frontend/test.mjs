@@ -81,6 +81,9 @@ try {
               recent: true,
             },
           ],
+          profile: 0,
+          jitter: 50,
+          loss: 600,
           lan: true,
           dns: true,
           quic: false,
@@ -199,6 +202,8 @@ try {
       await page.getByLabel("Интервал проверок LAN, с").selectOption("15");
       await page.getByLabel("Проверка групп Xray").selectOption("1");
       await page.getByLabel("Удержание доступного сервера").selectOption("15");
+      await page.getByLabel("Профиль автовыбора").selectOption("5");
+      await page.getByLabel("Вес разброса, %").selectOption("150");
       await button("Сохранить настройки").click();
       await page.getByText(/Сохранено в UCI/).waitFor();
       assert.equal(

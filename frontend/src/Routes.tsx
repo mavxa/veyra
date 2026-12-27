@@ -391,7 +391,12 @@ export function Routes({
               {c.recent
                 ? t("Недавно активно", "Recently active")
                 : t("Есть аренда", "Leased")}
-              {c.bytes!=null && c.bytes>=0 && <small>{t("Текущие соединения","Tracked connections")} · {(c.bytes/1048576).toFixed(2)} MiB</small>}
+              {c.bytes != null && c.bytes >= 0 && (
+                <small>
+                  {t("Текущие соединения", "Tracked connections")} ·{" "}
+                  {(c.bytes / 1048576).toFixed(2)} MiB
+                </small>
+              )}
               <select
                 aria-label={t("Маршрут ", "Route ") + c.ip}
                 value={

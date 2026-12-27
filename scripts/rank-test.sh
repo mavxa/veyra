@@ -4,7 +4,7 @@ d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
 rank(){
  echo "$1" >"$d/history"
- result=$(echo '{"outbounds":[{"tag":"node-a"},{"tag":"node-b"}]}' | jq -r --argjson hold "${5:-300}" --argjson preferred "${4:-[]}" --slurpfile history "$d/history" --arg current a --argjson now 1000 --argjson age "$2" -f packages/rank.jq)
+ result=$(echo '{"outbounds":[{"tag":"node-a"},{"tag":"node-b"}]}' | jq -r --argjson profile "${6:-0}" --argjson hold "${5:-300}" --argjson preferred "${4:-[]}" --slurpfile history "$d/history" --arg current a --argjson now 1000 --argjson age "$2" -f packages/rank.jq)
  test "$result" = "$3"
 }
 rank '{"a":[[999,100]],"b":[[999,92]]}' 500 a
@@ -17,3 +17,7 @@ rank '{"a":[[999,200]],"b":[[998,null],[999,null]]}' 500 a '["b"]'
 rank '{"a":[[999,200]],"b":[[999,50]]}' 500 a '[]' 600
 rank '{"a":[[999,200]],"b":[[999,50]]}' 60 b '[]' 60
 rank '{"a":[[995,20],[998,null],[999,null]],"b":[[999,90]]}' 30 b '[]' 1800
+rank '{"a":[[995,20],[996,22],[997,null],[998,null],[999,20]],"b":[[999,90]]}' 30 b
+rank '{"a":[[995,20],[996,null],[997,null],[998,20],[999,20]],"b":[[999,90]]}' 30 a
+rank '{"a":[[999,200]],"b":[[999,200]]}' 500 b '["b"]' 300 4
+rank '{"a":[[998,10],[999,130]],"b":[[999,120]]}' 500 b '[]' 300 1

@@ -1,7 +1,24 @@
 import { t } from "./lang";
 import { useEffect, useState } from "react";
-export type Client = { bytes?: number; ip: string; mac: string; name: string; recent: boolean };
+export type Client = {
+  bytes?: number;
+  ip: string;
+  mac: string;
+  name: string;
+  recent: boolean;
+};
+export const profiles = [
+  t("Баланс", "Balanced"),
+  t("Игры", "Gaming"),
+  t("Стриминг", "Streaming"),
+  t("Стабильность", "Stability"),
+  t("Избранные", "Favorites"),
+  t("Свой профиль", "Custom"),
+];
 type Options = {
+  profile: number;
+  loss: number;
+  jitter: number;
   clients?: Client[];
   iface: string;
   devices?: string[];
@@ -66,8 +83,8 @@ export function Settings({
           set(response);
           note(
             t(
-              "Сохранено в UCI. Нажмите «Применить каталог» для перезапуска Veyra.",
-              "Saved to UCI. Choose Apply catalog to restart Veyra.",
+              "Сохранено в UCI. Нажмите «Применить и перезапустить» для перезапуска Veyra.",
+              "Saved to UCI. Choose Apply and restart to restart Veyra.",
             ),
           );
         } catch {
@@ -109,7 +126,7 @@ export function Settings({
             )
           : ""}
         {t(
-          "Приоритет уменьшает оценку задержки на 15% при стабильном автовыборе. Режим сохраняется сразу. Для запуска нажмите «Применить каталог». Ручное закрепление важнее автовыбора.",
+          "Приоритет уменьшает оценку задержки на 15% при стабильном автовыборе. Режим сохраняется сразу. Для запуска нажмите «Применить и перезапустить». Ручное закрепление важнее автовыбора.",
           "Stable selection discounts favorite latency by 15%. Mode saves immediately. Apply the catalog to activate it. A manual pin takes precedence.",
         )}
       </span>
@@ -170,6 +187,61 @@ export function Settings({
           "Traffic goes direct during outages. Disabling LAN leaves only local SOCKS.",
         )}
       </span>
+      <label>
+        {t("Профиль автовыбора", "Selection profile")}
+        <select
+          value={options.profile ?? 0}
+          disabled={saving || !options.stable}
+          onChange={(e) => set({ ...options, profile: Number(e.target.value) })}
+        >
+          {profiles.map((label, i) => (
+            <option key={i} value={i} disabled={i === 4 && mode !== "prefer"}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <small>
+        {
+          [
+            t(
+              "Учитывает задержку, разброс и ошибки.",
+              "Balances delay, jitter and errors.",
+            ),
+            t("Высокий штраф за скачки задержки.", "Penalizes latency spikes."),
+            t(
+              "Ошибки важнее разброса задержки. Скорость загрузки не измеряется.",
+              "Prioritizes fewer errors over jitter. No throughput test.",
+            ),
+            t("Максимальный штраф за ошибки.", "Highest penalty for failures."),
+            t(
+              "Усиливает приоритет избранных при включённом предпочтении.",
+              "Increases the bonus when Prefer favorites is active.",
+            ),
+            t("Настройте веса ниже.", "Adjust weights below."),
+          ][options.profile ?? 0]
+        }
+      </small>
+      {options.profile === 5 &&
+        (["jitter", "loss"] as const).map((k) => (
+          <label key={k}>
+            {k === "jitter"
+              ? t("Вес разброса, %", "Jitter weight, %")
+              : t("Штраф за потери, мс", "Loss penalty, ms")}
+            <select
+              value={options[k]}
+              disabled={saving || !options.stable}
+              onChange={(e) => set({ ...options, [k]: Number(e.target.value) })}
+            >
+              {(k === "jitter"
+                ? [0, 25, 50, 100, 150, 200]
+                : [300, 600, 1000, 1800, 3000]
+              ).map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+        ))}
       {(
         [
           [

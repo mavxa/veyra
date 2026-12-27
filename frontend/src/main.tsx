@@ -43,7 +43,7 @@ type State = Inspection & {
   selected: string | null;
   outbounds: number;
   routeVersion?: string;
-  remoteLists?: {name:string;hours:number;updated:number}[];
+  remoteLists?: { name: string; hours: number; updated: number }[];
   routes: Rules;
   error?: string;
 };
@@ -82,7 +82,10 @@ const tabs = [
   t("Диагностика", "Diagnostics"),
 ];
 const errors: Record<string, string> = {
-  "empty list": t("Список пуст. Предыдущий сохранён.","Empty list. Previous version retained."),
+  "empty list": t(
+    "Список пуст. Предыдущий сохранён.",
+    "Empty list. Previous version retained.",
+  ),
   "no matching favorites": t(
     "В предыдущем снимке нет однозначных совпадений. Изменения не внесены.",
     "No unique matches in the previous snapshot. Nothing changed.",
@@ -253,12 +256,33 @@ function App() {
       if (!Array.isArray(result.nodes)) throw Error();
       set(result);
       if (result.live) {
-        note(t("Применено без перезапуска. Открытые соединения сохраняют прежний маршрут.", "Applied without restart. Existing connections keep their route."));
-        void window.veyraMetrics?.().then(stats).catch(() => {});
-      } else if (action==="fetch-list" || (action==="routes" && result.live===undefined && metrics?.running)) {
-        note(t("Каталог сохранён. Для активации выберите «Сохранить и применить без перезапуска».","Catalog saved. Choose Save and apply without restart to activate."));
+        note(
+          t(
+            "Применено без перезапуска. Открытые соединения сохраняют прежний маршрут.",
+            "Applied without restart. Existing connections keep their route.",
+          ),
+        );
+        void window
+          .veyraMetrics?.()
+          .then(stats)
+          .catch(() => {});
+      } else if (
+        action === "fetch-list" ||
+        (action === "routes" && result.live === undefined && metrics?.running)
+      ) {
+        note(
+          t(
+            "Каталог сохранён. Для активации выберите «Сохранить и применить без перезапуска».",
+            "Catalog saved. Choose Save and apply without restart to activate.",
+          ),
+        );
       } else if (result.live === false) {
-        note(t("Каталог сохранён. Для активации нужен перезапуск Veyra. Он прервёт соединения.", "Catalog saved. Restart Veyra to activate changes. This interrupts connections."));
+        note(
+          t(
+            "Каталог сохранён. Для активации нужен перезапуск Veyra. Он прервёт соединения.",
+            "Catalog saved. Restart Veyra to activate changes. This interrupts connections.",
+          ),
+        );
       } else if (
         action !== "list" &&
         !(
@@ -345,8 +369,19 @@ function App() {
   const active = data.nodes.find((n) => n.id === metrics?.activeId);
   async function control(stop: boolean, node?: NodeRow | "auto") {
     if (node && metrics?.running) {
-      if (!confirm(t("Применить выбор и сохранённые маршруты для новых соединений?", "Apply selection and saved routes to new connections?"))) return;
-      await run("select", { id: node === "auto" ? "auto" : node.id, live: true });
+      if (
+        !confirm(
+          t(
+            "Применить выбор и сохранённые маршруты для новых соединений?",
+            "Apply selection and saved routes to new connections?",
+          ),
+        )
+      )
+        return;
+      await run("select", {
+        id: node === "auto" ? "auto" : node.id,
+        live: true,
+      });
       return;
     }
     const target = node === "auto" ? t("Автовыбор", "Automatic") : node?.name;
@@ -1238,7 +1273,7 @@ function App() {
                 active={active?.name}
                 lan={metrics?.mode === "active"}
               />
-              <Diagnostics running={metrics?.running} />
+              <Diagnostics nodes={data.nodes} running={metrics?.running} />
             </>
           ) : page === 3 ? (
             <Settings
@@ -1256,8 +1291,27 @@ function App() {
               routes={data.routes}
               running={!!metrics?.running}
               remote={data.remoteLists ?? []}
-              fetchList={args=>{if(confirm(t("Обновить сохранённый каталог? Несохранённые изменения маршрутов будут сброшены.","Update saved catalog? Unsaved routing edits will be discarded."))) void run("fetch-list",{...args,routeVersion:data.routeVersion})}}
-              save={(routes, live) => void run("routes", { routes, live,routeVersion:data.routeVersion })}
+              fetchList={(args) => {
+                if (
+                  confirm(
+                    t(
+                      "Обновить сохранённый каталог? Несохранённые изменения маршрутов будут сброшены.",
+                      "Update saved catalog? Unsaved routing edits will be discarded.",
+                    ),
+                  )
+                )
+                  void run("fetch-list", {
+                    ...args,
+                    routeVersion: data.routeVersion,
+                  });
+              }}
+              save={(routes, live) =>
+                void run("routes", {
+                  routes,
+                  live,
+                  routeVersion: data.routeVersion,
+                })
+              }
             />
           )}
         </fieldset>

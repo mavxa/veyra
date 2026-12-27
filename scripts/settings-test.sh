@@ -29,3 +29,6 @@ configure '.health_minutes=1 | .sweep_minutes=3 | .hold_minutes=30 | .probe_time
 for setting in health_minutes=1 sweep_minutes=3 hold_minutes=30 probe_timeout=6; do
  grep -Fxq "set veyra.main.$setting" "$UCI_BATCH"
 done
+configure '.profile=8' | jq -e '.error' >/dev/null
+configure '.profile=5 | .jitter=150 | .loss=3000' >/dev/null
+grep -Fxq "set veyra.main.loss=3000" "$UCI_BATCH"

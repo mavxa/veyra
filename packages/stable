@@ -21,14 +21,28 @@ while :; do
  old='';since=0
  if [ -s choice ];then read -r old since <choice;fi
  preferred='[]'; [ ! -s preferred.json ] || preferred=$(cat preferred.json)
- best=$(jq -r --argjson hold "$((hold*60))" --argjson preferred "$preferred" --slurpfile history history.json --arg current "$old" --argjson now "$now" --argjson age "$((now-since))" -f "$base/rank.jq" active.json) || continue
+ profile=$(uci -q get veyra.main.profile || echo 0)
+ jitter=$(uci -q get veyra.main.jitter || echo 50)
+ loss=$(uci -q get veyra.main.loss || echo 600)
+ best=$(jq -r --argjson profile "$profile" --argjson jitter "$jitter" --argjson loss "$loss" --argjson hold "$((hold*60))" --argjson preferred "$preferred" --slurpfile history history.json --arg current "$old" --argjson now "$now" --argjson age "$((now-since))" -f "$base/rank.jq" active.json) || continue
+ reason=initial
+ if [ -n "$old" ];then
+  if jq -e --arg old "$old" '.[ $old ][-2:]|all(.[1]==null)' history.json >/dev/null;then reason=failed;else reason=score;fi
+ fi
  if [ -n "$best" ];then
   if xray api bo -s 127.0.0.1:10990 -b auto "node-$best" >/dev/null;then
    [ "$old" = "$best" ] || echo "$best $now" >choice
+  else
+   reason=error
   fi
  else
   xray api bo -s 127.0.0.1:10990 -b auto -r >/dev/null || :
   rm -f choice
+ fi
+ if [ "$old" != "$best" ];then
+  [ -n "$best" ] || reason=empty
+  { tail -63 switches 2>/dev/null || :; echo "$now ${old:--} ${best:--} $reason $profile"; } >switches.tmp
+  mv switches.tmp switches
  fi
  sleep "$((sweep*60-10))"
 done

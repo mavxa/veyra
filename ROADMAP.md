@@ -37,8 +37,8 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 ## v0.6.0 — Recovery and monitoring
 - [ ] Test alternatives, switch to reserve groups, recover and log each decision.
 - [ ] Automatically roll back failed applies with independent recovery and explicit fail-open or fail-closed settings.
-- [ ] Quarantine unstable nodes temporarily and periodically retest them.
-- [ ] Add balanced, gaming, streaming, stability, favorites and custom ranking profiles.
+- [x] Quarantine unstable nodes temporarily and periodically retest them.
+- [x] Add balanced, gaming, streaming, stability, favorites and custom ranking profiles.
 - [ ] Verify firewall reloads and interface changes, support selective connection resets.
 
 ## v0.7.0 — Connections and subscriptions
@@ -51,7 +51,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 
 ## v0.8.0 — Observability
 - [ ] Check individual services through each candidate and distinguish reachability from authentication.
-- [ ] Add server selection history with reasons, failure events and switch counts.
+- [x] Add server selection history with reasons, failure events and switch counts.
 - [ ] Show hourly, daily and weekly traffic by device, server and subscription, plus latency, jitter, failures, CPU and RAM.
 - [ ] Bound RAM usage and offer optional USB persistence.
 
