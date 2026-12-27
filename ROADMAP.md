@@ -7,7 +7,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Choose least ping, random or round robin per group.
 - [ ] Add least-load selection with appropriate health measurements.
 - [x] Configure named reserve groups with automatic failover and recovery.
-- [ ] Configure fail-open or block, health intervals, timeouts and hold times.
+- [x] Configure named group fail-open or block, Xray check interval, stable pool sweep pause, request timeout and hold time.
 - [x] Compare saved and running Xray rules for domains, IPs and source devices.
 - [ ] Inspect actual egress interface and per-group live server.
 - [ ] Detect conflicting rules and support explicit ordering and interface destinations.

@@ -237,8 +237,13 @@ try {
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       );
+      const direct = page.getByLabel("Разрешить прямой выход для всех групп");
+      assert(!(await direct.isChecked()));
+      await direct.check();
+      await page.getByText(/Сайты увидят/).waitFor();
       await button("Сохранить маршруты").click();
       await page.getByRole("status").waitFor();
+      assert.equal(cli("list").routes.group_fail_open, true);
       assert.equal(cli("list").routes.groups[0].reserve, "Backup");
       assert.deepEqual(cli("list").routes.groups[1].lists, []);
       assert.equal(cli("list").routes.groups[0].strategy, "roundRobin");
