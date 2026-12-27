@@ -197,6 +197,12 @@ export function Routes({
           "LAN defaults to direct. Blocks and direct domains take priority, then device rules, groups, interfaces and the default proxy. Reserve device IPs in DHCP. Local SOCKS uses the proxy.",
         )}
       </p>
+      <small>
+        {t(
+          "example.org и *.example.org охватывают сам домен и все поддомены. Достаточно одной записи.",
+          "example.org and *.example.org cover the domain and all subdomains. One entry is enough.",
+        )}
+      </small>
       <h2>{t("Списки маршрутизации", "Routing lists")}</h2>
       <span>
         {t(

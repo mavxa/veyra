@@ -216,7 +216,7 @@ try {
       await page.getByLabel("Поиск по спискам").fill("");
       await page
         .getByLabel("Через прокси · домены и поддомены")
-        .fill("manual.example\ncdn.example.org");
+        .fill("manual.example\n*.manual.example\ncdn.example.org");
       await page.getByLabel("Блокировать · домены").fill("ads.example.org");
       await button("Добавить группу").click();
       await page.getByLabel("Название группы").fill("Media");

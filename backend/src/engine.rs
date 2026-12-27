@@ -169,6 +169,25 @@ pub struct Routes {
     pub direct: Vec<String>,
 }
 impl Routes {
+    pub fn normalize_domains(&mut self) {
+        for domains in [&mut self.proxy, &mut self.direct, &mut self.block]
+            .into_iter()
+            .chain(self.lists.iter_mut().map(|list| &mut list.proxy))
+        {
+            let mut seen = std::collections::BTreeSet::new();
+            domains.retain_mut(|d| {
+                let name = d
+                    .strip_prefix("*.")
+                    .or_else(|| d.strip_prefix('.'))
+                    .unwrap_or(d);
+                if !name.starts_with('.') {
+                    *d = name.strip_suffix('.').unwrap_or(name).to_ascii_lowercase();
+                }
+                seen.insert(d.clone())
+            });
+        }
+    }
+
     fn expanded(&self) -> Result<Self> {
         let mut r = self.clone();
         let mut names = std::collections::BTreeSet::new();

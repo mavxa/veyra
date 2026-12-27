@@ -170,3 +170,42 @@ fn recover_only_missing_stars_without_restoring_old_settings() {
         Err("state changed")
     );
 }
+
+#[test]
+fn suffix_masks_in_manual_and_file_rules() {
+    let mut c = Catalog::default();
+    c.change("add", &json!({"links":key(1)}), 1).unwrap();
+    c.change("routes",&json!({"routes":{"proxy":["*.Example.org.", "example.org"],"block":["*.ads.example.org"],"direct":["*.local.example.org"],"lists":[{"name":"work","proxy":["*.office.test"],"networks":[]}]}}),2).unwrap();
+    let (report, nodes) = c.build().unwrap();
+    assert_eq!(report["routes"]["proxy"], json!(["example.org"]));
+    let cfg = veyra::engine::config(nodes, &c.routes).unwrap();
+    for host in [
+        "example.org",
+        "a.b.example.org",
+        "*.example.org",
+        "test.office.test",
+    ] {
+        assert!(
+            veyra::inspect::inspect(&cfg, &json!({"target":host})).unwrap()["tag"]
+                .as_str()
+                .unwrap()
+                .starts_with("node-")
+        );
+    }
+    for (target, tag) in [
+        ("badexample.org", "direct"),
+        ("ads.example.org", "block"),
+        ("sub.local.example.org", "direct"),
+    ] {
+        assert_eq!(
+            veyra::inspect::inspect(&cfg, &json!({"target":target})).unwrap()["tag"],
+            tag
+        );
+    }
+    for bad in ["*", "*.*.example.org", "a*.example.org", "*..example.org"] {
+        assert!(
+            c.change("routes", &json!({"routes":{"proxy":[bad]}}), 3)
+                .is_err()
+        );
+    }
+}
