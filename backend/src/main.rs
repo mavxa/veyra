@@ -486,7 +486,21 @@ fn main() {
             })
     };
     match result {
-        Ok(v) => println!("{v}"),
+        Ok(mut v) => {
+            if matches!(action.as_str(), "list" | "rpc") && v["nodes"].is_array() {
+                let runtime = PathBuf::from(
+                    env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()),
+                );
+                if let Ok(file) = File::open(runtime.join("active.json"))
+                    && let Ok(bytes) = read(file)
+                    && let Ok(active) = serde_json::from_slice(&bytes)
+                    && let Some(delta) = metrics::pool_delta(&v, &active)
+                {
+                    v["poolDelta"] = delta;
+                }
+            }
+            println!("{v}")
+        }
         Err(e) => {
             println!("{}", json!({"error":e}));
             std::process::exit(1)

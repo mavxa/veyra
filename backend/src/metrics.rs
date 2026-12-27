@@ -81,3 +81,43 @@ fn dual_stack() {
         (7, 112)
     )
 }
+
+// A live pin intentionally leaves other outbounds resident for fast switching.
+pub fn pool_delta(report: &Value, active: &Value) -> Option<Value> {
+    use std::collections::BTreeSet;
+    if !report["selected"].is_null() {
+        return None;
+    }
+    let favorites: BTreeSet<_> = report["favorites"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let wanted: BTreeSet<_> = report["nodes"]
+        .as_array()?
+        .iter()
+        .filter(|n| n["enabled"] == true)
+        .filter_map(|n| n["id"].as_str())
+        .filter(|id| report["favoriteMode"] != "only" || favorites.contains(id))
+        .collect();
+    let loaded: BTreeSet<_> = active["outbounds"]
+        .as_array()?
+        .iter()
+        .filter_map(|n| n["tag"].as_str()?.strip_prefix("node-"))
+        .collect();
+    (wanted!=loaded).then(||json!({"loaded":loaded.len(),"added":wanted.difference(&loaded).count(),"removed":loaded.difference(&wanted).count()}))
+}
+#[test]
+fn pool_membership_not_just_size() {
+    let mut report = json!({"nodes":[{"id":"a","enabled":true},{"id":"a","enabled":true},{"id":"b","enabled":true},{"id":"c","enabled":false}],"favorites":["a","c"],"favoriteMode":"only"});
+    let active = json!({"outbounds":[{"tag":"direct"},{"tag":"node-c"}]});
+    assert_eq!(
+        pool_delta(&report, &active),
+        Some(json!({"loaded":1,"added":1,"removed":1}))
+    );
+    report["favoriteMode"] = json!("all");
+    assert_eq!(pool_delta(&report, &active).unwrap()["added"], 2);
+    report["selected"] = json!("a");
+    assert!(pool_delta(&report, &active).is_none());
+}

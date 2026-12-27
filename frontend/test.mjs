@@ -115,6 +115,8 @@ try {
         const requestLive = window.veyraRequest;
         window.veyraRequest = async (action, args) => {
           const result = await requestLive(action, args);
+          if (action === "list" && running)
+            result.poolDelta = { loaded: 2, added: 1, removed: 1 };
           if (args.live && !result.error) {
             activeId = result.selected;
             result.live = true;
@@ -154,6 +156,7 @@ try {
       await page.getByText("DE Berlin", { exact: true }).waitFor();
       const button = (name) => page.getByRole("button", { name, exact: true });
       await page.locator(".stability").first().waitFor();
+      await page.getByText(/В Xray 2 .*\+1 \/ −1/).waitFor();
       await button("Статистика").click();
       await page.getByText("↓ 2.00 MiB · ↑ 1.0 KiB").first().waitFor();
       await button("Источники").click();

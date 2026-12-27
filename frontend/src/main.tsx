@@ -44,6 +44,7 @@ type State = Inspection & {
   sources: Source[];
   selected: string | null;
   outbounds: number;
+  poolDelta?: { loaded: number; added: number; removed: number };
   routeVersion?: string;
   remoteLists?: { name: string; hours: number; updated: number }[];
   routes: Rules;
@@ -493,8 +494,10 @@ function App() {
                     ? enabledFavorites
                     : data.nodes.filter((n) => n.enabled).length) === 1)
               : m.autoPool === 1 && m.activeId === node.id))
-        )
+        ) {
+          if (!stop) set((current) => ({ ...current, poolDelta: undefined }));
           return;
+        }
       }
       note(
         t(
@@ -794,6 +797,17 @@ function App() {
                           : t("Режим неизвестен", "Unknown mode")}
                 </span>
               </div>
+              {metrics?.running && data.poolDelta && (
+                <p role="status">
+                  {t("В Xray", "In Xray")} {data.poolDelta.loaded} ·{" "}
+                  {t("в каталоге", "in catalog")} {data.outbounds} · +
+                  {data.poolDelta.added} / −{data.poolDelta.removed}.{" "}
+                  {t(
+                    "Для смены состава примените каталог в удобный момент. Перезапуск прервёт соединения.",
+                    "Apply the catalog when convenient to change the pool. Restarting interrupts connections.",
+                  )}
+                </p>
+              )}
               {metrics?.reverted && (
                 <p role="alert">
                   {t(
