@@ -206,3 +206,19 @@ fn list_groups() {
     routes.groups[0].lists.push("video".into());
     assert!(routes.validate().is_err());
 }
+
+#[test]
+fn disabled_lists_do_not_remove_manual_rules() {
+    let routes:engine::Routes=serde_json::from_value(serde_json::json!({"proxy":["own.example"],"lists":[{"name":"import","disabled":true,"proxy":["list.example","own.example"],"networks":["192.0.2.0/24"]}]})).unwrap();
+    let cfg = engine::config(vec![serde_json::json!({"tag":"node-test"})], &routes).unwrap();
+    for (target, tag) in [
+        ("own.example", "node-test"),
+        ("list.example", "direct"),
+        ("192.0.2.1", "direct"),
+    ] {
+        assert_eq!(
+            veyra::inspect::inspect(&cfg, &serde_json::json!({"target":target})).unwrap()["tag"],
+            tag
+        );
+    }
+}

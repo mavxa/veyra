@@ -108,3 +108,7 @@ Shadowsocks links support AES-128-GCM, AES-256-GCM and ChaCha20-Poly1305 without
 In Routing, add a list, create a group, select its lists and servers, save and apply. Each list has one owner. Move a group up to give it precedence for overlapping destinations. LAN order is block, direct, device overrides, ordered groups, default proxy lists and finally direct. Local SOCKS continues to use the main selection.
 
 A manual pin temporarily overrides all groups. Favorites-only restricts the available members. With no eligible members Xray blocks the group, with one it uses that server directly. Multiple members use native leastPing, random or roundRobin. The stability override and favorite discount apply only to the default balancer. Router-wide fail-open still applies if LAN interception stops.
+
+Use Diagnostics → Route inspector to compare the saved catalog and the running Xray rules. Enter either a host name or an IPv4/IPv6 address and optionally a source device IP. The result simulates LAN matching after interception. It does not resolve domains, send test traffic, or verify a particular connection. A group balancer can select different servers per connection.
+
+Use Routing to search, edit or disable an uploaded list. Disabling a list preserves its contents and group assignment. Manual duplicates remain effective. Importing Podkop again replaces same-name list contents and preserves the disabled flag.

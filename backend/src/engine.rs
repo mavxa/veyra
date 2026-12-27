@@ -144,6 +144,8 @@ pub struct Group {
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct RouteList {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
     pub name: String,
     pub proxy: Vec<String>,
     pub networks: Vec<String>,
@@ -201,10 +203,14 @@ impl Routes {
         }
         r.validate_flat()?;
         // Assigned lists are emitted once, ahead of the default proxy rules.
-        if !self.groups.is_empty() {
+        if !self.groups.is_empty() || self.lists.iter().any(|l| l.disabled) {
             r.proxy = self.proxy.clone();
             r.networks = self.networks.clone();
-            for list in self.lists.iter().filter(|l| names.contains(&l.name)) {
+            for list in self
+                .lists
+                .iter()
+                .filter(|l| !l.disabled && names.contains(&l.name))
+            {
                 r.proxy.extend_from_slice(&list.proxy);
                 r.networks.extend_from_slice(&list.networks);
             }
@@ -360,7 +366,9 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
                 json!({"balancerTag":tag})
             }
         };
-        let matching = lists.iter().filter(|l| g.lists.contains(&l.name));
+        let matching = lists
+            .iter()
+            .filter(|l| !l.disabled && g.lists.contains(&l.name));
         let domains: Vec<_> = matching
             .clone()
             .flat_map(|l| &l.proxy)
@@ -371,6 +379,7 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
             if !values.is_empty() {
                 let mut rule = target.clone();
                 rule["type"] = json!("field");
+                rule["ruleTag"] = json!(format!("{} · {key}", g.name));
                 rule[key] = json!(values);
                 rules.push(rule);
             }
