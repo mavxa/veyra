@@ -52,7 +52,17 @@ mkdir "$VEYRA_RUN/secondary"
 echo alternate >"$VEYRA_RUN/secondary/bound"
 nsenter -t "$second" -n python3 -m http.server 8081 --bind 198.51.100.2 --directory "$VEYRA_RUN/secondary" &
 http2=$!
-trap 'kill "$client" "$wan" "$http" "$second" "$http2" 2>/dev/null || true' EXIT
+nsenter -t "$second" -n ip addr add 198.51.100.4/32 dev upstream2
+nsenter -t "$second" -n python3 -c '
+import socket
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+    sock.bind(("198.51.100.4", 9998))
+    data, peer = sock.recvfrom(1024)
+    assert peer[0] == "198.51.100.3", peer
+    sock.sendto(data, peer)
+' &
+udp=$!
+trap 'kill "$client" "$wan" "$http" "$second" "$http2" "$udp" 2>/dev/null || true' EXIT
 # Both upstreams share an address, so accept replies on the secondary path.
 sysctl -qw net.ipv4.conf.alternate.rp_filter=2
 packages/network up

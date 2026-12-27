@@ -77,7 +77,7 @@ Run `bash scripts/netns.sh` with unprivileged user/network namespaces, nftables,
 
 ## Selective routing
 
-LAN traffic is classified locally by Xray TProxy. Blocked domains take priority, followed by direct domains, direct device IPv4 addresses, explicitly proxied devices, proxy suffixes and destination IP/CIDR lists. Everything else goes direct. Reserve device addresses in DHCP. Private and local destinations bypass interception. The local SOCKS endpoint is explicitly proxied and is used to measure proxy health. LAN counters include locally classified direct traffic and are not subscription usage.
+LAN traffic is classified locally by Xray TProxy. Blocked domains take priority, followed by direct domains, direct device IPv4 addresses, explicitly proxied devices, server groups, interface lists, then default proxy suffixes and destination IP/CIDR lists. Everything else goes direct. Reserve device addresses in DHCP. Private and local destinations bypass interception. The local SOCKS endpoint is explicitly proxied and is used to measure proxy health. LAN counters include locally classified direct traffic and are not subscription usage.
 
 The Podkop import button merges a snapshot of main user domains, user subnets and compatible community lists into a draft. It requires the existing Podkop UCI section, curl and sing-box for SRS conversion. Review before saving. There is no automatic list sync. Domain detection relies on HTTP Host, TLS SNI and QUIC sniffing. Hidden names, including ECH, may require IP rules. This is not FakeIP DNS. Never start both LAN interceptors.
 
@@ -105,7 +105,7 @@ Shadowsocks links support AES-128-GCM, AES-256-GCM and ChaCha20-Poly1305 without
 
 ### Server groups
 
-In Routing, add a list, create a group, select its lists and servers, save and apply. Each list has one owner. Move a group up to give it precedence for overlapping destinations. LAN order is block, direct, device overrides, ordered groups, default proxy lists and finally direct. Local SOCKS continues to use the main selection.
+In Routing, add a list, create a group, select its lists and servers, save and apply. Each list has one owner. Move a group up to give it precedence for overlapping destinations. LAN order is block, direct, device overrides, ordered groups, ordered interface lists, default proxy lists and finally direct. Local SOCKS continues to use the main selection.
 
 A manual pin temporarily overrides all groups. Favorites-only restricts the available members. By default, without a reserve, Xray blocks a group with no eligible members and uses a single member directly. Multiple members use native leastPing, leastLoad, random or roundRobin. With the standard Xray observatory, leastLoad randomly distributes new connections among up to two healthy nodes with the lowest observed delay. It does not measure remote CPU or available bandwidth. The stability override and favorite discount apply only to the default balancer. Router-wide fail-open still applies if LAN interception stops.
 
@@ -125,4 +125,10 @@ In Routing, choose **Check overlaps** before saving. The browser checks the draf
 
 The audit flags devices in both direct and proxy lists. It compares source addresses separately from destinations. Use the inspector for an individual device and target combination. A pin temporarily ignores group order. Backend validation still runs on save.
 
-Use Routing to search, edit or disable an uploaded list. Disabling a list preserves its contents and group assignment. Manual duplicates remain effective. Importing Podkop again replaces same-name list contents and preserves the disabled flag.
+Use Routing to search, edit or disable an uploaded list. Disabling a list preserves its contents and group assignment. Manual duplicates remain effective. Importing Podkop again replaces same-name list contents and preserves the disabled flag, interface binding and list order.
+
+### Interface routing
+
+In Routing, expand an uploaded list and choose a Linux network device under List destination. Assign either a server group or an interface. The selector excludes loopback and the configured LAN device. Choose an existing routed device such as a configured WireGuard tunnel. Veyra does not create interfaces, routes, firewall permissions or DNS policies. Selecting a physical WAN sends matching connections outside the proxy. The router must already have working routes for that device and accept replies on it.
+
+Use Move up/down to resolve overlapping interface lists. Pins override server groups only. The inspector reports the configured binding, not observed packets. Missing devices retain their assignment. During active interception, a failed bind does not select another proxy. If the LAN guard disables interception, ordinary system routing applies. Test in isolation with `bash scripts/netns.sh` after a debug build and with Xray on PATH.
