@@ -32,7 +32,8 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 ## v0.5.0 — DNS
 - [ ] Configure DNS, DoH and DoT with bootstrap, cache and health checks.
 - [ ] Assign resolvers to groups and integrate AdGuard Home.
-- [ ] Match DNS answers to routes with TTL expiry, handle shared addresses and test HTTP, TLS and QUIC detection.
+- [x] Verify HTTP Host, TLS and QUIC SNI selection for two domains sharing a WAN IP in netns.
+- [ ] Match DNS answers to routes with TTL expiry and shared-address handling.
 - [x] Inspect dnsmasq counters, LAN DNS and AdGuard Home process status on demand.
 - [ ] Offer opt-in redacted query history.
 

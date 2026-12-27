@@ -129,9 +129,12 @@ with tempfile.TemporaryDirectory() as tmp:
             sock.bind((address, port))
 
             def echo():
-                data, peer = sock.recvfrom(1024)
-                sock.sendto(data, peer)
-                sock.close()
+                while True:
+                    data, peer = sock.recvfrom(4096)
+                    if data == b"veyra":
+                        sock.sendto(data, peer)
+                        sock.close()
+                        return
 
             threading.Thread(target=echo, daemon=True).start()
 
@@ -272,6 +275,32 @@ with tempfile.TemporaryDirectory() as tmp:
                 status=subprocess.check_output(["nsenter","-t",client,"-n","--","curl","-qsS","--noproxy","*","--max-time","5","-o","/dev/null","-w","%{http_code}","--resolve",f"{host}:8081:198.51.100.2",f"http://{host}:8081/"])
                 assert status==expected,(host,status)
             print("Selective domain and unlisted direct route OK")
+            # Count direct handshakes at the WAN boundary. No TLS server needed.
+            assert os.readlink("/proc/self/ns/net") == os.environ["VEYRA_TEST_NS"]
+            subprocess.run(["nft","-f","-"],input=b"""
+table inet handshake {
+ chain out {
+  type filter hook output priority filter; policy accept;
+  ip daddr 198.51.100.2 th dport 443 counter
+ }
+}
+""",check=True)
+            def direct_packets():
+                report=json.loads(subprocess.check_output(["nft","-j","list","chain","inet","handshake","out"]))
+                return next(e["counter"]["packets"] for r in report["nftables"] if "rule" in r for e in r["rule"]["expr"] if "counter" in e)
+            def sent():
+                return request("usage")["periods"][1][one["nodes"][0]["id"]][0]
+            options=["--http1.1"]
+            if b"HTTP3" in subprocess.check_output(["curl","-V"]):
+                options.append("--http3-only")
+            for option in options:
+                for host,proxy in [("news.example",False),("sub.video.example",True)]:
+                    before,up=direct_packets(),sent()
+                    subprocess.run(["nsenter","-t",client,"-n","--","curl","-qs",option,"--noproxy","*","--max-time","2","--resolve",f"{host}:443:198.51.100.2",f"https://{host}/"],stdout=subprocess.DEVNULL)
+                    time.sleep(.15)
+                    assert (direct_packets()>before)==(not proxy),(option,host,"direct")
+                    assert (sent()>up)==proxy,(option,host,"proxy")
+                print("Selective SNI",option,"OK")
             def bound(host):
                 return subprocess.run(["nsenter","-t",client,"-n","--","curl","-qs","--noproxy","*","--max-time","2","-o","/dev/null","-w","%{http_code}","--resolve",f"{host}:8081:198.51.100.2",f"http://{host}:8081/bound"], capture_output=True).stdout
             assert bound("news.example")==b"404"
