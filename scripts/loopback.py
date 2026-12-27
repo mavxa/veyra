@@ -368,7 +368,7 @@ table inet handshake {
                     "-c",
                     """
 import socket
-for host,port in [("192.0.2.1",9999), ("198.51.100.4",9998)]:
+for host,port in [("198.51.100.2",30120),("192.0.2.1",9999), ("198.51.100.4",9998)]:
  with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
     sock.settimeout(4)
     sock.connect((host,port))

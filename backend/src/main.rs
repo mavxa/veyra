@@ -1,3 +1,4 @@
+mod filter;
 mod metrics;
 mod usage;
 use serde_json::{Value as V, json};
@@ -82,7 +83,7 @@ fn reload_routing(
     if active["api"]["listen"] != endpoint {
         return Err("no control API");
     }
-    let apply = |routing: &V| -> Result<()> {
+    let update = |routing: &V| -> Result<()> {
         let name = "routing-update.json";
         save(
             &dir,
@@ -102,6 +103,19 @@ fn reload_routing(
             Err("reload")
         }
     };
+    let apply = |routing: &V, old: &V| -> Result<()> {
+        if !dir.join("hybrid").exists() {
+            return update(routing);
+        }
+        let next = filter::render(routing)?;
+        let prior = filter::render(old)?;
+        update(routing)?;
+        if next != prior && filter::apply(&next).is_err() {
+            update(old)?;
+            return Err("filter");
+        }
+        Ok(())
+    };
     // The guard must confirm the same generation it actually tested.
     let pending = dir.join("routing.pending");
     let fallback = dir.join("routing.previous");
@@ -119,9 +133,9 @@ fn reload_routing(
         let mut restored = active.clone();
         restored["routing"] = routing;
         let bytes = serde_json::to_vec(&restored).map_err(|_| "encode")?;
-        apply(&restored["routing"])?;
+        apply(&restored["routing"], &active["routing"])?;
         if save(&dir, "active.json", &bytes).is_err() {
-            apply(&active["routing"])?;
+            apply(&active["routing"], &restored["routing"])?;
             return Err("rollback");
         }
         fs::remove_file(pending).map_err(|_| "rollback")?;
@@ -173,7 +187,7 @@ fn reload_routing(
     let previous = active["routing"].take();
     active["routing"] = config["routing"].clone();
     let bytes = serde_json::to_vec(&active).map_err(|_| "encode")?;
-    if apply(&active["routing"])
+    if apply(&active["routing"], &previous)
         .and_then(|_| save(&dir, "active.json", &bytes))
         .and_then(|_| {
             if guarded {
@@ -189,7 +203,7 @@ fn reload_routing(
         })
         .is_err()
     {
-        apply(&previous)?;
+        apply(&previous, &active["routing"])?;
         active["routing"] = previous;
         save(
             &dir,
@@ -463,6 +477,16 @@ fn rpc(input: &V) -> Result<V> {
 }
 fn main() {
     let action = env::args().nth(1).unwrap_or_default();
+    if action == "filter" {
+        match read(std::io::stdin())
+            .and_then(|b| serde_json::from_slice::<V>(&b).map_err(|_| "config"))
+            .and_then(|v| filter::render(&v["routing"]))
+        {
+            Ok(batch) => print!("{batch}"),
+            Err(_) => std::process::exit(1),
+        }
+        return;
+    }
     if action == "metrics" {
         let dir =
             PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));

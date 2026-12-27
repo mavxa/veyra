@@ -188,6 +188,17 @@ with tempfile.TemporaryDirectory() as d:
                     assert live["resolved"] == ("direct" if direct else "block"), live
                 print("outage", outage, "via", r.stdout or "blocked")
 
+            # Exercise the same classifier refresh as a live TProxy instance.
+            sp.run(["nft","-f","-"],input=b"add table inet veyra\nadd chain inet veyra classify\n",check=True)
+            pathlib.Path("run/hybrid").touch()
+            def classifier():
+                return sp.check_output(["nft","list","chain","inet","veyra","classify"])
+            assert call("routes",routes=dict(networks=["198.51.100.0/24"]),live=True)["live"]
+            assert b"198.51.100.0/24" in classifier()
+            assert call("guard-result",token=pathlib.Path("run/routing.pending").read_text(),ok=False)["ok"]
+            assert b"198.51.100.0/24" not in classifier() and b"443" in classifier()
+            assert call("routes",routes=dict(lists=lists,groups=groups,group_fail_open=direct),live=True)["live"]
+            print("Hybrid filter live reload and rollback OK")
             request = [*r.args, "--max-time", "6"]
 
             with socket.create_connection(("127.0.0.1", 10810), timeout=15) as sock:
@@ -224,7 +235,7 @@ with tempfile.TemporaryDirectory() as d:
             pathlib.Path("hosts").write_text("1.1.1.1 lists.example\n")
             sp.run(["mount", "--bind", "hosts", "/etc/hosts"], check=True)
             pathlib.Path("curl").write_text("#!/bin/sh\ncat >/dev/null\nprintf '%s\\n200:\\n' \"$BODY\"\n")
-            pathlib.Path("nft").write_text("#!/bin/sh\necho expires\n")
+            pathlib.Path("nft").write_text("#!/bin/sh\nif [ \"$1\" = list ]; then echo expires; else exec "+sp.check_output(["which","nft"],text=True).strip()+" \"$@\"; fi\n")
             for tool in ["curl", "nft"]:
                 pathlib.Path(tool).chmod(0o700)
             pathlib.Path("run/health").write_text("active")

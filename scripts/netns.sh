@@ -67,6 +67,24 @@ trap 'kill "$client" "$wan" "$http" "$second" "$http2" "$udp" 2>/dev/null || tru
 sysctl -qw net.ipv4.conf.alternate.rp_filter=2
 # Ignore the TProxy destination mark during reverse path checks in this lab.
 sysctl -qw net.ipv4.conf.all.src_valid_mark=0
+# Routed game traffic must keep the original client address even without Xray.
+sysctl -qw net.ipv4.ip_forward=1
+nsenter -t "$wan" -n ip route add 10.77.0.0/24 via 198.51.100.1
+nsenter -t "$wan" -n python3 -c '
+import socket
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+    sock.bind(("198.51.100.2", 30120))
+    for _ in range(2):
+        data, peer = sock.recvfrom(1024)
+        assert peer[0] == "10.77.0.2", peer
+        sock.sendto(data, peer)
+' &
+game=$!
+trap 'kill "$client" "$wan" "$http" "$second" "$http2" "$udp" "$game" 2>/dev/null || true' EXIT
+export PATH="$PWD/backend/target/debug:$VEYRA_RUN:$PATH"
+printf '%s\n' '#!/bin/sh' 'test "$3" = veyra.main.hybrid && echo 1' >"$VEYRA_RUN/uci"
+chmod +x "$VEYRA_RUN/uci"
+echo '{"routing":{"rules":[{"domain":["domain:video.example"]},{"ip":["192.0.2.1/32","2001:db8::1","198.51.100.4/30"]}]}}' >"$VEYRA_RUN/active.json"
 packages/network up
 # Simulate a separate fw4 table replacement and LAN carrier loss.
 nft add table inet fw4
@@ -87,6 +105,14 @@ done
 kill "$dns"
 echo DNS redirect OK
 VEYRA_TEST_NS=$(readlink /proc/self/ns/net) VEYRA_TEST_CLIENT="$client" python3 scripts/loopback.py
+peer python3 -c '
+import socket
+s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+s.settimeout(2)
+s.sendto(b"direct", ("198.51.100.2",30120))
+assert s.recv(64)==b"direct"
+print("Direct UDP after Xray exit OK")
+'
 peer curl -q --noproxy '*' -s --max-time 1 http://192.0.2.1/ && exit 1
 nft list chain inet veyra proxy
 packages/network down

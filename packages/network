@@ -13,7 +13,7 @@ down(){
   ip "-$family" rule del pref "$table" fwmark "$mark" table "$table" 2>/dev/null || :
   ip "-$family" route del local default dev lo table "$table" 2>/dev/null || :
  done
- rm -f "$run/owned"
+ rm -f "$run/owned" "$run/hybrid"
 }
 renew(){
  nft -f - <<RULES
@@ -60,6 +60,7 @@ table inet veyra {
   type filter hook prerouting priority mangle - 1; policy accept;
   iifname @live jump proxy
  }
+ chain classify { }
  chain proxy {
   meta mark != 0 return
   fib daddr type local return
@@ -67,11 +68,18 @@ table inet veyra {
   ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } return
   $ntp
   $quic
+  jump classify
   meta nfproto ipv4 meta l4proto { tcp, udp } counter tproxy ip to $VEYRA_TPROXY_BIND:12345 meta mark set $mark accept
   $v6
  }
 }
 RULES
+if [ "$(uci -q get veyra.main.hybrid || :)" = 1 ];then
+ veyra filter <"$run/active.json" >>"$run/rules.nft"
+ touch "$run/hybrid"
+else
+ rm -f "$run/hybrid"
+fi
 nft -c -f "$run/rules.nft"
 echo "$families" >"$run/owned"
 trap down EXIT
