@@ -136,6 +136,8 @@ pub fn outbound(u: &Url, tag: &str) -> Result<V> {
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Group {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reserve: Option<String>,
     pub name: String,
     pub members: Vec<String>,
     pub lists: Vec<String>,
@@ -194,7 +196,17 @@ impl Routes {
                 || g.members
                     .iter()
                     .any(|id| id.len() != 24 || !id.bytes().all(|c| c.is_ascii_hexdigit()))
-                || g.lists.is_empty()
+                || (g.lists.is_empty()
+                    && !self
+                        .groups
+                        .iter()
+                        .any(|other| other.reserve.as_ref() == Some(&g.name)))
+                || g.reserve.as_ref().is_some_and(|name| {
+                    !self
+                        .groups
+                        .iter()
+                        .any(|other| &other.name == name && other.reserve.is_none())
+                })
                 || g.lists.iter().any(|name| !names.remove(name))
                 || !matches!(g.strategy.as_str(), "leastPing" | "random" | "roundRobin")
             {
@@ -350,19 +362,53 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
     }
     let available: std::collections::BTreeSet<_> =
         nodes.iter().filter_map(|n| n["tag"].as_str()).collect();
-    for (index, g) in routes.groups.iter().enumerate() {
-        let tags: std::collections::BTreeSet<_> = g
+    let members = |group: &Group| {
+        group
             .members
             .iter()
             .map(|id| format!("node-{id}"))
             .filter(|t| available.contains(t.as_str()))
-            .collect();
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    let mut reserves = std::collections::BTreeMap::new();
+    for (index, g) in routes.groups.iter().enumerate() {
+        if !routes
+            .groups
+            .iter()
+            .any(|primary| primary.reserve.as_ref() == Some(&g.name))
+        {
+            continue;
+        }
+        let tags = members(g);
+        let tag = match tags.len() {
+            0 => "block".to_owned(),
+            1 => tags.first().unwrap().clone(),
+            _ => {
+                // Xray fallbackTag accepts an outbound. Re-enter routing before LAN rules for a reserve balancer.
+                let tag = format!("reserve-{index}");
+                cfg["outbounds"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"tag":tag,"protocol":"loopback","settings":{"inboundTag":tag}}));
+                rules.insert(0,json!({"type":"field","inboundTag":[tag],"balancerTag":format!("group-{index}")}));
+                tag
+            }
+        };
+        reserves.insert(&g.name, tag);
+    }
+    for (index, g) in routes.groups.iter().enumerate() {
+        let tags = members(g);
+        let fallback = g
+            .reserve
+            .as_ref()
+            .and_then(|name| reserves.get(name))
+            .map_or("block", String::as_str);
         let target = match tags.len() {
-            0 => json!({"outboundTag":"block"}),
-            1 => json!({"outboundTag":tags.first()}),
+            0 => json!({"outboundTag":fallback}),
+            1 if g.reserve.is_none() || nodes.len() == 1 => json!({"outboundTag":tags.first()}),
             _ => {
                 let tag = format!("group-{index}");
-                cfg["routing"]["balancers"].as_array_mut().ok_or("invalid group")?.push(json!({"tag":tag,"selector":tags,"strategy":{"type":g.strategy},"fallbackTag":"block"}));
+                cfg["routing"]["balancers"].as_array_mut().ok_or("invalid group")?.push(json!({"tag":tag,"selector":tags,"strategy":{"type":g.strategy},"fallbackTag":fallback}));
                 json!({"balancerTag":tag})
             }
         };
