@@ -161,3 +161,9 @@ Open Services → Veyra over HTTPS. Keep an independent SSH session and a privat
 - Device selectors match the whole source address or subnet independently of list destinations. Global block and direct domains win. Only RFC1918 and ULA source ranges are supported. Reserve DHCP addresses. Device byte counts cover current tracked connections where conntrack accounting is available, not billing totals.
 - Stable selection checks the last five probes. After two consecutive failures the selector requires two successes to recover while the failures remain in that window. Xray may still choose a node independently when no override is available. The favorites profile requires Prefer favorites. Streaming penalizes failures without testing bandwidth. Diagnostics retains 64 automatic selection events in RAM.
 - Service checks issue HTTPS HEAD requests in batches of up to five. HTTP status only describes the requested endpoint. No user login or media playback is tested. These requests do not feed the latency ranking.
+
+## Guarded live updates
+
+The LAN guard keeps the last running routing table in RAM until a DNS (if enabled) and HTTPS probe succeeds after a live switch. Repeated probe failures request a restore of that table before the normal direct fallback. A generation check discards stale results. A restored runtime leaves the saved catalog intact for review. This covers compatible live route changes only, not service restarts, invalid external dependencies or every individual destination.
+
+Automatic activation of scheduled HTTPS list updates is off by default. When enabled in Settings, it requires active LAN interception, the control API, matching pre-update routing and compatible loaded nodes. The same guard checks the result. A mismatch leaves changes saved for review. Subscription pool changes still require explicit application.

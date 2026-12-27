@@ -16,6 +16,7 @@ export const profiles = [
   t("Свой профиль", "Custom"),
 ];
 type Options = {
+  auto_lists?:boolean;
   profile: number;
   loss: number;
   jitter: number;
@@ -137,6 +138,7 @@ export function Settings({
       </span>
       {(
         [
+          ["auto_lists",t("Применять проверенные HTTPS-списки по расписанию без перезапуска","Apply validated scheduled HTTPS lists without restart")],
           ["stable", t("Стабильный автовыбор", "Stable automatic selection")],
           [
             "lan",
@@ -175,7 +177,7 @@ export function Settings({
               (key === "stable" && mode === "prefer" && options.stable) ||
               (key !== "lan" && key !== "stable" && !options.lan)
             }
-            checked={options[key]}
+            checked={!!options[key]}
             onChange={(e) => set({ ...options, [key]: e.target.checked })}
           />
         </label>

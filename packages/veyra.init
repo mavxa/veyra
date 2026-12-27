@@ -44,7 +44,7 @@ start_service() {
         procd_close_instance
     fi
     procd_open_instance refresh
-    procd_set_param command /bin/sh -c 'while sleep 900; do /usr/bin/veyra due >/dev/null; done'
+    procd_set_param command /bin/sh -c 'while sleep 900; do VEYRA_AUTO_LISTS="$(uci -q get veyra.main.auto_lists)" /usr/bin/veyra due >/dev/null; done'
     procd_set_param respawn
     procd_close_instance
 }

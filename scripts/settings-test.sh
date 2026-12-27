@@ -32,3 +32,6 @@ done
 configure '.profile=8' | jq -e '.error' >/dev/null
 configure '.profile=5 | .jitter=150 | .loss=3000' >/dev/null
 grep -Fxq "set veyra.main.loss=3000" "$UCI_BATCH"
+configure '.auto_lists="yes"' | jq -e '.error' >/dev/null
+configure '.auto_lists=true' >/dev/null
+grep -Fxq 'set veyra.main.auto_lists=1' "$UCI_BATCH"

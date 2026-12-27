@@ -47,7 +47,9 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [ ] Expose advanced transport options, mux, TLS fingerprints, fragmentation and noise controls where supported.
 - [x] Add per-feed User-Agent and HWID, QR import, backups and preview of additions, changes and removals.
 - [x] Preserve favorites across credential rotation and recover missing stars from the previous snapshot.
-- [ ] Safely auto-apply verified updates.
+- [x] Opt in to guarded live application of validated scheduled HTTPS lists.
+- [ ] Verify and auto-apply subscription pool changes without interrupting existing flows.
+- [x] Restore previous live routing on failed guard checks after a hot switch.
 
 ## v0.8.0 — Observability
 - [x] Check individual services through each candidate and distinguish reachability from authentication.

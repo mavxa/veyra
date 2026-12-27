@@ -56,9 +56,14 @@ fn check(config: &V) -> Result<()> {
     }
     Ok(())
 }
-fn reload_routing(config: &V) -> Result<()> {
+fn reload_routing(
+    config: Option<&V>,
+    guard: Option<(&str, bool)>,
+    expected: Option<&V>,
+) -> Result<()> {
     let dir = PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
-    if metrics::read(&dir)["running"] != true {
+    let health = metrics::read(&dir);
+    if health["running"] != true {
         return Err("stopped");
     }
     let mut active: V = serde_json::from_slice(&read(
@@ -68,6 +73,60 @@ fn reload_routing(config: &V) -> Result<()> {
     let endpoint = "127.0.0.1:10990";
     if active["api"]["listen"] != endpoint {
         return Err("no control API");
+    }
+    let apply = |routing: &V| -> Result<()> {
+        let name = "routing-update.json";
+        save(
+            &dir,
+            name,
+            &serde_json::to_vec(&json!({"routing":routing})).map_err(|_| "encode")?,
+        )?;
+        let status = Command::new("xray")
+            .args(["api", "adrules", "-s", endpoint, "-t", "2"])
+            .arg(dir.join(name))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        let _ = fs::remove_file(dir.join(name));
+        if status.is_ok_and(|s| s.success()) {
+            Ok(())
+        } else {
+            Err("reload")
+        }
+    };
+    // The guard must confirm the same generation it actually tested.
+    let pending = dir.join("routing.pending");
+    let fallback = dir.join("routing.previous");
+    if let Some((token, ok)) = guard {
+        if token.is_empty() || fs::read_to_string(&pending).as_deref().ok() != Some(token) {
+            return Err("stale check");
+        }
+        if ok {
+            fs::remove_file(pending).map_err(|_| "confirm")?;
+            let _ = fs::remove_file(fallback);
+            return Ok(());
+        }
+        let bytes = read(File::open(fallback).map_err(|_| "no rollback")?)?;
+        let routing: V = serde_json::from_slice(&bytes).map_err(|_| "rollback")?;
+        let mut restored = active.clone();
+        restored["routing"] = routing;
+        let bytes = serde_json::to_vec(&restored).map_err(|_| "encode")?;
+        apply(&restored["routing"])?;
+        if save(&dir, "active.json", &bytes).is_err() {
+            apply(&active["routing"])?;
+            return Err("rollback");
+        }
+        fs::remove_file(pending).map_err(|_| "rollback")?;
+        save(&dir, "routing.reverted", b"1")?;
+        return Ok(());
+    }
+    let config = config.ok_or("config")?;
+    if let Some(expected) = expected
+        && (health["mode"] != "active"
+            || health["reverted"] == true
+            || &active["routing"] != expected)
+    {
+        return Err("unapplied changes");
     }
     let loaded: std::collections::BTreeMap<_, _> = active["outbounds"]
         .as_array()
@@ -90,36 +149,48 @@ fn reload_routing(config: &V) -> Result<()> {
     {
         return Err("outbounds changed");
     }
-    let apply = |routing: &V| -> Result<()> {
-        let name = "routing-update.json";
+    if config["routing"] == active["routing"] {
+        return Ok(());
+    }
+    let guarded = active["inbounds"]
+        .as_array()
+        .is_some_and(|v| v.iter().any(|i| i["tag"] == "lan"));
+    if guarded && !pending.exists() {
         save(
             &dir,
-            name,
-            &serde_json::to_vec(&json!({"routing":routing})).map_err(|_| "encode")?,
+            "routing.previous",
+            &serde_json::to_vec(&active["routing"]).map_err(|_| "encode")?,
         )?;
-        let status = Command::new("xray")
-            .args(["api", "adrules", "-s", endpoint, "-t", "2"])
-            .arg(dir.join(name))
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-        let _ = fs::remove_file(dir.join(name));
-        if status.is_ok_and(|s| s.success()) {
-            Ok(())
-        } else {
-            Err("reload")
-        }
-    };
+    }
     let previous = active["routing"].take();
     active["routing"] = config["routing"].clone();
     let bytes = serde_json::to_vec(&active).map_err(|_| "encode")?;
     if apply(&active["routing"])
         .and_then(|_| save(&dir, "active.json", &bytes))
+        .and_then(|_| {
+            if guarded {
+                let token = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_err(|_| "time")?
+                    .as_nanos()
+                    .to_string();
+                save(&dir, "routing.pending", token.as_bytes())
+            } else {
+                Ok(())
+            }
+        })
         .is_err()
     {
         apply(&previous)?;
+        active["routing"] = previous;
+        save(
+            &dir,
+            "active.json",
+            &serde_json::to_vec(&active).map_err(|_| "encode")?,
+        )?;
         return Err("reload");
     }
+    let _ = fs::remove_file(dir.join("routing.reverted"));
     Ok(())
 }
 fn execute(action: &str, r: &V) -> Result<V> {
@@ -142,6 +213,17 @@ fn execute(action: &str, r: &V) -> Result<V> {
         return Err("private directory required");
     }
     lock.try_lock().map_err(|_| "busy")?;
+    if action == "guard-result" {
+        reload_routing(
+            None,
+            Some((
+                r["token"].as_str().ok_or("token")?,
+                r["ok"].as_bool().ok_or("check")?,
+            )),
+            None,
+        )?;
+        return Ok(json!({"ok":true}));
+    }
     let current = dir.join("catalog.json");
     let original = match File::open(&current) {
         Ok(f) => Some(read(f)?),
@@ -157,6 +239,7 @@ fn execute(action: &str, r: &V) -> Result<V> {
         .duration_since(UNIX_EPOCH)
         .map_err(|_| "time")?
         .as_secs();
+    let mut before = None;
     match action {
         // Private CLI only. Never return credentials through rpc().
         "probe-pool" => return catalog.probe_pool(),
@@ -215,6 +298,17 @@ fn execute(action: &str, r: &V) -> Result<V> {
             }
             if matches!(action, "subscribe" | "refresh" | "fetch-list") {
                 lock.unlock().map_err(|_| "lock")?;
+            }
+            if action == "fetch-list"
+                && r["scheduled"] == true
+                && env::var("VEYRA_AUTO_LISTS").as_deref() == Ok("1")
+            {
+                let (old, nodes) = catalog.build()?;
+                let mut routes = catalog.routes.clone();
+                if !old["selected"].is_null() {
+                    routes.groups.clear()
+                }
+                before = Some(engine::config(nodes, &routes)?["routing"].take());
             }
             catalog.change(action, r, now)?;
             if matches!(action, "subscribe" | "refresh" | "fetch-list") {
@@ -287,6 +381,9 @@ fn execute(action: &str, r: &V) -> Result<V> {
             "active.json",
             &serde_json::to_vec(&config).map_err(|_| "config")?,
         )?;
+        for file in ["routing.pending", "routing.previous", "routing.reverted"] {
+            let _ = fs::remove_file(runtime.join(file));
+        }
         let preferred = if report["favoriteMode"] == "prefer" {
             report["favorites"].clone()
         } else {
@@ -314,8 +411,10 @@ fn execute(action: &str, r: &V) -> Result<V> {
             save(&dir, "catalog.json", &bytes)?;
             lock.sync_all().map_err(|_| "sync")?;
         }
-        if r["live"] == true && matches!(action, "routes" | "select") {
-            report["live"] = json!(reload_routing(&config).is_ok());
+        if before.is_some() {
+            report["live"] = json!(reload_routing(Some(&config), None, before.as_ref()).is_ok());
+        } else if r["live"] == true && matches!(action, "routes" | "select") {
+            report["live"] = json!(reload_routing(Some(&config), None, None).is_ok());
         }
     }
     Ok(report)

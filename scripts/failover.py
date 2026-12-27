@@ -8,15 +8,17 @@ if len(sys.argv) == 1:
         "unshare",
         [
             "unshare",
-            "-Urn",
+            "-Urnm",
             "--",
             sys.executable,
             __file__,
             os.readlink("/proc/self/ns/net"),
+            os.readlink("/proc/self/ns/mnt"),
         ],
     )
 if (
     sys.argv[1] == os.readlink("/proc/self/ns/net")
+    or sys.argv[2] == os.readlink("/proc/self/ns/mnt")
     or sp.check_output(["ip", "-o", "link"]).count(b"\n") != 1
 ):
     raise RuntimeError("expected isolated namespace")
@@ -26,7 +28,9 @@ cli = pathlib.Path(__file__).resolve().parents[1] / "backend/target/debug/veyra"
 
 
 def call(cmd, **args):
-    return json.loads(sp.check_output([cli, cmd], input=json.dumps(args), text=True))
+    result = sp.run([cli,cmd], input=json.dumps(args), text=True, stdout=sp.PIPE)
+    assert result.returncode == 0, (cmd, json.loads(result.stdout).get("error"))
+    return json.loads(result.stdout)
 
 
 @contextmanager
@@ -134,6 +138,7 @@ with tempfile.TemporaryDirectory() as d:
             probeURL="http://1.1.1.1/health", probeInterval="1s", enableConcurrency=True
         )
 
+        pathlib.Path("run/active.json").write_text(json.dumps(c))
         pathlib.Path("test.json").write_text(json.dumps(c))
         with run("xray", "run", "-config", "test.json") as client:
             pathlib.Path("run/pid").write_text(str(client.pid))
@@ -194,6 +199,15 @@ with tempfile.TemporaryDirectory() as d:
                 time.sleep(0.2)
                 assert call("select", id=rows[1]["id"], live=True)["live"]
                 assert sp.check_output(request) == b"18082"
+                pending = pathlib.Path("run/routing.pending")
+                token = pending.read_text()
+                assert call("guard-result",token=token,ok=False)["ok"]
+                assert call("metrics")["reverted"]
+                assert sp.check_output(request) == b"18081"
+                assert call("select", id=rows[1]["id"], live=True)["live"]
+                assert pending.read_text() != token
+                assert call("guard-result",token=pending.read_text(),ok=True)["ok"]
+                assert not pending.exists()
                 assert call("select", id="auto", live=True)["live"]
                 assert sp.check_output(request) == b"18081"
                 assert call("routes", routes=dict(direct=["*.first.example"]), live=True)["live"]
@@ -203,3 +217,30 @@ with tempfile.TemporaryDirectory() as d:
                 print("live pin, auto, routes and direct stream OK")
             assert not call("routes", routes=dict(lists=[dict(name="vpn", proxy=["first.example"], networks=[], interface="wg0")]), live=True)["live"]
             assert sp.check_output(request) == b"18080"
+
+            # Fixture tools and hostname exist only in the isolated lab.
+            pathlib.Path("nsswitch").write_text("hosts: files\n")
+            sp.run(["mount", "--bind", "nsswitch", "/etc/nsswitch.conf"], check=True)
+            pathlib.Path("hosts").write_text("1.1.1.1 lists.example\n")
+            sp.run(["mount", "--bind", "hosts", "/etc/hosts"], check=True)
+            pathlib.Path("curl").write_text("#!/bin/sh\ncat >/dev/null\nprintf '%s\\n200:\\n' \"$BODY\"\n")
+            pathlib.Path("nft").write_text("#!/bin/sh\necho expires\n")
+            for tool in ["curl", "nft"]:
+                pathlib.Path(tool).chmod(0o700)
+            pathlib.Path("run/health").write_text("active")
+            os.environ.update(PATH=d+":"+os.environ["PATH"], BODY="old.example", VEYRA_AUTO_LISTS="1")
+            call("routes",routes={})
+            call("fetch-list",name="demo",url="https://lists.example/feed",hours=1)
+            assert call("routes",routes=call("list")["routes"],live=True)["live"]
+            call("guard-result",token=pending.read_text(),ok=True)
+            db=pathlib.Path("db/catalog.json")
+            for body, failures in [("<html>",1),("new.example",0)]:
+                state=json.loads(db.read_text())
+                state["remote_lists"]["demo"]["updated"]=1
+                db.write_text(json.dumps(state))
+                os.environ["BODY"]=body
+                assert call("due")["failed"]==failures
+                domain="old.example" if failures else "new.example"
+                result=call("inspect",target=domain)
+                assert result["active"]["tag"]==result["saved"]["tag"]=="auto"
+            print("scheduled list validation and live update OK")

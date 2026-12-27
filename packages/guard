@@ -23,13 +23,22 @@ limit=$(uci -q get veyra.main.failures || :)
 case "$limit" in 2|3|4) ;; *) limit=2;; esac
 active=0
 failures=0
+guard_result(){
+ [ -n "$token" ] && printf '{"token":"%s","ok":%s}' "$token" "$1" | /usr/bin/veyra guard-result >/dev/null
+}
+previous_token=''
 while :; do
+ token=$(cat "$run/routing.pending" 2>/dev/null || :)
+ if [ "$previous_token" != "$token" ];then failures=0;previous_token=$token;fi
  if [ "${VEYRA_DNS:-0}" != 1 ] || nslookup example.org "$VEYRA_TPROXY_BIND" >/dev/null 2>&1;then
   code=$(curl -q -s --noproxy '' --proxy socks5h://127.0.0.1:10808 --connect-timeout 4 --max-time 8 -o /dev/null -w '%{http_code}' https://www.gstatic.com/generate_204) || code=0
  else
   code=0
  fi
+ # A switch during curl invalidates both successful and failed results.
+ [ "$token" = "$(cat "$run/routing.pending" 2>/dev/null || :)" ] || continue
  if [ "$code" = 204 ];then
+  guard_result true || :
   failures=0
   if [ "$active" = 0 ] || ! nft list table inet veyra >/dev/null 2>&1;then
    "$network" up
@@ -41,6 +50,12 @@ while :; do
  else
   failures=$((failures+1))
   if [ "$failures" -ge "$limit" ];then
+   if guard_result false;then
+    logger -t veyra "Live routing reverted after failed checks" || :
+    failures=0
+    status checking
+    continue
+   fi
    "$network" down
    active=0
    if [ -s "$run/choice" ];then
