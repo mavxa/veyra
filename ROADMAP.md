@@ -24,9 +24,9 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Identify overlaps and preview diffs.
 
 ## v0.4.0 — Devices
-- [ ] Discover DHCP clients with name, MAC, IP and activity.
-- [ ] Assign rules, groups or interfaces to devices and subnets, including IPv6.
-- [ ] Show device traffic and test precedence against service policies.
+- [x] Discover DHCP clients with name, MAC, IP and activity.
+- [x] Assign rules, groups or interfaces to devices and subnets, including IPv6.
+- [x] Show device traffic and test precedence against service policies.
 
 ## v0.5.0 — DNS
 - [ ] Configure DNS, DoH and DoT with bootstrap, cache and health checks.

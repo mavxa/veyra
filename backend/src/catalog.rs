@@ -242,6 +242,7 @@ impl Catalog {
             list.networks = networks;
         } else {
             routes.lists.push(engine::RouteList {
+                sources: vec![],
                 name: name.into(),
                 proxy,
                 networks,

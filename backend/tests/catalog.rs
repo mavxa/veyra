@@ -209,3 +209,27 @@ fn suffix_masks_in_manual_and_file_rules() {
         );
     }
 }
+#[test]
+fn source_routes() {
+    use veyra::{engine, inspect};
+    let mut c = Catalog::default();
+    c.change("add", &json!({"links":key(1)}), 1).unwrap();
+    c.change("routes",&json!({"routes":{"bypass_devices":["192.168.3.0/24"],"proxy":["video.example"],"lists":[{"name":"office","proxy":[],"networks":[],"sources":["fd01::/64"],"interface":"wg0"}]}}),2).unwrap();
+    let cfg = engine::config(c.build().unwrap().1, &c.routes).unwrap();
+    for (device, tag) in [("fd01::1", "iface-wg0"), ("192.168.3.14", "direct")] {
+        assert_eq!(
+            inspect::inspect(&cfg, &json!({"target":"video.example","device":device})).unwrap()["tag"],
+            tag
+        );
+    }
+    for bad in ["10.0.0.0/7", "fc00::/6", "8.8.8.8", "192.168.1.1/24"] {
+        assert!(
+            c.change(
+                "routes",
+                &json!({"routes":{"proxy_devices":[bad],"bypass_devices":["192.168.1.2"]}}),
+                3
+            )
+            .is_err()
+        );
+    }
+}

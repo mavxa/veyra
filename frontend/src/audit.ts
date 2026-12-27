@@ -143,27 +143,37 @@ export function audit(rules: Rules, pinned: boolean) {
     }
     stack.push(entry);
   }
-  for (const ip of [
-    ...(rules.bypass_devices ?? []),
-    ...(rules.proxy_devices ?? []),
-  ]) {
+  function device(value: string) {
+    const key = network(value);
     if (
-      !/^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(ip) ||
-      ip.includes("/") ||
-      !network(ip)
-    )
-      invalid.push(ip);
-  }
-  const direct = new Set(rules.bypass_devices);
-  for (const value of rules.proxy_devices ?? []) {
-    if (direct.has(value)) {
-      const device = { value, key: value, rank: 1 };
-      findings.push({
-        kind: "device",
-        first: device,
-        second: { ...device, rank: fallback },
-      });
+      !key ||
+      !["4:00001010", "4:101011000001", "4:1100000010101000", "6:1111110"].some(
+        (prefix) => key.startsWith(prefix),
+      )
+    ) {
+      invalid.push(value);
+      return;
     }
+    return key;
+  }
+  for (const list of rules.lists ?? [])
+    for (const ip of list.sources ?? []) device(ip);
+  const devices: Entry[] = [];
+  for (const [items, rank] of [
+    [rules.bypass_devices, 1],
+    [rules.proxy_devices, fallback],
+  ] as const) {
+    for (const value of items ?? []) {
+      const key = device(value);
+      if (key) devices.push({ value, key, rank });
+    }
+  }
+  devices.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  let parent: Entry | undefined;
+  for (const entry of devices) {
+    if (parent && entry.key.startsWith(parent.key))
+      findings.push({ kind: "device", first: parent, second: entry });
+    else parent = entry;
   }
   const order = { device: 0, overlap: 1, duplicate: 2 };
   findings.sort((a, b) => order[a.kind] - order[b.kind]);

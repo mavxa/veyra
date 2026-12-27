@@ -68,7 +68,7 @@ pub fn inspect(cfg: &V, input: &V) -> Result<V> {
                     .iter()
                     .filter_map(V::as_str)
                     .find(|s| match key {
-                        "source" => source == *s,
+                        "source" => source.parse().is_ok_and(|ip| contains(s, ip)),
                         "domain" => {
                             ip.is_none()
                                 && s.strip_prefix("domain:").is_some_and(|d| {

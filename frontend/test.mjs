@@ -73,6 +73,14 @@ try {
           parallel: 0,
           stable: true,
           ip: "192.168.2.1",
+          clients: [
+            {
+              name: "Laptop",
+              ip: "192.168.1.9",
+              mac: "02:00:00:00:00:09",
+              recent: true,
+            },
+          ],
           lan: true,
           dns: true,
           quic: false,
@@ -216,7 +224,14 @@ try {
         mimeType: "text/plain",
         buffer: Buffer.from("# list\nexample.org\n192.0.2.0/24\nexample.org"),
       });
-      await page.locator(".routeFile summary").click();
+      await page.getByText(/Устройства DHCP/).click();
+      await page
+        .getByLabel("Маршрут 192.168.1.9")
+        .selectOption("bypass_devices");
+      await page
+        .locator(".routeFile summary")
+        .filter({ hasText: "mixed.txt" })
+        .click();
 
       const toggleList = page.getByRole("switch", { name: "mixed.txt" });
       await toggleList.click();
@@ -327,6 +342,7 @@ try {
         "− Через прокси · домены и поддомены · manual.example",
       );
       await domains.fill("manual.example\ncdn.example.org");
+      assert.deepEqual(cli("list").routes.bypass_devices, ["192.168.1.9"]);
       assert.equal(cli("list").routes.group_fail_open, true);
       assert.equal(cli("list").routes.groups[0].reserve, "Backup");
       assert.deepEqual(cli("list").routes.groups[1].lists, []);

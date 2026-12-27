@@ -12,18 +12,19 @@ const fields = {
   direct: t("Напрямую · домены", "Direct domains"),
   block: t("Блокировать · домены", "Blocked domains"),
   bypass_devices: t(
-    "Всегда напрямую · IPv4 устройств",
-    "Always direct · device IPv4",
+    "Всегда напрямую · IPv4 или IPv6 ULA, CIDR",
+    "Always direct · device IPv4 or IPv6 ULA, CIDR",
   ),
   proxy_devices: t(
-    "Весь трафик через прокси · IPv4 устройств",
-    "Always proxy · device IPv4",
+    "Весь трафик через прокси · IPv4 или IPv6 ULA, CIDR",
+    "Always proxy · device IPv4 or IPv6 ULA, CIDR",
   ),
 };
 type Field = keyof typeof fields;
 const keys = Object.keys(fields) as Field[];
 const parse = (s: string) => s.split(/[,\s]+/).filter(Boolean);
 type List = {
+  sources?: string[];
   disabled?: boolean;
   interface?: string;
   name: string;
@@ -60,6 +61,7 @@ function routeLines(rules: Rules, servers: Member[]) {
     );
     if (file.interface)
       lines.add(label + " · #" + ++priority + " " + file.interface);
+    entries(label + t(" · Источник", " · Source"), file.sources);
     entries(label, file.proxy, true);
     entries(label, file.networks);
   }
@@ -154,11 +156,15 @@ export function Routes({
   const [search, find] = useState("");
   const [revision, bump] = useState(0);
   const [files, update] = useState<List[]>(routes.lists ?? []);
+  const [clients, setClients] = useState<import("./Settings").Client[]>([]);
   const [devices, setDevices] = useState<string[]>([]);
   useEffect(() => {
     window
       .veyraSettings?.()
-      .then((options) => setDevices(options.devices ?? []))
+      .then((options) => {
+        setDevices(options.devices ?? []);
+        setClients(options.clients ?? []);
+      })
       .catch(() => setDevices([]));
   }, []);
   const bound = files.filter((f) => f.interface);
@@ -368,6 +374,57 @@ export function Routes({
             "example.org and *.example.org cover the domain and all subdomains. One entry is enough.",
           )}
         </small>
+        <details className="groups">
+          <summary>
+            {t("Устройства DHCP", "DHCP clients")} · {clients.length}
+          </summary>
+          <small>
+            {t(
+              "Активность по таблице соседей. Закрепите IP в DHCP. Выбор меняет черновик для всего трафика устройства. Блокировки и прямые домены имеют приоритет.",
+              "Activity comes from the neighbor table. Reserve DHCP addresses. Selection edits the draft for all traffic from this client. Block and direct domains take priority.",
+            )}
+          </small>
+          {clients.map((c) => (
+            <label key={c.mac + c.ip}>
+              <strong>{c.name === "*" ? c.ip : c.name}</strong> {c.ip} · {c.mac}{" "}
+              ·{" "}
+              {c.recent
+                ? t("Недавно активно", "Recently active")
+                : t("Есть аренда", "Leased")}
+              {c.bytes!=null && c.bytes>=0 && <small>{t("Текущие соединения","Tracked connections")} · {(c.bytes/1048576).toFixed(2)} MiB</small>}
+              <select
+                aria-label={t("Маршрут ", "Route ") + c.ip}
+                value={
+                  parse(draft.bypass_devices).includes(c.ip)
+                    ? "bypass_devices"
+                    : parse(draft.proxy_devices).includes(c.ip)
+                      ? "proxy_devices"
+                      : ""
+                }
+                onChange={(e) => {
+                  const next = { ...draft };
+                  for (const k of [
+                    "bypass_devices",
+                    "proxy_devices",
+                  ] as const) {
+                    const values = parse(draft[k]).filter((ip) => ip !== c.ip);
+                    if (e.target.value === k) values.push(c.ip);
+                    next[k] = values.join("\n");
+                  }
+                  edit(next);
+                }}
+              >
+                <option value="">{t("По правилам", "Follow rules")}</option>
+                <option value="bypass_devices">
+                  {t("Напрямую", "Direct")}
+                </option>
+                <option value="proxy_devices">
+                  {t("Через прокси", "Proxy")}
+                </option>
+              </select>
+            </label>
+          ))}
+        </details>
         <h2>{t("Списки маршрутизации", "Routing lists")}</h2>
         <span>
           {t(
@@ -397,7 +454,7 @@ export function Routes({
         {files.map((f) => {
           const q = search.trim().toLowerCase();
           const hits = q
-            ? [...f.proxy, ...f.networks].filter((v) =>
+            ? [...f.proxy, ...f.networks, ...(f.sources ?? [])].filter((v) =>
                 v.toLowerCase().includes(q),
               )
             : [];
@@ -496,6 +553,19 @@ export function Routes({
                 </pre>
               ) : (
                 <>
+                  <label>
+                    {t(
+                      "Весь трафик устройств · IPv4, IPv6 ULA, CIDR",
+                      "All traffic from devices · IPv4, IPv6 ULA, CIDR",
+                    )}
+                    <textarea
+                      disabled={pending}
+                      defaultValue={f.sources?.join("\n") ?? ""}
+                      onChange={(e) =>
+                        patch({ sources: [...new Set(parse(e.target.value))] })
+                      }
+                    />
+                  </label>
                   {(["proxy", "networks"] as const).map((key) => (
                     <label key={key}>
                       {key === "proxy"

@@ -1,6 +1,8 @@
 import { t } from "./lang";
 import { useEffect, useState } from "react";
+export type Client = { bytes?: number; ip: string; mac: string; name: string; recent: boolean };
 type Options = {
+  clients?: Client[];
   iface: string;
   devices?: string[];
   parallel: number;
@@ -54,7 +56,11 @@ export function Settings({
         wait(true);
         try {
           const response = await window.veyraConfigure!(
-            JSON.stringify(options),
+            JSON.stringify({
+              ...options,
+              clients: undefined,
+              devices: undefined,
+            }),
           );
           if (response.error) throw Error();
           set(response);

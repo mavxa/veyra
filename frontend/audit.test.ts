@@ -103,3 +103,14 @@ test("interface priority follows list order even with a pin", () => {
   ]);
   expect(r.findings.every((f) => f.first.file === "0")).toBe(true);
 });
+test("device ranges cover private and ULA prefixes only", () => {
+  const result = audit(
+    {
+      bypass_devices: ["192.168.3.0/24", "fd10::/64"],
+      proxy_devices: ["fd10::5", "192.168.3.9", "10.0.0.1/7", "fc00::/6"],
+    },
+    false,
+  );
+  expect(result.findings.filter((f) => f.kind === "device")).toHaveLength(2);
+  expect(result.invalid).toEqual(["10.0.0.1/7", "fc00::/6"]);
+});

@@ -146,6 +146,8 @@ pub struct Group {
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct RouteList {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interface: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -167,6 +169,36 @@ pub struct Routes {
     pub proxy_devices: Vec<String>,
     pub block: Vec<String>,
     pub direct: Vec<String>,
+}
+fn device_prefix(value: &str) -> Result<(u8, u128, u32)> {
+    let (host, bits) = value
+        .split_once('/')
+        .map_or((value, None), |(a, b)| (a, Some(b)));
+    let (family, raw, min, width) = match host
+        .parse::<std::net::IpAddr>()
+        .map_err(|_| "invalid device")?
+    {
+        std::net::IpAddr::V4(ip) if ip.is_private() => (
+            4,
+            u32::from(ip) as u128,
+            match ip.octets()[0] {
+                10 => 8,
+                172 => 12,
+                _ => 16,
+            },
+            32,
+        ),
+        std::net::IpAddr::V6(ip) if ip.is_unique_local() => (6, u128::from(ip), 7, 128),
+        _ => return Err("invalid device"),
+    };
+    let bits = bits.map_or(Ok(width), |s| {
+        s.parse::<u32>().map_err(|_| "invalid device")
+    })?;
+    if bits < min || bits > width {
+        return Err("invalid device");
+    }
+    let mask = (1u128 << (width - bits)) - 1;
+    Ok((family, raw & !mask, width - bits))
 }
 impl Routes {
     pub fn normalize_domains(&mut self) {
@@ -201,6 +233,9 @@ impl Routes {
                 || !names.insert(list.name)
             {
                 return Err("invalid list name");
+            }
+            for ip in &list.sources {
+                device_prefix(ip)?;
             }
             r.proxy.extend(list.proxy);
             r.networks.extend(list.networks);
@@ -306,14 +341,18 @@ impl Routes {
                 }
             }
         }
-        for ip in self.bypass_devices.iter().chain(&self.proxy_devices) {
-            if !ip
-                .parse::<std::net::Ipv4Addr>()
-                .is_ok_and(|v| v.is_private())
-                || (self.bypass_devices.contains(ip) && self.proxy_devices.contains(ip))
-            {
-                return Err("invalid device");
-            }
+        let mut ranges = self
+            .bypass_devices
+            .iter()
+            .chain(&self.proxy_devices)
+            .map(|s| device_prefix(s))
+            .collect::<Result<Vec<_>>>()?;
+        ranges.sort_unstable();
+        if ranges
+            .windows(2)
+            .any(|p| p[0].0 == p[1].0 && p[1].1 - p[0].1 < 1u128 << p[0].2)
+        {
+            return Err("invalid device");
         }
         for d in self.direct.iter().chain(&self.block).chain(&self.proxy) {
             let d = d.strip_prefix('.').unwrap_or(d);
@@ -365,8 +404,9 @@ fn list_rules<'a>(
         .flat_map(|l| &l.proxy)
         .map(|d| format!("domain:{}", d.trim_start_matches('.').to_ascii_lowercase()))
         .collect();
+    let sources: Vec<_> = matching.clone().flat_map(|l| &l.sources).cloned().collect();
     let networks: Vec<_> = matching.flat_map(|l| &l.networks).cloned().collect();
-    for (key, values) in [("domain", domains), ("ip", networks)] {
+    for (key, values) in [("source", sources), ("domain", domains), ("ip", networks)] {
         if !values.is_empty() {
             let mut rule = target.clone();
             rule["type"] = json!("field");
@@ -515,6 +555,18 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
             &list.name,
             json!({"outboundTag":tag}),
         );
+    }
+    let default_sources: Vec<_> = lists
+        .iter()
+        .filter(|l| {
+            !l.disabled
+                && l.interface.is_none()
+                && !routes.groups.iter().any(|g| g.lists.contains(&l.name))
+        })
+        .flat_map(|l| &l.sources)
+        .collect();
+    if !default_sources.is_empty() {
+        rules.push(via(json!({"type":"field","source":default_sources})))
     }
     if !routes.proxy.is_empty() {
         let domains: Vec<_> = routes

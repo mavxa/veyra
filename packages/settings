@@ -34,5 +34,25 @@ devices=$(for path in /sys/class/net/*; do
  case "$name" in lo|[!a-zA-Z0-9]*|*[!a-zA-Z0-9_.-]*) continue;; esac
  printf '%s\n' "$name"
 done)
-jq -n --arg devices "$devices" --arg health "$(get health_minutes 3)" --arg sweep "$(get sweep_minutes 5)" --arg hold "$(get hold_minutes 5)" --arg timeout "$(get probe_timeout 4)" \
- --arg parallel "$(get parallel 5)" --arg stable "$(get stable 1)" --arg iface "$(get interface '')" --arg ip "$(get ipv4 '')" --arg lan "$(get lan_enabled 1)" --arg dns "$(get dns_redirect 0)" --arg quic "$(get block_quic 0)" --arg ntp "$(get direct_ntp 0)" --arg interval "$(get interval 10)" --arg failures "$(get failures 2)" '{devices:($devices|split("\n")|map(select(.!=$iface))),health_minutes:($health|tonumber),sweep_minutes:($sweep|tonumber),hold_minutes:($hold|tonumber),probe_timeout:($timeout|tonumber),parallel:($parallel|tonumber),stable:($stable=="1"),iface:$iface,ip:$ip,lan:($lan=="1" and $iface!=""),dns:($dns=="1"),quic:($quic=="1"),ntp:($ntp=="1"),interval:($interval|tonumber),failures:($failures|tonumber)}'
+clients='[]'
+if [ "$1" = settings ] && [ -r /tmp/dhcp.leases ];then
+ flows=/proc/net/nf_conntrack
+ [ -r "$flows" ] || flows=/dev/null
+ clients=$({ ip neigh show dev "$(get interface br-lan)" 2>/dev/null || :; } |
+ awk -v now="$(date +%s)" '
+ FILENAME=="-" {if ($NF=="REACHABLE" || $NF=="DELAY" || $NF=="PROBE") active[$1,tolower($3)]=1;next}
+ FILENAME=="/tmp/dhcp.leases" && NF>=4 && ($1==0 || $1>now) && $3~/^[0-9.]+$/ && $2~/^[a-fA-F0-9:]+$/ && ++n<=256 {
+ leases[$3]=tolower($2) " " substr($4,1,80) " " (active[$3,tolower($2)]+0); next
+ }
+ FILENAME=="/proc/net/nf_conntrack" {
+   for(i=1;i<=NF;i++) if($i~/^src=/) break
+   src=substr($i,5)
+   if(!(src in leases))next
+   for(;i<=NF;i++)if($i~/^bytes=/) bytes[src]+=substr($i,7)
+ }
+ END{for(ip in leases)printf "%s %s %.0f\n",ip,leases[ip],(ip in bytes?bytes[ip]:-1)}
+ ' - /tmp/dhcp.leases "$flows" |
+ jq -Rn '[inputs|split(" ")|{ip:.[0],mac:.[1],name:.[2],recent:(.[3]=="1"),bytes:(.[4]|tonumber)}]|sort_by(.name,.ip)')
+fi
+jq -n --argjson clients "$clients" --arg devices "$devices" --arg health "$(get health_minutes 3)" --arg sweep "$(get sweep_minutes 5)" --arg hold "$(get hold_minutes 5)" --arg timeout "$(get probe_timeout 4)" \
+ --arg parallel "$(get parallel 5)" --arg stable "$(get stable 1)" --arg iface "$(get interface '')" --arg ip "$(get ipv4 '')" --arg lan "$(get lan_enabled 1)" --arg dns "$(get dns_redirect 0)" --arg quic "$(get block_quic 0)" --arg ntp "$(get direct_ntp 0)" --arg interval "$(get interval 10)" --arg failures "$(get failures 2)" '{clients:$clients,devices:($devices|split("\n")|map(select(.!=$iface))),health_minutes:($health|tonumber),sweep_minutes:($sweep|tonumber),hold_minutes:($hold|tonumber),probe_timeout:($timeout|tonumber),parallel:($parallel|tonumber),stable:($stable=="1"),iface:$iface,ip:$ip,lan:($lan=="1" and $iface!=""),dns:($dns=="1"),quic:($quic=="1"),ntp:($ntp=="1"),interval:($interval|tonumber),failures:($failures|tonumber)}'
