@@ -1,0 +1,63 @@
+import { expect, test } from "bun:test";
+import { audit } from "./src/audit";
+
+test("specific exceptions, suffix boundaries, and effective precedence", () => {
+  const { findings } = audit(
+    {
+      block: ["ads.example.org"],
+      direct: [".EXAMPLE.ORG"],
+      proxy: ["notexample.org", "cdn.example.org", "x.ads.example.org"],
+    },
+    false,
+  );
+  expect(findings.map((f) => [f.first.value, f.second.value])).toEqual([
+    ["ads.example.org", ".EXAMPLE.ORG"],
+    ["ads.example.org", "x.ads.example.org"],
+    [".EXAMPLE.ORG", "cdn.example.org"],
+  ]);
+});
+test("canonical IPv4, IPv6, host bits, disabled lists, pinned overrides", () => {
+  const rules = {
+    groups: [
+      { name: "A", strategy: "leastPing", members: ["x"], lists: ["media"] },
+    ],
+    lists: [
+      {
+        name: "media",
+        networks: ["192.0.2.21/24", "2001:db8::/32", "::1"],
+        proxy: [],
+      },
+      { name: "off", disabled: true, networks: ["192.0.2.0/25"], proxy: [] },
+    ],
+    networks: [
+      "192.0.2.255",
+      "192.0.3.0",
+      "2001:0db8:1::1",
+      "2001:db9::1",
+      "0:0:0:0:0:0:0:1/128",
+    ],
+  };
+  expect(audit(rules, false).findings.map((f) => f.kind)).toEqual([
+    "overlap",
+    "overlap",
+    "overlap",
+  ]);
+  expect(audit(rules, true).findings.map((f) => f.kind)).toEqual([
+    "duplicate",
+    "duplicate",
+    "duplicate",
+  ]);
+});
+test("device contradictions and malformed entries", () => {
+  const result = audit(
+    {
+      bypass_devices: ["192.168.1.1"],
+      proxy_devices: ["192.168.1.1", "8.8.8.8"],
+      networks: ["::/0", "1234::zz", "192.0.2.257", "192.0.2.0/33"],
+      direct: ["-invalid", "192.0.2.1"],
+    },
+    false,
+  );
+  expect(result.findings[0].kind).toBe("device");
+  expect(result.invalid).toHaveLength(7);
+});

@@ -1,0 +1,147 @@
+import type { Rules } from "./Routes";
+
+type Entry = {
+  key: string;
+  value: string;
+  rank: number;
+  file?: string;
+};
+type Finding = {
+  kind: "overlap" | "duplicate" | "device";
+  first: Entry;
+  second: Entry;
+};
+
+// A trailing separator keeps example.org distinct from notexample.org.
+function domain(value: string) {
+  const name = value.toLowerCase().replace(/^\./, "");
+  if (
+    (/^\d+(\.\d+){3}$/.test(name) && network(name)) ||
+    name.length < 2 ||
+    name.length > 253 ||
+    name
+      .split(".")
+      .some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
+  )
+    return;
+  return "d:" + name.split(".").reverse().join(".") + ".";
+}
+
+function network(value: string) {
+  const [addr, prefix, ...rest] = value.split("/");
+  const v6 = addr.includes(":");
+  const width = v6 ? 128 : 32;
+  const bits = prefix === undefined ? width : Number(prefix);
+  if (
+    rest.length ||
+    (prefix !== undefined && !/^\d+$/.test(prefix)) ||
+    bits < 1 ||
+    bits > width
+  )
+    return;
+  let binary: string;
+  if (v6) {
+    if (!/^[\da-f:.]+$/i.test(addr)) return;
+    let host: string;
+    try {
+      host = new URL("http://[" + addr + "]").hostname.slice(1, -1);
+    } catch {
+      return;
+    }
+    const [left, right] = host.split("::");
+    const words = (s: string) =>
+      s
+        ? s
+            .split(":")
+            .map((w) => parseInt(w, 16).toString(2).padStart(16, "0"))
+            .join("")
+        : "";
+    const tail = words(right ?? "");
+    binary = words(left).padEnd(128 - tail.length, "0") + tail;
+  } else {
+    const bytes = addr.split(".");
+    if (
+      bytes.length !== 4 ||
+      bytes.some((b) => !/^(0|[1-9]\d{0,2})$/.test(b) || Number(b) > 255)
+    )
+      return;
+    binary = bytes.map((b) => Number(b).toString(2).padStart(8, "0")).join("");
+  }
+  return (v6 ? "6:" : "4:") + binary.slice(0, bits);
+}
+
+export function audit(rules: Rules, pinned: boolean) {
+  const groups = pinned ? [] : (rules.groups ?? []);
+  const fallback = groups.length + 2;
+  const entries: Entry[] = [];
+  const invalid: string[] = [];
+  const findings: Finding[] = [];
+  function add(
+    values: string[] = [],
+    rank: number,
+    encode: (v: string) => string | undefined,
+    file?: string,
+  ) {
+    for (const value of values) {
+      const key = encode(value);
+      if (key) entries.push({ value, key, rank, file });
+      else invalid.push(value);
+    }
+  }
+  add(rules.block, 0, domain);
+  add(rules.direct, 1, domain);
+  add(rules.proxy, fallback, domain);
+  add(rules.networks, fallback, network);
+  for (const list of rules.lists ?? []) {
+    if (list.disabled) continue;
+    const i = groups.findIndex((g) => g.lists.includes(list.name));
+    const rank = i < 0 ? fallback : i + 2;
+    add(list.proxy, rank, domain, list.name);
+    add(list.networks, rank, network, list.name);
+  }
+  // Sorting puts each prefix before all its descendants. Keep only the
+  // effective winner for each prefix, including for repeated identical keys.
+  entries.sort((a, b) =>
+    a.key === b.key ? a.rank - b.rank : a.key < b.key ? -1 : 1,
+  );
+  const stack: Entry[] = [];
+  for (const entry of entries) {
+    while (stack.length && !entry.key.startsWith(stack[stack.length - 1].key))
+      stack.pop();
+    const parent = stack.at(-1);
+    if (parent) {
+      const [first, second] =
+        parent.rank <= entry.rank ? [parent, entry] : [entry, parent];
+      findings.push({
+        kind: first.rank === second.rank ? "duplicate" : "overlap",
+        first,
+        second,
+      });
+      if (first === parent) continue;
+    }
+    stack.push(entry);
+  }
+  for (const ip of [
+    ...(rules.bypass_devices ?? []),
+    ...(rules.proxy_devices ?? []),
+  ]) {
+    if (
+      !/^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(ip) ||
+      ip.includes("/") ||
+      !network(ip)
+    )
+      invalid.push(ip);
+  }
+  const direct = new Set(rules.bypass_devices);
+  for (const value of rules.proxy_devices ?? []) {
+    if (direct.has(value)) {
+      const device = { value, key: value, rank: 1 };
+      findings.push({
+        kind: "device",
+        first: device,
+        second: { ...device, rank: fallback },
+      });
+    }
+  }
+  return { findings, invalid };
+}

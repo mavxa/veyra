@@ -41,6 +41,7 @@ jobs:
         working-directory: frontend
         run: |
           bun install --frozen-lockfile
+          bun test audit.test.ts
           bun run tsc --noEmit
           bun run vite build
           bun run playwright install --with-deps chromium
