@@ -115,6 +115,7 @@ try {
         const requestLive = window.veyraRequest;
         window.veyraRequest = async (action, args) => {
           const result = await requestLive(action, args);
+          result.detected = ["sample.example.org"];
           if (action === "list" && running)
             result.poolDelta = { loaded: 2, added: 1, removed: 1 };
           if (args.live && !result.error) {
@@ -252,6 +253,7 @@ try {
       await page.getByRole("status").waitFor();
       assert.equal(cli("list").outbounds, 1);
       await button("Маршруты").click();
+      await page.getByText("sample.example.org", { exact: true }).waitFor();
       await page.getByLabel("Добавить файл").setInputFiles({
         name: "mixed.txt",
         mimeType: "text/plain",
@@ -485,6 +487,8 @@ try {
       await button("Favorite FR Paris").click();
       await page.locator("summary", { hasText: "Favorites" }).waitFor();
       await button("Settings").click();
+      await page.getByRole("switch", { name: /Auto Detect/ }).click();
+      await page.getByText(/cookie-free HTTPS/).waitFor();
       await page.getByRole("switch", { name: /Hybrid interception/ }).click();
       await page.getByText(/Xray inspects TCP/).waitFor();
       const pool = page.getByLabel("Automatic server pool");

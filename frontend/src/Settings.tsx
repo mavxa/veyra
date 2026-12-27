@@ -19,6 +19,7 @@ type Options = {
   auto_lists?: boolean;
   usage?: boolean;
   hybrid?: boolean;
+  detect?: boolean;
   profile: number;
   loss: number;
   jitter: number;
@@ -160,6 +161,13 @@ export function Settings({
             t(
               "Направлять трафик LAN через Xray",
               "Route LAN traffic through Xray",
+            ),
+          ],
+          [
+            "detect",
+            t(
+              "Auto Detect · проверять сбои HTTPS (экспериментально)",
+              "Auto Detect · check HTTPS failures (experimental)",
             ),
           ],
           [
@@ -345,6 +353,14 @@ export function Settings({
           "Xray checks groups for failover. Sweep pause, timeout and hold apply to stable selection in the default pool. Two consecutive failures cancel the hold.",
         )}
       </span>
+      {options.detect && (
+        <span>
+          {t(
+            "После перезапуска Veyra проверяет публичный домен при ошибке прямого TCP 443. Для сравнения отправляет HTTPS-запросы без cookies напрямую и через прокси. Общий список для всей LAN сбрасывается при перезапуске.",
+            "After restart, Veyra tests public hosts after direct TCP 443 failures. It sends cookie-free HTTPS probes directly and via proxy. The LAN-wide list resets on restart.",
+          )}
+        </span>
+      )}
       {options.hybrid && (
         <span>
           {t(

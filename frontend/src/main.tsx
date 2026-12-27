@@ -44,6 +44,7 @@ type State = Inspection & {
   sources: Source[];
   selected: string | null;
   outbounds: number;
+  detected?: string[];
   poolDelta?: { loaded: number; added: number; removed: number };
   routeVersion?: string;
   remoteLists?: { name: string; hours: number; updated: number }[];
@@ -1473,38 +1474,65 @@ function App() {
               changeMode={(next) => void updateFavorites(favorites, next)}
             />
           ) : (
-            <Routes
-              key={JSON.stringify(data.routes)}
-              servers={data.nodes.filter(
-                (n) => mode !== "only" || starred.has(n.id),
+            <>
+              {metrics?.running && data.detected && (
+                <section className="diag">
+                  <h2>Auto Detect · {data.detected.length}/64</h2>
+                  <p>
+                    {t(
+                      "Точные домены, доступные через прокси после двух прямых ошибок. Это не подтверждает блокировку. Для постоянного исключения добавьте домен в «Напрямую».",
+                      "Exact hosts reachable via proxy after two direct failures. This does not confirm blocking. Add a direct rule for a permanent exception.",
+                    )}
+                  </p>
+                  <button onClick={() => void run("list")}>
+                    {t("Обновить список", "Refresh list")}
+                  </button>
+                  {data.detected.map((host) => (
+                    <div key={host}>
+                      <span>{host}</span>
+                      <button
+                        aria-label={t("Убрать ", "Remove ") + host}
+                        onClick={() => void run("forget-auto", { host })}
+                      >
+                        {t("Убрать", "Remove")}
+                      </button>
+                    </div>
+                  ))}
+                </section>
               )}
-              pinned={!!data.selected}
-              routes={data.routes}
-              running={!!metrics?.running}
-              secure={https}
-              remote={data.remoteLists ?? []}
-              fetchList={(args) => {
-                if (
-                  confirm(
-                    t(
-                      "Обновить сохранённый каталог? Несохранённые изменения маршрутов будут сброшены.",
-                      "Update saved catalog? Unsaved routing edits will be discarded.",
-                    ),
+              <Routes
+                key={JSON.stringify(data.routes)}
+                servers={data.nodes.filter(
+                  (n) => mode !== "only" || starred.has(n.id),
+                )}
+                pinned={!!data.selected}
+                routes={data.routes}
+                running={!!metrics?.running}
+                secure={https}
+                remote={data.remoteLists ?? []}
+                fetchList={(args) => {
+                  if (
+                    confirm(
+                      t(
+                        "Обновить сохранённый каталог? Несохранённые изменения маршрутов будут сброшены.",
+                        "Update saved catalog? Unsaved routing edits will be discarded.",
+                      ),
+                    )
                   )
-                )
-                  void run("fetch-list", {
-                    ...args,
+                    void run("fetch-list", {
+                      ...args,
+                      routeVersion: data.routeVersion,
+                    });
+                }}
+                save={(routes, live) =>
+                  void run("routes", {
+                    routes,
+                    live,
                     routeVersion: data.routeVersion,
-                  });
-              }}
-              save={(routes, live) =>
-                void run("routes", {
-                  routes,
-                  live,
-                  routeVersion: data.routeVersion,
-                })
-              }
-            />
+                  })
+                }
+              />
+            </>
           )}
         </fieldset>
       </div>
