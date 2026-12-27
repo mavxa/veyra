@@ -146,6 +146,8 @@ pub struct Group {
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct RouteList {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub disabled: bool,
     pub name: String,
@@ -184,6 +186,20 @@ impl Routes {
             r.proxy.extend(list.proxy);
             r.networks.extend(list.networks);
         }
+        for list in &self.lists {
+            if let Some(iface) = &list.interface {
+                if iface == "lo"
+                    || iface.len() > 15
+                    || !iface.starts_with(|c: char| c.is_ascii_alphanumeric())
+                    || !iface
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c))
+                {
+                    return Err("invalid interface");
+                }
+                names.remove(&list.name);
+            }
+        }
         let mut group_names = std::collections::BTreeSet::new();
         if self.groups.len() > 32 {
             return Err("group limit");
@@ -220,7 +236,12 @@ impl Routes {
         }
         r.validate_flat()?;
         // Assigned lists are emitted once, ahead of the default proxy rules.
-        if !self.groups.is_empty() || self.lists.iter().any(|l| l.disabled) {
+        if !self.groups.is_empty()
+            || self
+                .lists
+                .iter()
+                .any(|l| l.disabled || l.interface.is_some())
+        {
             r.proxy = self.proxy.clone();
             r.networks = self.networks.clone();
             for list in self
@@ -312,6 +333,29 @@ fn probe_budget() {
     assert!(!parallel_probes(67, enough));
     assert!(!parallel_probes(66, "MemAvailable: 131071 kB"));
     assert!(!parallel_probes(2, ""));
+}
+
+fn list_rules<'a>(
+    rules: &mut Vec<V>,
+    matching: impl Iterator<Item = &'a RouteList> + Clone,
+    name: &str,
+    target: V,
+) {
+    let domains: Vec<_> = matching
+        .clone()
+        .flat_map(|l| &l.proxy)
+        .map(|d| format!("domain:{}", d.trim_start_matches('.').to_ascii_lowercase()))
+        .collect();
+    let networks: Vec<_> = matching.flat_map(|l| &l.networks).cloned().collect();
+    for (key, values) in [("domain", domains), ("ip", networks)] {
+        if !values.is_empty() {
+            let mut rule = target.clone();
+            rule["type"] = json!("field");
+            rule["ruleTag"] = json!(format!("{} · {key}", name));
+            rule[key] = json!(values);
+            rules.push(rule);
+        }
+    }
 }
 
 pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
@@ -432,21 +476,26 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
         let matching = lists
             .iter()
             .filter(|l| !l.disabled && g.lists.contains(&l.name));
-        let domains: Vec<_> = matching
-            .clone()
-            .flat_map(|l| &l.proxy)
-            .map(|d| format!("domain:{}", d.trim_start_matches('.').to_ascii_lowercase()))
-            .collect();
-        let networks: Vec<_> = matching.flat_map(|l| &l.networks).cloned().collect();
-        for (key, values) in [("domain", domains), ("ip", networks)] {
-            if !values.is_empty() {
-                let mut rule = target.clone();
-                rule["type"] = json!("field");
-                rule["ruleTag"] = json!(format!("{} · {key}", g.name));
-                rule[key] = json!(values);
-                rules.push(rule);
-            }
+        list_rules(&mut rules, matching, &g.name, target);
+    }
+    let mut interfaces = std::collections::BTreeSet::new();
+    for list in lists.iter().filter(|l| !l.disabled) {
+        let Some(iface) = &list.interface else {
+            continue;
+        };
+        let tag = format!("iface-{iface}");
+        if interfaces.insert(iface) {
+            cfg["outbounds"].as_array_mut().unwrap().push(json!({
+                "tag":tag, "protocol":"freedom",
+                "streamSettings":{"sockopt":{"interface":iface}}
+            }));
         }
+        list_rules(
+            &mut rules,
+            std::iter::once(list),
+            &list.name,
+            json!({"outboundTag":tag}),
+        );
     }
     if !routes.proxy.is_empty() {
         let domains: Vec<_> = routes

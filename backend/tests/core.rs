@@ -268,3 +268,53 @@ fn reserve_groups() {
     routes.groups[0].reserve = Some("missing".into());
     assert!(routes.validate().is_err());
 }
+
+#[test]
+fn interface_lists() {
+    use serde_json::json;
+    let mut routes:engine::Routes=serde_json::from_value(json!({
+        "lists":[{"name":"work","interface":"wg0","proxy":[".Work.example"],"networks":["192.0.2.0/24","2001:db8::/32"]},
+        {"name":"video","interface":"wg0","proxy":["video.example"],"networks":[]}],
+        "proxy":["normal.example"]
+    })).unwrap();
+    let nodes = vec![json!({"tag":"node-default","protocol":"freedom"})];
+    let cfg = engine::config(nodes.clone(), &routes).unwrap();
+    let out = cfg["outbounds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|o| o["tag"] == "iface-wg0")
+        .collect::<Vec<_>>();
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0]["streamSettings"]["sockopt"]["interface"], "wg0");
+    for (target, tag) in [
+        ("sub.work.example", "iface-wg0"),
+        ("192.0.2.4", "iface-wg0"),
+        ("2001:db8::1", "iface-wg0"),
+        ("normal.example", "node-default"),
+        ("unlisted.example", "direct"),
+    ] {
+        assert_eq!(
+            veyra::inspect::inspect(&cfg, &json!({"target":target})).unwrap()["tag"],
+            tag
+        );
+    }
+    routes.lists[0].disabled = true;
+    let cfg = engine::config(nodes, &routes).unwrap();
+    assert_eq!(
+        veyra::inspect::inspect(&cfg, &json!({"target":"work.example"})).unwrap()["tag"],
+        "direct"
+    );
+    for bad in ["", "lo", "../wan", "wan 1", "0123456789abcdef"] {
+        routes.lists[0].interface = Some(bad.into());
+        assert_eq!(routes.validate(), Err("invalid interface"));
+    }
+    routes.lists[0].interface = Some("wg0".into());
+    routes.groups.push(
+        serde_json::from_value(
+            json!({"name":"g","members":["a".repeat(24)],"lists":["work"],"strategy":"random"}),
+        )
+        .unwrap(),
+    );
+    assert_eq!(routes.validate(), Err("invalid group"));
+}
