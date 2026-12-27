@@ -1,6 +1,6 @@
 import { Groups, type Group, type Member } from "./Groups";
 import { RouteAudit } from "./RouteAudit";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { t } from "./lang";
 const fields = {
   proxy: t("Через прокси · домены и поддомены", "Proxy domains and subdomains"),
@@ -24,6 +24,7 @@ const keys = Object.keys(fields) as Field[];
 const parse = (s: string) => s.split(/[,\s]+/).filter(Boolean);
 type List = {
   disabled?: boolean;
+  interface?: string;
   name: string;
   proxy: string[];
   networks: string[];
@@ -57,6 +58,17 @@ export function Routes({
   const [search, find] = useState("");
   const [revision, bump] = useState(0);
   const [files, update] = useState<List[]>(routes.lists ?? []);
+  const [devices, setDevices] = useState<string[]>([]);
+  useEffect(() => {
+    window
+      .veyraSettings?.()
+      .then((options) => setDevices(options.devices ?? []))
+      .catch(() => setDevices([]));
+  }, []);
+  const bound = files.filter((f) => f.interface);
+  function swap(a: List, b: List) {
+    update(files.map((f) => (f === a ? b : f === b ? a : f)));
+  }
   async function upload(file: File) {
     set(true);
     note("");
@@ -113,13 +125,19 @@ export function Routes({
       if (!lists.proxy || !lists.networks) throw Error();
       bump((v) => v + 1);
       if (lists.lists)
-        update((old) => [
-          ...old.filter((f) => !lists.lists!.some((l) => l.name === f.name)),
-          ...lists.lists!.map((l) => ({
-            ...l,
-            disabled: old.find((f) => f.name === l.name)?.disabled,
-          })),
-        ]);
+        update((old) => {
+          const incoming = new Map(lists.lists!.map((l) => [l.name, l]));
+          return [
+            ...old.map((f) => {
+              const fresh = incoming.get(f.name);
+              incoming.delete(f.name);
+              return fresh
+                ? { ...f, proxy: fresh.proxy, networks: fresh.networks }
+                : f;
+            }),
+            ...incoming.values(),
+          ];
+        });
       edit((old) => ({
         ...old,
         ...Object.fromEntries(
@@ -175,11 +193,11 @@ export function Routes({
       <h2>{t("Выборочная маршрутизация", "Selective routing")}</h2>
       <p>
         {t(
-          "По умолчанию LAN идёт напрямую. Сначала действуют блокировки и прямые домены, затем правила устройств и списки прокси. Закрепите адреса устройств в DHCP. Локальный SOCKS использует прокси.",
-          "LAN defaults to direct. Blocks and direct domains take priority, then device rules and proxy lists. Reserve device IPs in DHCP. Local SOCKS uses the proxy.",
+          "По умолчанию LAN идёт напрямую. Сначала действуют блокировки и прямые домены, затем правила устройств, группы, интерфейсы и общий прокси. Закрепите адреса устройств в DHCP. Локальный SOCKS использует прокси.",
+          "LAN defaults to direct. Blocks and direct domains take priority, then device rules, groups, interfaces and the default proxy. Reserve device IPs in DHCP. Local SOCKS uses the proxy.",
         )}
       </p>
-      <h2>{t("Списки через прокси", "Proxy lists")}</h2>
+      <h2>{t("Списки маршрутизации", "Routing lists")}</h2>
       <span>
         {t(
           "TXT · домены, IP и CIDR по одному на строку. Лимит всех правил 128 КиБ.",
@@ -213,6 +231,8 @@ export function Routes({
             )
           : [];
         if (q && !hits.length && !f.name.toLowerCase().includes(q)) return null;
+        const index = bound.indexOf(f);
+        const owner = groups.find((g) => g.lists.includes(f.name));
         const patch = (part: Partial<List>) =>
           update(files.map((v) => (v === f ? { ...f, ...part } : v)));
         return (
@@ -223,7 +243,8 @@ export function Routes({
           >
             <summary>
               {f.name} · {f.proxy.length} {t("доменов", "domains")} ·{" "}
-              {f.networks.length} IP {f.disabled && t(" · Выкл", " · Off")}
+              {f.networks.length} IP {f.interface && "→ " + f.interface}{" "}
+              {f.disabled && t(" · Выкл", " · Off")}
             </summary>
             <button
               type="button"
@@ -237,6 +258,66 @@ export function Routes({
                 ? t("Включить список", "Enable list")
                 : t("Выключить список", "Disable list")}
             </button>
+            <label>
+              {t("Выход для списка", "List destination")}
+              <select
+                disabled={pending || !!owner}
+                value={f.interface ?? ""}
+                onChange={(e) =>
+                  patch({ interface: e.target.value || undefined })
+                }
+              >
+                <option value="">
+                  {owner
+                    ? t("Группа", "Group") + " · " + owner.name
+                    : t("Общий прокси", "Default proxy")}
+                </option>
+                {f.interface && !devices.includes(f.interface) && (
+                  <option value={f.interface}>
+                    {f.interface} · {t("Не найден", "Not found")}
+                  </option>
+                )}
+                {devices.map((name) => (
+                  <option value={name} key={name}>
+                    {t("Интерфейс", "Interface")} · {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {f.interface && (
+              <small>
+                {t(
+                  "Трафик пойдёт через выбранное устройство без прокси Veyra. При отключении перехвата LAN действуют маршруты роутера.",
+                  "Traffic uses this device without the Veyra proxy. Router routes apply when LAN interception stops.",
+                )}
+              </small>
+            )}
+            {f.interface && bound.length > 1 && (
+              <div>
+                <button
+                  type="button"
+                  disabled={pending || index === 0}
+                  onClick={() => swap(f, bound[index - 1])}
+                >
+                  {t("↑ Выше", "↑ Move up")}
+                </button>{" "}
+                <button
+                  type="button"
+                  disabled={pending || index === bound.length - 1}
+                  onClick={() => swap(f, bound[index + 1])}
+                >
+                  {t("↓ Ниже", "↓ Move down")}
+                </button>
+              </div>
+            )}
+            {owner && (
+              <small>
+                {t(
+                  "Сначала отвяжите список от группы.",
+                  "Unassign the list from its group first.",
+                )}
+              </small>
+            )}
             {q ? (
               <pre>
                 {hits.join("\n") || t("Совпадение в названии", "Name match")}
@@ -261,7 +342,7 @@ export function Routes({
             )}
             <button
               type="button"
-              disabled={pending || groups.some((g) => g.lists.includes(f.name))}
+              disabled={pending || !!owner}
               onClick={() => update(files.filter((v) => v !== f))}
             >
               {t("Убрать из черновика", "Remove from draft")}
@@ -282,7 +363,7 @@ export function Routes({
         change={change}
         servers={servers}
         pinned={pinned}
-        lists={files.map((f) => f.name)}
+        lists={files.filter((f) => !f.interface).map((f) => f.name)}
       />
       {groups.length > 0 && (
         <section className="groups">

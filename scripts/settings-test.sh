@@ -17,6 +17,7 @@ esac
 STUB
 chmod +x "$d/uci"
 defaults=$(sh packages/settings settings)
+echo "$defaults" | jq -e '.devices | type=="array" and all(.[]; .!="lo" and .!="br-lan")' >/dev/null
 echo "$defaults" | jq -e '.health_minutes==3 and .sweep_minutes==5 and .hold_minutes==5 and .probe_timeout==4' >/dev/null
 configure(){
  echo "$defaults" | jq "$1" | jq -c '{payload:tostring}' | sh packages/settings configure

@@ -103,6 +103,10 @@ const errors: Record<string, string> = {
     "Не более 20 000 правил и 128 списков.",
     "Limit of 20,000 rules and 128 lists.",
   ),
+  "invalid interface": t(
+    "Проверьте имя сетевого устройства.",
+    "Check the network device name.",
+  ),
   "invalid list name": t("Проверьте имена списков.", "Check list names."),
   "invalid group": t(
     "Проверьте уникальность названий, серверы и списки групп.",

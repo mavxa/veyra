@@ -72,7 +72,11 @@ function network(value: string) {
 
 export function audit(rules: Rules, pinned: boolean) {
   const groups = pinned ? [] : (rules.groups ?? []);
-  const fallback = groups.length + 2;
+  const interfaces = (rules.lists ?? []).filter(
+    (l) => !l.disabled && l.interface,
+  );
+  const base = groups.length + 2;
+  const fallback = base + interfaces.length;
   const entries: Entry[] = [];
   const invalid: string[] = [];
   const findings: Finding[] = [];
@@ -95,7 +99,11 @@ export function audit(rules: Rules, pinned: boolean) {
   for (const list of rules.lists ?? []) {
     if (list.disabled) continue;
     const i = groups.findIndex((g) => g.lists.includes(list.name));
-    const rank = i < 0 ? fallback : i + 2;
+    const rank = list.interface
+      ? base + interfaces.indexOf(list)
+      : i < 0
+        ? fallback
+        : i + 2;
     add(list.proxy, rank, domain, list.name);
     add(list.networks, rank, network, list.name);
   }
@@ -113,7 +121,14 @@ export function audit(rules: Rules, pinned: boolean) {
       const [first, second] =
         parent.rank <= entry.rank ? [parent, entry] : [entry, parent];
       findings.push({
-        kind: first.rank === second.rank ? "duplicate" : "overlap",
+        kind:
+          first.rank === second.rank ||
+          (first.rank >= base &&
+            second.rank < fallback &&
+            interfaces[first.rank - base].interface ===
+              interfaces[second.rank - base].interface)
+            ? "duplicate"
+            : "overlap",
         first,
         second,
       });
@@ -145,5 +160,5 @@ export function audit(rules: Rules, pinned: boolean) {
   }
   const order = { device: 0, overlap: 1, duplicate: 2 };
   findings.sort((a, b) => order[a.kind] - order[b.kind]);
-  return { findings, invalid };
+  return { findings, invalid, interfaces: interfaces.map((l) => l.interface!) };
 }
