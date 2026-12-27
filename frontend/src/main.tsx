@@ -1199,7 +1199,15 @@ function App() {
                     {s.online && (
                       <button
                         type="button"
-                        onClick={() => run("refresh", { name: s.name })}
+                        onClick={() =>
+                          run("refresh", {
+                            name: s.name,
+                            legacy:
+                              data.favorites == null && legacy.length
+                                ? legacy
+                                : undefined,
+                          })
+                        }
                       >
                         {t("Обновить подписку", "Refresh subscription")}
                       </button>

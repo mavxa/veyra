@@ -137,6 +137,18 @@ impl Source {
 fn compatible(row: &V) -> bool {
     row["reason"].is_null() || row["reason"] == "unverified"
 }
+fn favorite_ids(value: &V) -> Result<BTreeSet<String>> {
+    let ids: BTreeSet<String> =
+        serde_json::from_value(value.clone()).map_err(|_| "invalid favorites")?;
+    if ids.len() > 2000
+        || ids
+            .iter()
+            .any(|id| id.len() != 24 || !id.bytes().all(|c| c.is_ascii_hexdigit()))
+    {
+        return Err("invalid favorites");
+    }
+    Ok(ids)
+}
 impl Catalog {
     pub fn change(&mut self, action: &str, r: &V, now: u64) -> Result<()> {
         match action {
@@ -150,16 +162,7 @@ impl Catalog {
                 if !matches!(mode, "all" | "only" | "prefer") {
                     return Err("invalid favorite mode");
                 }
-                let ids: BTreeSet<String> =
-                    serde_json::from_value(r["ids"].clone()).map_err(|_| "invalid favorites")?;
-                if ids.len() > 2000
-                    || ids
-                        .iter()
-                        .any(|id| id.len() != 24 || !id.bytes().all(|c| c.is_ascii_hexdigit()))
-                {
-                    return Err("invalid favorites");
-                }
-                self.favorites = Some(ids);
+                self.favorites = Some(favorite_ids(&r["ids"])?);
                 self.favorite_mode = mode.into();
             }
             "routes" => {
@@ -223,6 +226,12 @@ impl Catalog {
                         .all(|c| c.is_alphanumeric() || " _-".contains(c))
                 {
                     return Err("invalid source");
+                }
+                if action == "refresh"
+                    && self.favorites.is_none()
+                    && let Some(ids) = r.get("legacy")
+                {
+                    self.favorites = Some(favorite_ids(ids)?);
                 }
                 let changes = match action {
                     "import" | "subscribe" => {

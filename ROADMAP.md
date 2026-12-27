@@ -45,7 +45,8 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [ ] Evaluate PhobosWG, PhobosS5 and OpenWrt tunnel adapters.
 - [ ] Expose advanced transport options, mux, TLS fingerprints, fragmentation and noise controls where supported.
 - [ ] Add per-feed User-Agent and HWID, QR import, backups and preview of additions, changes and removals.
-- [ ] Preserve favorites across credential rotation and safely auto-apply verified updates.
+- [x] Preserve favorites across credential rotation and recover missing stars from the previous snapshot.
+- [ ] Safely auto-apply verified updates.
 
 ## v0.8.0 — Observability
 - [ ] Check individual services through each candidate and distinguish reachability from authentication.
