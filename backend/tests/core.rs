@@ -247,6 +247,15 @@ fn reserve_groups() {
     );
     let cfg = engine::config(vec![json!({"tag":"node-other"})], &routes).unwrap();
     assert_eq!(cfg["routing"]["rules"][1]["outboundTag"], "block");
+    routes.group_fail_open = true;
+    let cfg = engine::config(nodes[..2].to_vec(), &routes).unwrap();
+    assert_eq!(cfg["routing"]["balancers"][1]["fallbackTag"], "reserve-1");
+    assert_eq!(cfg["routing"]["balancers"][2]["fallbackTag"], "direct");
+    let cfg = engine::config(nodes[..1].to_vec(), &routes).unwrap();
+    assert_eq!(cfg["routing"]["balancers"][1]["fallbackTag"], "direct");
+    assert!(cfg["observatory"].is_object());
+    let cfg = engine::config(vec![json!({"tag":"node-other"})], &routes).unwrap();
+    assert_eq!(cfg["routing"]["rules"][1]["outboundTag"], "direct");
     routes.groups[1].reserve = Some("Media".into());
     assert!(routes.validate().is_err());
     routes.groups[1].reserve = None;

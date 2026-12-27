@@ -11,6 +11,10 @@ type Options = {
   ntp: boolean;
   interval: number;
   failures: number;
+  health_minutes: number;
+  sweep_minutes: number;
+  hold_minutes: number;
+  probe_timeout: number;
   error?: boolean;
 };
 declare global {
@@ -168,7 +172,7 @@ export function Settings({
           ],
           [
             "interval",
-            t("Интервал проверок, с", "Probe interval, seconds"),
+            t("Интервал проверок LAN, с", "LAN check interval, seconds"),
             [5, 10, 15],
           ],
           [
@@ -179,12 +183,45 @@ export function Settings({
             ),
             [2, 3, 4],
           ],
+          [
+            "health_minutes",
+            t("Проверка групп Xray, мин", "Xray group checks, min"),
+            [1, 3, 5, 10],
+          ],
+          [
+            "sweep_minutes",
+            t(
+              "Пауза между проверками общего пула, мин",
+              "Pause between pool sweeps, min",
+            ),
+            [1, 3, 5, 10],
+          ],
+          [
+            "probe_timeout",
+            t(
+              "Таймаут фонового запроса, с",
+              "Background request timeout, seconds",
+            ),
+            [2, 4, 6, 8],
+          ],
+          [
+            "hold_minutes",
+            t("Удержание доступного сервера, мин", "Healthy server hold, min"),
+            [1, 5, 10, 15, 30],
+          ],
         ] as const
       ).map(([key, title, values]) => (
         <label key={key}>
           {title}
           <select
-            disabled={saving || (key !== "parallel" && !options.lan)}
+            disabled={
+              saving ||
+              (["failures", "interval"].includes(key) && !options.lan) ||
+              (["sweep_minutes", "probe_timeout", "hold_minutes"].includes(
+                key,
+              ) &&
+                !options.stable)
+            }
             value={options[key]}
             onChange={(e) => set({ ...options, [key]: Number(e.target.value) })}
           >
@@ -196,6 +233,12 @@ export function Settings({
           </select>
         </label>
       ))}
+      <span>
+        {t(
+          "Xray проверяет группы для переключения на резерв. Пауза, таймаут и удержание относятся к стабильному автовыбору общего пула. Две ошибки подряд отменяют удержание.",
+          "Xray checks groups for failover. Sweep pause, timeout and hold apply to stable selection in the default pool. Two consecutive failures cancel the hold.",
+        )}
+      </span>
       <button className="accent" disabled={saving || !options.iface}>
         {t("Сохранить настройки", "Save settings")}
       </button>

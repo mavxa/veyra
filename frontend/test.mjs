@@ -78,6 +78,10 @@ try {
           ntp: false,
           interval: 10,
           failures: 2,
+          health_minutes: 3,
+          sweep_minutes: 5,
+          hold_minutes: 5,
+          probe_timeout: 4,
         });
         window.veyraConfigure = async (payload) => JSON.parse(payload);
         window.veyraMetrics = async () => ({
@@ -173,9 +177,15 @@ try {
       assert.equal(await page.locator(".node").count(), 1);
       await button("Сбросить").click();
       await button("Настройки").click();
-      await page.getByLabel("Интервал проверок, с").selectOption("15");
+      await page.getByLabel("Интервал проверок LAN, с").selectOption("15");
+      await page.getByLabel("Проверка групп Xray").selectOption("1");
+      await page.getByLabel("Удержание доступного сервера").selectOption("15");
       await button("Сохранить настройки").click();
       await page.getByText(/Сохранено в UCI/).waitFor();
+      assert.equal(
+        await page.getByLabel("Удержание доступного сервера").inputValue(),
+        "15",
+      );
       await button("Серверы").click();
       assert(
         await page.evaluate(
@@ -227,8 +237,13 @@ try {
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       );
+      const direct = page.getByLabel("Разрешить прямой выход для всех групп");
+      assert(!(await direct.isChecked()));
+      await direct.check();
+      await page.getByText(/Сайты увидят/).waitFor();
       await button("Сохранить маршруты").click();
       await page.getByRole("status").waitFor();
+      assert.equal(cli("list").routes.group_fail_open, true);
       assert.equal(cli("list").routes.groups[0].reserve, "Backup");
       assert.deepEqual(cli("list").routes.groups[1].lists, []);
       assert.equal(cli("list").routes.groups[0].strategy, "roundRobin");

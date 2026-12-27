@@ -4,11 +4,12 @@ umask 077
 get(){ uci -q get "veyra.main.$1" || echo "$2"; }
 fail(){ echo '{"error":true}'; exit 0; }
 if [ "$1" = configure ]; then
- values=$(jq -er '.payload|fromjson|[.lan,.dns,.quic,.ntp,.interval,.failures,.parallel,.stable]|
- .[6] as $p | select(all(.[:4][];type=="boolean") and (.[4]==5 or .[4]==10 or .[4]==15) and (.[5]==2 or .[5]==3 or .[5]==4) and ([0,1,3,5,10]|index($p)!=null) and (.[7]|type=="boolean"))|
+ values=$(jq -er '.payload|fromjson|[.lan,.dns,.quic,.ntp,.interval,.failures,.parallel,.stable,.health_minutes,.sweep_minutes,.hold_minutes,.probe_timeout]|
+ .[6] as $p | select(all(.[:4][];type=="boolean") and (.[4]==5 or .[4]==10 or .[4]==15) and (.[5]==2 or .[5]==3 or .[5]==4) and ([0,1,3,5,10]|index($p)!=null) and (.[7]|type=="boolean")
+ and (.[8]|IN(1,3,5,10)) and (.[9]|IN(1,3,5,10)) and (.[10]|IN(1,5,10,15,30)) and (.[11]|IN(2,4,6,8)))|
  map(if .==true then 1 elif .==false then 0 else . end)|@tsv') || fail
  set -- $values
- [ "$#" = 8 ] || fail
+ [ "$#" = 12 ] || fail
  [ -z "$(uci changes veyra)" ] || fail
  [ -n "$(get interface '')" ] && [ -n "$(get ipv4 '')" ] || fail
  uci batch >/dev/null <<UCI
@@ -20,7 +21,12 @@ set veyra.main.interval=$5
 set veyra.main.failures=$6
 set veyra.main.parallel=$7
 set veyra.main.stable=$8
+set veyra.main.health_minutes=$9
+set veyra.main.sweep_minutes=${10}
+set veyra.main.hold_minutes=${11}
+set veyra.main.probe_timeout=${12}
 commit veyra
 UCI
 fi
-jq -n --arg parallel "$(get parallel 5)" --arg stable "$(get stable 1)" --arg iface "$(get interface '')" --arg ip "$(get ipv4 '')" --arg lan "$(get lan_enabled 1)" --arg dns "$(get dns_redirect 0)" --arg quic "$(get block_quic 0)" --arg ntp "$(get direct_ntp 0)" --arg interval "$(get interval 10)" --arg failures "$(get failures 2)" '{parallel:($parallel|tonumber),stable:($stable=="1"),iface:$iface,ip:$ip,lan:($lan=="1" and $iface!=""),dns:($dns=="1"),quic:($quic=="1"),ntp:($ntp=="1"),interval:($interval|tonumber),failures:($failures|tonumber)}'
+jq -n --arg health "$(get health_minutes 3)" --arg sweep "$(get sweep_minutes 5)" --arg hold "$(get hold_minutes 5)" --arg timeout "$(get probe_timeout 4)" \
+ --arg parallel "$(get parallel 5)" --arg stable "$(get stable 1)" --arg iface "$(get interface '')" --arg ip "$(get ipv4 '')" --arg lan "$(get lan_enabled 1)" --arg dns "$(get dns_redirect 0)" --arg quic "$(get block_quic 0)" --arg ntp "$(get direct_ntp 0)" --arg interval "$(get interval 10)" --arg failures "$(get failures 2)" '{health_minutes:($health|tonumber),sweep_minutes:($sweep|tonumber),hold_minutes:($hold|tonumber),probe_timeout:($timeout|tonumber),parallel:($parallel|tonumber),stable:($stable=="1"),iface:$iface,ip:$ip,lan:($lan=="1" and $iface!=""),dns:($dns=="1"),quic:($quic=="1"),ntp:($ntp=="1"),interval:($interval|tonumber),failures:($failures|tonumber)}'

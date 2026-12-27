@@ -33,6 +33,7 @@ jobs:
           (cd backend && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
           for mode in stream-one stream-up packet-up auto httpupgrade hysteria shadowsocks vmess; do VEYRA_TEST_MODE="$mode" python3 scripts/loopback.py; done
           sh scripts/rank-test.sh
+          sh scripts/settings-test.sh
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5

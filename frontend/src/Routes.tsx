@@ -28,6 +28,7 @@ type List = {
 export type Rules = Partial<Record<Field, string[]>> & {
   lists?: List[];
   groups?: Group[];
+  group_fail_open?: boolean;
 };
 declare global {
   interface Window {
@@ -48,6 +49,7 @@ export function Routes({
 }) {
   const [pending, set] = useState(false),
     [message, note] = useState("");
+  const [failOpen, setFailOpen] = useState(routes.group_fail_open ?? false);
   const [groups, change] = useState<Group[]>(routes.groups ?? []);
   const [search, find] = useState("");
   const [revision, bump] = useState(0);
@@ -151,6 +153,7 @@ export function Routes({
           ),
           lists: files,
           groups,
+          group_fail_open: groups.length > 0 && failOpen,
         };
         if (
           new TextEncoder().encode(
@@ -275,6 +278,43 @@ export function Routes({
         pinned={pinned}
         lists={files.map((f) => f.name)}
       />
+      {groups.length > 0 && (
+        <section className="groups">
+          <h3>
+            {t(
+              "При отказе группы и резерва",
+              "When a group and its reserve fail",
+            )}
+          </h3>
+          <label>
+            <input
+              type="checkbox"
+              checked={failOpen}
+              disabled={pending}
+              onChange={(e) => setFailOpen(e.target.checked)}
+            />
+            {t(
+              "Разрешить прямой выход для всех групп",
+              "Allow direct fallback for all groups",
+            )}
+          </label>
+          <p>
+            {failOpen
+              ? t(
+                  "Сайты увидят ваш обычный IP, если группа и её резерв недоступны.",
+                  "Sites will see your regular IP if a group and its reserve are unavailable.",
+                )
+              : t(
+                  "Xray заблокирует запросы к спискам недоступной группы.",
+                  "Xray will block requests matching the unavailable group’s lists.",
+                )}{" "}
+            {t(
+              "При отключении перехвата LAN трафик всё равно пойдёт напрямую.",
+              "If LAN interception stops, traffic still goes direct.",
+            )}
+          </p>
+        </section>
+      )}
       <h2>{t("Мои правила", "My rules")}</h2>
       {keys.map((k) => (
         <label key={k}>

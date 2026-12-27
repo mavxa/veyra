@@ -20,7 +20,11 @@ trap cleanup EXIT
 trap 'exit 1' TERM INT HUP
 # Background ranking checks the applied pool. Interactive checks use the saved catalog.
 pool=active.json
-if [ "${1:-}" != stable ]; then
+timeout=4
+if [ "${1:-}" = stable ]; then
+ timeout=$(uci -q get veyra.main.probe_timeout || :)
+ case "$timeout" in 2|4|6|8) ;; *) timeout=4;; esac
+else
  /usr/bin/veyra probe-pool >"$dir/pool" || fail inactive
  pool=$dir/pool
 fi
@@ -37,7 +41,7 @@ sleep 0.25
 kill -0 "$pid" 2>/dev/null || fail startup
 measure(){
  url=https://www.gstatic.com/generate_204
- curl -qs --max-time 4 --fail-early --noproxy '' --proxy "socks5h://127.0.0.1:$1" \
+ curl -qs --max-time "$timeout" --fail-early --noproxy '' --proxy "socks5h://127.0.0.1:$1" \
    -w '%{http_code} %{num_connects} %{time_total}\n' \
    -o /dev/null "$url" -o /dev/null "$url" | awk '
    $1 == 204 && $2 == 1 { cold=$3*1000 }
