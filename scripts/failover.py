@@ -44,7 +44,9 @@ def run(*cmd):
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/health":
-            if outage == "all" or (outage == "primary" and self.server.server_port == 18081):
+            if outage == "all" or (
+                outage == "primary" and self.server.server_port == 18081
+            ):
                 self.connection.close()
                 return
             self.send_response(204)
@@ -99,7 +101,12 @@ with tempfile.TemporaryDirectory() as d:
         dict(name=n["name"], proxy=[n["name"] + ".example"], networks=[]) for n in rows
     ]
     groups = [
-        dict(name=n["name"], lists=[n["name"]], members=[n["id"]], strategy="leastPing")
+        dict(
+            name=n["name"],
+            lists=[n["name"]],
+            members=[n["id"]],
+            strategy=os.getenv("TEST_STRATEGY", "leastPing"),
+        )
         for n in rows
     ]
     groups[0]["reserve"] = "second"
