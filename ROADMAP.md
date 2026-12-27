@@ -1,0 +1,55 @@
+# Veyra roadmap
+
+Milestones describe planned work. Check tasks only after tests pass. Keep old catalogs readable and unmatched LAN traffic direct. Test policy changes in isolation before deploying to a live router.
+
+## v0.2.0 — Server groups and routing
+- [ ] Create named server groups, assign domain and CIDR lists, and show rule precedence.
+- [ ] Choose least ping, least load, random or round robin per group.
+- [ ] Configure primary and reserve servers, fallback groups, fail-open or block, health intervals, timeouts and hold times.
+- [ ] Route Inspector for domains and IPs showing matched rule, group, interface and live server.
+- [ ] Detect conflicting rules and support explicit ordering and interface destinations.
+
+## v0.3.0 — List management
+- [ ] Fetch HTTPS lists on a schedule, validate changes and retain last good data.
+- [ ] Add GeoIP and GeoSite databases, curated presets and automatic updates.
+- [ ] Enable, edit and search individual lists, identify overlaps and preview diffs.
+
+## v0.4.0 — Devices
+- [ ] Discover DHCP clients with name, MAC, IP and activity.
+- [ ] Assign rules, groups or interfaces to devices and subnets, including IPv6.
+- [ ] Show device traffic and test precedence against service policies.
+
+## v0.5.0 — DNS
+- [ ] Configure DNS, DoH and DoT with bootstrap, cache and health checks.
+- [ ] Assign resolvers to groups and integrate AdGuard Home.
+- [ ] Match DNS answers to routes with TTL expiry, handle shared addresses and test HTTP, TLS and QUIC detection.
+- [ ] Add opt-in DNS statistics and redacted query history.
+
+## v0.6.0 — Recovery and monitoring
+- [ ] Test alternatives, switch to reserve groups, recover and log each decision.
+- [ ] Automatically roll back failed applies with independent recovery and explicit fail-open or fail-closed settings.
+- [ ] Quarantine unstable nodes temporarily and periodically retest them.
+- [ ] Add balanced, gaming, streaming, stability, favorites and custom ranking profiles.
+- [ ] Verify firewall reloads and interface changes, support selective connection resets.
+
+## v0.7.0 — Connections and subscriptions
+- [ ] Add external SOCKS5 and HTTP proxies, extend Shadowsocks, Hysteria2, XHTTP and chain support.
+- [ ] Evaluate PhobosWG, PhobosS5 and OpenWrt tunnel adapters.
+- [ ] Expose advanced transport options, mux, TLS fingerprints, fragmentation and noise controls where supported.
+- [ ] Add per-feed User-Agent and HWID, QR import, backups and preview of additions, changes and removals.
+- [ ] Preserve favorites across credential rotation and safely auto-apply verified updates.
+
+## v0.8.0 — Observability
+- [ ] Check individual services through each candidate and distinguish reachability from authentication.
+- [ ] Add server selection history with reasons, failure events and switch counts.
+- [ ] Show hourly, daily and weekly traffic by device, server and subscription, plus latency, jitter, failures, CPU and RAM.
+- [ ] Bound RAM usage and offer optional USB persistence.
+
+## v0.9.0 — LuCI redesign and testing
+- [ ] Organize Overview, Servers, Subscriptions, Groups, Routing, Lists, Devices, DNS, Statistics, Diagnostics, Logs and Settings.
+- [ ] Verify LuCI theme inheritance, languages, iPhone layout and accessibility.
+- [ ] Profile large catalogs, low memory, upgrades and sustained use on real hardware.
+
+## v1.0.0 — Stable release
+- [ ] Verify upgrades, backups, rollback, clean installs and IPv4/IPv6 selective routing.
+- [ ] Publish supported targets, install guides, limitations, checksums and release notes.

@@ -1,5 +1,6 @@
 # Veyra
 
+[Roadmap](ROADMAP.md) · [Milestones and tasks](https://github.com/mavxa/veyra/issues)
 Private OpenWrt proxy manager. Rust CLI, Xray-core, React and LuCI. MIT.
 Pre-alpha for isolated testing. No Podkop dependency.
 
