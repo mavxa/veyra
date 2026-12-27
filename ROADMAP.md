@@ -12,7 +12,9 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Inspect current leastPing and leastLoad group candidates and reserve decisions on demand.
 - [ ] Inspect actual egress interface and per-connection server.
 - [x] Show later matching rules shadowed by a higher-priority rule for an inspected target.
-- [ ] Audit conflicts across all lists and support explicit ordering and interface destinations.
+- [x] Audit enabled lists and manual entries for overlaps, duplicates and device contradictions before saving.
+- [x] Reorder groups in both directions while keeping server searches attached.
+- [ ] Support interface destinations and explicit ordering beyond server groups.
 
 ## v0.3.0 — List management
 - [ ] Fetch HTTPS lists on a schedule, validate changes and retain last good data.

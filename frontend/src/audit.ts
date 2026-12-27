@@ -143,5 +143,7 @@ export function audit(rules: Rules, pinned: boolean) {
       });
     }
   }
+  const order = { device: 0, overlap: 1, duplicate: 2 };
+  findings.sort((a, b) => order[a.kind] - order[b.kind]);
   return { findings, invalid };
 }

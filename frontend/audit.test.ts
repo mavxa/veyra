@@ -61,3 +61,30 @@ test("device contradictions and malformed entries", () => {
   expect(result.findings[0].kind).toBe("device");
   expect(result.invalid).toHaveLength(7);
 });
+
+test("group order changes the winner and device conflicts appear first", () => {
+  const groups = ["video", "news"].map((name) => ({
+    name,
+    strategy: "leastPing",
+    members: ["x"],
+    lists: [name],
+  }));
+  const lists = groups.map(({ name }) => ({
+    name,
+    networks: [],
+    proxy: ["example.org"],
+  }));
+  const rules = {
+    groups,
+    lists,
+    bypass_devices: ["10.0.0.1"],
+    proxy_devices: ["10.0.0.1"],
+  };
+  const { findings } = audit(rules, false);
+  expect(findings.map((f) => f.kind)).toEqual(["device", "overlap"]);
+  expect(findings[1].first.file).toBe("video");
+  expect(
+    audit({ ...rules, groups: [...groups].reverse() }, false).findings[1].first
+      .file,
+  ).toBe("news");
+});

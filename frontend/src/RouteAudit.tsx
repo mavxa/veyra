@@ -15,6 +15,7 @@ export function RouteAudit({
     pinned: boolean;
     report: ReturnType<typeof audit>;
   }>();
+  const [query, search] = useState("");
   const [page, go] = useState(0);
   const report =
     snapshot?.rules === rules && snapshot.pinned === pinned
@@ -31,6 +32,14 @@ export function RouteAudit({
   ];
   const source = (e: (typeof findings)[number]["first"]) =>
     [e.value, e.file, labels[e.rank]].filter(Boolean).join(" · ");
+  const q = query.trim().toLowerCase();
+  const visible = q
+    ? findings.filter(
+        ({ first, second }) =>
+          source(first).toLowerCase().includes(q) ||
+          source(second).toLowerCase().includes(q),
+      )
+    : findings;
   const limit = 10;
   const start = page * limit;
   return (
@@ -39,6 +48,7 @@ export function RouteAudit({
         type="button"
         onClick={() => {
           go(0);
+          search("");
           set({ rules, pinned, report: audit(rules, pinned) });
         }}
       >
@@ -82,7 +92,28 @@ export function RouteAudit({
               )}
             </small>
           )}
-          {findings
+          {findings.length > 0 && (
+            <input
+              type="search"
+              aria-label={t("Поиск по пересечениям", "Search overlaps")}
+              placeholder={t(
+                "Адрес, файл или группа",
+                "Address, file or group",
+              )}
+              value={query}
+              onChange={(e) => {
+                search(e.target.value);
+                go(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.preventDefault();
+              }}
+            />
+          )}
+          {q && !visible.length && (
+            <small>{t("Совпадений нет", "No matches")}</small>
+          )}
+          {visible
             .slice(start, start + limit)
             .map(({ kind, first, second }, i) => (
               <div className="auditPair" key={i}>
@@ -104,7 +135,7 @@ export function RouteAudit({
                 <div>{source(second)}</div>
               </div>
             ))}
-          {findings.length > limit && (
+          {visible.length > limit && (
             <div>
               <button
                 type="button"
@@ -113,10 +144,10 @@ export function RouteAudit({
               >
                 {t("Назад", "Previous")}
               </button>{" "}
-              {page + 1} / {Math.ceil(findings.length / limit)}{" "}
+              {page + 1} / {Math.ceil(visible.length / limit)}{" "}
               <button
                 type="button"
-                disabled={start + limit >= findings.length}
+                disabled={start + limit >= visible.length}
                 onClick={() => go(page + 1)}
               >
                 {t("Далее", "Next")}
