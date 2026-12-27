@@ -102,3 +102,9 @@ Upload a plain text file in Routing. Use a domain, IP or CIDR per line. Blank li
 Stability shows up to 12 recent HTTPS probes. Bar height represents latency relative to the slowest sample on that server. Red bars are failures. The percentage is successful requests, not network packet loss. Hover for timestamps.
 
 Shadowsocks links support AES-128-GCM, AES-256-GCM and ChaCha20-Poly1305 without plugins. VMess uses AEAD with alterId 0. Old non-AEAD VMess and Shadowsocks 2022 are unsupported.
+
+### Server groups
+
+In Routing, add a list, create a group, select its lists and servers, save and apply. Each list has one owner. Move a group up to give it precedence for overlapping destinations. LAN order is block, direct, device overrides, ordered groups, default proxy lists and finally direct. Local SOCKS continues to use the main selection.
+
+A manual pin temporarily overrides all groups. Favorites-only restricts the available members. With no eligible members Xray blocks the group, with one it uses that server directly. Multiple members use native leastPing, random or roundRobin. The stability override and favorite discount apply only to the default balancer. Router-wide fail-open still applies if LAN interception stops.

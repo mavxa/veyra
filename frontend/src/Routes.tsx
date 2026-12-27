@@ -1,3 +1,4 @@
+import { Groups, type Group, type Member } from "./Groups";
 import { useState } from "react";
 import { t } from "./lang";
 const fields = {
@@ -19,7 +20,10 @@ const fields = {
 };
 type Field = keyof typeof fields;
 type List = { name: string; proxy: string[]; networks: string[] };
-export type Rules = Partial<Record<Field, string[]>> & { lists?: List[] };
+export type Rules = Partial<Record<Field, string[]>> & {
+  lists?: List[];
+  groups?: Group[];
+};
 declare global {
   interface Window {
     veyra_importlists?: () => Promise<Rules & { error?: string }>;
@@ -28,13 +32,18 @@ declare global {
 }
 export function Routes({
   routes,
+  servers,
+  pinned,
   save,
 }: {
   routes: Rules;
+  servers: Member[];
+  pinned: boolean;
   save: (r: Rules) => void;
 }) {
   const [pending, set] = useState(false),
     [message, note] = useState("");
+  const [groups, change] = useState<Group[]>(routes.groups ?? []);
   const [files, update] = useState<List[]>(routes.lists ?? []);
   async function upload(file: File) {
     set(true);
@@ -130,6 +139,7 @@ export function Routes({
             keys.map((k) => [k, [...new Set(parse(draft[k]))]]),
           ),
           lists: files,
+          groups,
         };
         if (
           new TextEncoder().encode(
@@ -179,7 +189,7 @@ export function Routes({
           />
           <button
             type="button"
-            disabled={pending}
+            disabled={pending || groups.some((g) => g.lists.includes(f.name))}
             onClick={() => update(files.filter((item) => item !== f))}
           >
             {t("Убрать из черновика", "Remove from draft")}
@@ -194,6 +204,13 @@ export function Routes({
         </button>
       )}
       <span aria-live="polite">{message}</span>
+      <Groups
+        groups={groups}
+        change={change}
+        servers={servers}
+        pinned={pinned}
+        lists={files.map((f) => f.name)}
+      />
       <h2>{t("Мои правила", "My rules")}</h2>
       {keys.map((k) => (
         <label key={k}>
