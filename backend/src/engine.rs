@@ -155,6 +155,8 @@ pub struct RouteList {
 #[derive(serde::Serialize, serde::Deserialize, Default, Clone)]
 #[serde(default, deny_unknown_fields)]
 pub struct Routes {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub group_fail_open: bool,
     pub groups: Vec<Group>,
     pub lists: Vec<RouteList>,
     pub proxy: Vec<String>,
@@ -336,7 +338,9 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
             rules.push(json!({"type":"field","domain":domains,"outboundTag":tag}));
         }
     }
-    if nodes.len() > 1 {
+    let fail_open = routes.group_fail_open && !routes.groups.is_empty();
+    let terminal = if fail_open { "direct" } else { "block" };
+    if nodes.len() > 1 || fail_open {
         let parallel = parallel_probes(
             nodes.len(),
             &std::fs::read_to_string("/proc/meminfo").unwrap_or_default(),
@@ -385,8 +389,8 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
         }
         let tags = members(g);
         let tag = match tags.len() {
-            0 => "block".to_owned(),
-            1 => tags.first().unwrap().clone(),
+            0 => terminal.to_owned(),
+            1 if !fail_open => tags.first().unwrap().clone(),
             _ => {
                 // Xray fallbackTag accepts an outbound. Re-enter routing before LAN rules for a reserve balancer.
                 let tag = format!("reserve-{index}");
@@ -406,10 +410,12 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
             .reserve
             .as_ref()
             .and_then(|name| reserves.get(name))
-            .map_or("block", String::as_str);
+            .map_or(terminal, String::as_str);
         let target = match tags.len() {
             0 => json!({"outboundTag":fallback}),
-            1 if g.reserve.is_none() || nodes.len() == 1 => json!({"outboundTag":tags.first()}),
+            1 if !fail_open && (g.reserve.is_none() || nodes.len() == 1) => {
+                json!({"outboundTag":tags.first()})
+            }
             _ => {
                 let tag = format!("group-{index}");
                 cfg["routing"]["balancers"].as_array_mut().ok_or("invalid group")?.push(json!({"tag":tag,"selector":tags,"strategy":{"type":g.strategy},"fallbackTag":fallback}));

@@ -44,7 +44,7 @@ def run(*cmd):
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/health":
-            if self.server.server_port == 18081 and down:
+            if outage == "all" or (outage == "primary" and self.server.server_port == 18081):
                 self.connection.close()
                 return
             self.send_response(204)
@@ -104,8 +104,9 @@ with tempfile.TemporaryDirectory() as d:
     ]
     groups[0]["reserve"] = "second"
     groups[1]["members"].append(rows[2]["id"])
-    call("routes", routes=dict(lists=lists, groups=groups))
-    down = False
+    direct = os.getenv("TEST_DIRECT") == "1"
+    call("routes", routes=dict(lists=lists, groups=groups, group_fail_open=direct))
+    outage = "none"
     os.environ["VEYRA_HEALTH_MINUTES"] = "1"
     with run("xray", "run", "-config", "ss.json"):
         with run(cli, "run"):
@@ -127,7 +128,12 @@ with tempfile.TemporaryDirectory() as d:
 
         pathlib.Path("test.json").write_text(json.dumps(c))
         with run("xray", "run", "-config", "test.json"):
-            for down in [False, True, False]:
+            for outage, expected in [
+                ("none", ["18081"]),
+                ("primary", ["18082", "18083"]),
+                ("all", ["18080" if direct else ""]),
+                ("none", ["18081"]),
+            ]:
                 for attempt in range(10):
                     time.sleep(1)
                     r = sp.run(
@@ -147,9 +153,9 @@ with tempfile.TemporaryDirectory() as d:
                         capture_output=True,
                         text=True,
                     )
-                    assert r.stdout != "18080", "unexpected direct egress"
-                    if r.stdout in (["18082", "18083"] if down else ["18081"]):
+                    assert direct or r.stdout != "18080", "unexpected direct egress"
+                    if r.stdout in expected and (r.stdout or r.returncode):
                         break
                 else:
-                    raise AssertionError((down, r.stdout))
-                print("primary down", down, "via", r.stdout)
+                    raise AssertionError((outage, r.stdout))
+                print("outage", outage, "via", r.stdout or "blocked")
