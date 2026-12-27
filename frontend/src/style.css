@@ -905,3 +905,14 @@
   appearance: auto;
   accent-color: var(--accent);
 }
+#veyra .inspector output {
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+#veyra .routeFile pre {
+  max-height: 200px;
+  overflow: auto;
+  background: var(--bg);
+  color: var(--ink);
+}

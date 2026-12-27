@@ -7,13 +7,15 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Choose least ping, random or round robin per group.
 - [ ] Add least-load selection with appropriate health measurements.
 - [ ] Configure primary and reserve servers, fallback groups, fail-open or block, health intervals, timeouts and hold times.
-- [ ] Route Inspector for domains and IPs showing matched rule, group, interface and live server.
+- [x] Compare saved and running Xray rules for domains, IPs and source devices.
+- [ ] Inspect actual egress interface and per-group live server.
 - [ ] Detect conflicting rules and support explicit ordering and interface destinations.
 
 ## v0.3.0 — List management
 - [ ] Fetch HTTPS lists on a schedule, validate changes and retain last good data.
 - [ ] Add GeoIP and GeoSite databases, curated presets and automatic updates.
-- [ ] Enable, edit and search individual lists, identify overlaps and preview diffs.
+- [x] Enable, edit and search individual lists.
+- [ ] Identify overlaps and preview diffs.
 
 ## v0.4.0 — Devices
 - [ ] Discover DHCP clients with name, MAC, IP and activity.

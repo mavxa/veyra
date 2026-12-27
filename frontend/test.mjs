@@ -195,7 +195,14 @@ try {
         mimeType: "text/plain",
         buffer: Buffer.from("# list\nexample.org\n192.0.2.0/24\nexample.org"),
       });
-      await page.locator(".routeFile summary").waitFor();
+      await page.locator(".routeFile summary").click();
+
+      const toggleList = page.getByRole("switch", { name: "mixed.txt" });
+      await toggleList.click();
+      await toggleList.click();
+      await page.getByLabel("Поиск по спискам").fill("example.org");
+      await page.locator(".routeFile pre").waitFor();
+      await page.getByLabel("Поиск по спискам").fill("");
       await page
         .getByLabel("Через прокси · домены и поддомены")
         .fill("manual.example");
@@ -226,6 +233,10 @@ try {
       ]);
       assert.deepEqual(cli("list").routes.proxy, ["manual.example"]);
       assert.deepEqual(cli("list").routes.block, ["ads.example.org"]);
+      await button("Диагностика").click();
+      await page.getByLabel("Домен или IP").fill("cdn.example.org");
+      await button("Проверить маршрут").click();
+      await page.locator("output", { hasText: "Media" }).waitFor();
       await page.evaluate(() =>
         sessionStorage.setItem(
           "veyra:traffic",

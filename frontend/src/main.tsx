@@ -1,3 +1,4 @@
+import { Inspector, type Inspection } from "./Inspector";
 import { Diagnostics } from "./Diagnostics";
 import { Routes, type Rules } from "./Routes";
 import { usePreference } from "./history";
@@ -33,7 +34,7 @@ type Source = {
   exclude: string[];
   updated: number;
 };
-type State = {
+type State = Inspection & {
   favorites?: string[] | null;
   favoriteMode?: string;
   nodes: NodeRow[];
@@ -1165,7 +1166,14 @@ function App() {
                 ))}
             </>
           ) : page === 4 ? (
-            <Diagnostics running={metrics?.running} />
+            <>
+              <Inspector
+                nodes={data.nodes}
+                active={active?.name}
+                lan={metrics?.mode === "active"}
+              />
+              <Diagnostics running={metrics?.running} />
+            </>
           ) : page === 3 ? (
             <Settings
               mode={mode}

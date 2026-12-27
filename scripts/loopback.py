@@ -221,6 +221,11 @@ with tempfile.TemporaryDirectory() as tmp:
         time.sleep(0.6)
         assert all(p.poll() is None for p in children)
         assert request("metrics")["running"]
+        request("routes",routes={"block":["video.example"]})
+        inspected=request("rpc",payload=json.dumps({"action":"inspect","target":"sub.video.example"}))
+        assert inspected["saved"]["tag"]=="block"
+        assert inspected["active"]["tag"]=="node-"+one["nodes"][0]["id"]
+        request("rollback")
         result = subprocess.check_output(
             [
                 "curl",

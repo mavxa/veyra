@@ -19,7 +19,12 @@ const fields = {
   ),
 };
 type Field = keyof typeof fields;
-type List = { name: string; proxy: string[]; networks: string[] };
+type List = {
+  disabled?: boolean;
+  name: string;
+  proxy: string[];
+  networks: string[];
+};
 export type Rules = Partial<Record<Field, string[]>> & {
   lists?: List[];
   groups?: Group[];
@@ -44,6 +49,8 @@ export function Routes({
   const [pending, set] = useState(false),
     [message, note] = useState("");
   const [groups, change] = useState<Group[]>(routes.groups ?? []);
+  const [search, find] = useState("");
+  const [revision, bump] = useState(0);
   const [files, update] = useState<List[]>(routes.lists ?? []);
   async function upload(file: File) {
     set(true);
@@ -99,10 +106,14 @@ export function Routes({
     try {
       const lists = await window.veyra_importlists!();
       if (!lists.proxy || !lists.networks) throw Error();
+      bump((v) => v + 1);
       if (lists.lists)
         update((old) => [
           ...old.filter((f) => !lists.lists!.some((l) => l.name === f.name)),
-          ...lists.lists!,
+          ...lists.lists!.map((l) => ({
+            ...l,
+            disabled: old.find((f) => f.name === l.name)?.disabled,
+          })),
         ]);
       edit((old) => ({
         ...old,
@@ -176,26 +187,79 @@ export function Routes({
           if (f) void upload(f);
         }}
       />
-      {files.map((f) => (
-        <details key={f.name} className="routeFile">
-          <summary>
-            {f.name} · {f.proxy.length} {t("доменов", "domains")} ·{" "}
-            {f.networks.length} IP
-          </summary>
-          <textarea
-            readOnly
-            aria-label={f.name}
-            value={[...f.proxy, ...f.networks].join("\n")}
-          />
-          <button
-            type="button"
-            disabled={pending || groups.some((g) => g.lists.includes(f.name))}
-            onClick={() => update(files.filter((item) => item !== f))}
+      {files.length > 0 && (
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => find(e.target.value)}
+          placeholder={t("Поиск по спискам", "Search lists")}
+          aria-label={t("Поиск по спискам", "Search lists")}
+        />
+      )}
+      {files.map((f) => {
+        const q = search.trim().toLowerCase();
+        const hits = q
+          ? [...f.proxy, ...f.networks].filter((v) =>
+              v.toLowerCase().includes(q),
+            )
+          : [];
+        if (q && !hits.length && !f.name.toLowerCase().includes(q)) return null;
+        const patch = (part: Partial<List>) =>
+          update(files.map((v) => (v === f ? { ...f, ...part } : v)));
+        return (
+          <details
+            key={revision + ":" + f.name}
+            className="routeFile"
+            open={!!q}
           >
-            {t("Убрать из черновика", "Remove from draft")}
-          </button>
-        </details>
-      ))}
+            <summary>
+              {f.name} · {f.proxy.length} {t("доменов", "domains")} ·{" "}
+              {f.networks.length} IP {f.disabled && t(" · Выкл", " · Off")}
+            </summary>
+            <button
+              type="button"
+              role="switch"
+              aria-label={f.name}
+              aria-checked={!f.disabled}
+              disabled={pending}
+              onClick={() => patch({ disabled: !f.disabled || undefined })}
+            >
+              {f.disabled
+                ? t("Включить список", "Enable list")
+                : t("Выключить список", "Disable list")}
+            </button>
+            {q ? (
+              <pre>
+                {hits.join("\n") || t("Совпадение в названии", "Name match")}
+              </pre>
+            ) : (
+              <>
+                {(["proxy", "networks"] as const).map((key) => (
+                  <label key={key}>
+                    {key === "proxy"
+                      ? t("Домены списка", "List domains")
+                      : t("IP и CIDR списка", "List IPs and CIDRs")}
+                    <textarea
+                      disabled={pending}
+                      defaultValue={f[key].join("\n")}
+                      onChange={(e) =>
+                        patch({ [key]: [...new Set(parse(e.target.value))] })
+                      }
+                    />
+                  </label>
+                ))}
+              </>
+            )}
+            <button
+              type="button"
+              disabled={pending || groups.some((g) => g.lists.includes(f.name))}
+              onClick={() => update(files.filter((v) => v !== f))}
+            >
+              {t("Убрать из черновика", "Remove from draft")}
+            </button>
+          </details>
+        );
+      })}
       {window.veyra_importlists && (
         <button type="button" disabled={pending} onClick={load}>
           {pending
