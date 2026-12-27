@@ -56,6 +56,72 @@ fn check(config: &V) -> Result<()> {
     }
     Ok(())
 }
+fn reload_routing(config: &V) -> Result<()> {
+    let dir = PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
+    if metrics::read(&dir)["running"] != true {
+        return Err("stopped");
+    }
+    let mut active: V = serde_json::from_slice(&read(
+        File::open(dir.join("active.json")).map_err(|_| "runtime")?,
+    )?)
+    .map_err(|_| "runtime")?;
+    let endpoint = "127.0.0.1:10990";
+    if active["api"]["listen"] != endpoint {
+        return Err("no control API");
+    }
+    let loaded: std::collections::BTreeMap<_, _> = active["outbounds"]
+        .as_array()
+        .ok_or("runtime")?
+        .iter()
+        .filter_map(|v| Some((v["tag"].as_str()?, v)))
+        .collect();
+    let next = config["outbounds"].as_array().ok_or("config")?;
+    // Auto selects by prefix, so extra resident nodes would bypass exclusions.
+    if next
+        .iter()
+        .any(|v| loaded.get(v["tag"].as_str().unwrap_or("")) != Some(&v))
+        || (config["routing"]["balancers"].is_array()
+            && (active["observatory"].is_null()
+                || loaded.keys().filter(|t| t.starts_with("node-")).count()
+                    != next
+                        .iter()
+                        .filter(|v| v["tag"].as_str().is_some_and(|t| t.starts_with("node-")))
+                        .count()))
+    {
+        return Err("outbounds changed");
+    }
+    let apply = |routing: &V| -> Result<()> {
+        let name = "routing-update.json";
+        save(
+            &dir,
+            name,
+            &serde_json::to_vec(&json!({"routing":routing})).map_err(|_| "encode")?,
+        )?;
+        let status = Command::new("xray")
+            .args(["api", "adrules", "-s", endpoint, "-t", "2"])
+            .arg(dir.join(name))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        let _ = fs::remove_file(dir.join(name));
+        if status.is_ok_and(|s| s.success()) {
+            Ok(())
+        } else {
+            Err("reload")
+        }
+    };
+    let previous = active["routing"].take();
+    active["routing"] = config["routing"].clone();
+    let bytes = serde_json::to_vec(&active).map_err(|_| "encode")?;
+    if apply(&active["routing"])
+        .and_then(|_| save(&dir, "active.json", &bytes))
+        .is_err()
+    {
+        apply(&previous)?;
+        return Err("reload");
+    }
+    Ok(())
+}
 fn execute(action: &str, r: &V) -> Result<V> {
     let dir = PathBuf::from(env::var_os("VEYRA_DIR").unwrap_or_else(|| "/etc/veyra".into()));
     if !dir.exists() {
@@ -137,7 +203,7 @@ fn execute(action: &str, r: &V) -> Result<V> {
             }
         }
     }
-    let (report, nodes) = catalog.build()?;
+    let (mut report, nodes) = catalog.build()?;
     let mut runtime_routes = catalog.routes.clone();
     if !report["selected"].is_null() {
         runtime_routes.groups.clear();
@@ -215,14 +281,16 @@ fn execute(action: &str, r: &V) -> Result<V> {
     }
     if action != "check" && r["preview"] != true {
         let bytes = serde_json::to_vec(&catalog).map_err(|_| "encode")?;
-        if let Some(old) = original {
-            if old == bytes {
-                return Ok(report);
+        if original.as_ref() != Some(&bytes) {
+            if let Some(old) = original {
+                save(&dir, "previous.json", &old)?
             }
-            save(&dir, "previous.json", &old)?
+            save(&dir, "catalog.json", &bytes)?;
+            lock.sync_all().map_err(|_| "sync")?;
         }
-        save(&dir, "catalog.json", &bytes)?;
-        lock.sync_all().map_err(|_| "sync")?;
+        if r["live"] == true && matches!(action, "routes" | "select") {
+            report["live"] = json!(reload_routing(&config).is_ok());
+        }
     }
     Ok(report)
 }
