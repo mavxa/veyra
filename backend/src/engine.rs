@@ -341,7 +341,11 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
             nodes.len(),
             &std::fs::read_to_string("/proc/meminfo").unwrap_or_default(),
         );
-        cfg["observatory"] = json!({"subjectSelector":["node-"],"probeURL":"https://www.gstatic.com/generate_204","probeInterval":"3m","enableConcurrency":parallel});
+        let minutes = std::env::var("VEYRA_HEALTH_MINUTES")
+            .ok()
+            .filter(|s| matches!(s.as_str(), "1" | "3" | "5" | "10"))
+            .unwrap_or_else(|| "3".into());
+        cfg["observatory"] = json!({"subjectSelector":["node-"],"probeURL":"https://www.gstatic.com/generate_204","probeInterval":format!("{minutes}m"),"enableConcurrency":parallel});
         cfg["routing"] = json!({"balancers":[{"tag":"auto","selector":["node-"],"strategy":{"type":"leastPing"}}]});
     }
     // Local SOCKS explicitly requests a proxy. LAN always ends in freedom.

@@ -3,6 +3,10 @@ set -eu
 umask 077
 cd /var/run/veyra
 base=/usr/libexec/veyra
+sweep=$(uci -q get veyra.main.sweep_minutes || :)
+case "$sweep" in 1|3|5|10) ;; *) sweep=5;; esac
+hold=$(uci -q get veyra.main.hold_minutes || :)
+case "$hold" in 1|5|10|15|30) ;; *) hold=5;; esac
 while :; do
  sleep 10
  jq -e '.api and .routing.balancers' active.json >/dev/null 2>&1 || continue
@@ -17,7 +21,7 @@ while :; do
  old='';since=0
  if [ -s choice ];then read -r old since <choice;fi
  preferred='[]'; [ ! -s preferred.json ] || preferred=$(cat preferred.json)
- best=$(jq -r --argjson preferred "$preferred" --slurpfile history history.json --arg current "$old" --argjson now "$now" --argjson age "$((now-since))" -f "$base/rank.jq" active.json) || continue
+ best=$(jq -r --argjson hold "$((hold*60))" --argjson preferred "$preferred" --slurpfile history history.json --arg current "$old" --argjson now "$now" --argjson age "$((now-since))" -f "$base/rank.jq" active.json) || continue
  if [ -n "$best" ];then
   if xray api bo -s 127.0.0.1:10990 -b auto "node-$best" >/dev/null;then
    [ "$old" = "$best" ] || echo "$best $now" >choice
@@ -26,5 +30,5 @@ while :; do
   xray api bo -s 127.0.0.1:10990 -b auto -r >/dev/null || :
   rm -f choice
  fi
- sleep 290
+ sleep "$((sweep*60-10))"
 done

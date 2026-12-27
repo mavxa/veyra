@@ -106,6 +106,7 @@ with tempfile.TemporaryDirectory() as d:
     groups[1]["members"].append(rows[2]["id"])
     call("routes", routes=dict(lists=lists, groups=groups))
     down = False
+    os.environ["VEYRA_HEALTH_MINUTES"] = "1"
     with run("xray", "run", "-config", "ss.json"):
         with run(cli, "run"):
             c = json.loads(pathlib.Path("run/active.json").read_text())
@@ -119,6 +120,7 @@ with tempfile.TemporaryDirectory() as d:
                 sniffing=dict(enabled=True, destOverride=["http"], routeOnly=True),
             )
         )
+        assert c["observatory"]["probeInterval"] == "1m"
         c["observatory"].update(
             probeURL="http://1.1.1.1/health", probeInterval="1s", enableConcurrency=True
         )
