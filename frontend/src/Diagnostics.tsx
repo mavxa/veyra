@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { t } from "./lang";
 import { profiles } from "./Settings";
+import { read, save } from "./history";
 type Report = {
+  counts?: [number, number, number] | null;
+  adguard?: boolean;
+  lanDns?: boolean | null;
   switches?: string[][];
   ram?: string;
   load?: string;
@@ -30,10 +34,21 @@ export function Diagnostics({
   nodes: { id: string; name: string }[];
 }) {
   const [report, set] = useState<Report | null>();
+  const [history, update] = useState<number[][]>(
+    () => read<number[][]>("dns") ?? [],
+  );
   async function check() {
     set(undefined);
     try {
-      set((await window.veyra_diagnostics?.()) ?? null);
+      const next = await window.veyra_diagnostics?.();
+      if (next?.counts) {
+        const samples = [[Date.now(), ...next.counts], ...history]
+          .filter(([ts]) => Date.now() - ts < 300000)
+          .slice(0, 12);
+        update(samples);
+        save("dns", samples);
+      }
+      set(next ?? null);
     } catch {
       set(null);
     }
@@ -77,6 +92,14 @@ export function Diagnostics({
             ],
             [t("DNS роутера", "Router DNS"), report.dns ? ok : fail],
             [
+              "DNS · LAN",
+              report.lanDns == null ? "—" : report.lanDns ? ok : fail,
+            ],
+            [
+              "AdGuard Home",
+              report.adguard == null ? "—" : report.adguard ? on : off,
+            ],
+            [
               t("HTTPS через Xray", "HTTPS via Xray"),
               running ? (report.https ? ok : fail) : "—",
             ],
@@ -101,6 +124,31 @@ export function Diagnostics({
               <b data-error={value === fail}>{value}</b>
             </div>
           ))}
+          {report.counts && (
+            <details>
+              <summary>{t("Счётчики DNS", "DNS counters")} · dnsmasq</summary>
+              <small>
+                {t(
+                  "С начала работы dnsmasq. Снимки за 5 минут при проверке, без адресов и доменов.",
+                  "Since dnsmasq startup. Snapshots on checks over 5 minutes, without addresses or domains.",
+                )}
+              </small>
+              <pre>
+                {t(
+                  "Время · Переслано · Локально · Без ответа",
+                  "Time · Forwarded · Local · Unanswered",
+                ) +
+                  "\n" +
+                  history
+                    .map(([ts, ...counts]) =>
+                      [new Date(ts).toLocaleTimeString(), ...counts].join(
+                        " · ",
+                      ),
+                    )
+                    .join("\n")}
+              </pre>
+            </details>
+          )}
           <h3>{t("История автовыбора", "Auto-selection history")}</h3>
           <small>
             {t(

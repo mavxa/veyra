@@ -33,7 +33,8 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [ ] Configure DNS, DoH and DoT with bootstrap, cache and health checks.
 - [ ] Assign resolvers to groups and integrate AdGuard Home.
 - [ ] Match DNS answers to routes with TTL expiry, handle shared addresses and test HTTP, TLS and QUIC detection.
-- [ ] Add opt-in DNS statistics and redacted query history.
+- [x] Inspect dnsmasq counters, LAN DNS and AdGuard Home process status on demand.
+- [ ] Offer opt-in redacted query history.
 
 ## v0.6.0 — Recovery and monitoring
 - [ ] Test alternatives, switch to reserve groups, recover and log each decision.

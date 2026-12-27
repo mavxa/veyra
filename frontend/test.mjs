@@ -140,6 +140,9 @@ try {
           ],
         });
         window.veyra_diagnostics = async () => ({
+          counts: [141, 27, 3],
+          adguard: true,
+          lanDns: true,
           version: "26",
           dns: true,
           https: true,
@@ -194,6 +197,8 @@ try {
       page.on("dialog", (dialog) => dialog.accept());
       await button("Диагностика").click();
       await page.getByText("sing-box stop").waitFor();
+      await page.getByText("Счётчики DNS", { exact: false }).click();
+      await page.getByText(/141 · 27 · 3/).waitFor();
       await button("Выключить Veyra").click();
       await button("Включить Veyra").click();
       await button("Серверы").click();
