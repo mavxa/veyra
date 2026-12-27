@@ -3,6 +3,7 @@ import { t } from "./lang";
 export type Group = {
   name: string;
   strategy: string;
+  reserve?: string;
   members: string[];
   lists: string[];
 };
@@ -44,6 +45,7 @@ export function Groups({ groups, change, servers, lists, pinned }: Props) {
         </p>
       )}
       {groups.map((g, i) => {
+        const owners = groups.filter((v) => v.reserve === g.name);
         const patch = (p: Partial<Group>) =>
           change(groups.map((v, j) => (i === j ? { ...v, ...p } : v)));
         const missing = g.members.filter(
@@ -59,6 +61,7 @@ export function Groups({ groups, change, servers, lists, pinned }: Props) {
               {t("Название группы", "Group name")}
               <input
                 required
+                readOnly={owners.length > 0}
                 maxLength={48}
                 value={g.name}
                 onChange={(e) => patch({ name: e.target.value })}
@@ -79,6 +82,41 @@ export function Groups({ groups, change, servers, lists, pinned }: Props) {
                 <option value="random">{t("Случайный выбор", "Random")}</option>
               </select>
             </label>
+            {owners.length ? (
+              <p>
+                {t("Резерв для", "Reserve for")}{" "}
+                {owners.map((v) => v.name).join(", ")}.{" "}
+                {t(
+                  "Для переименования или удаления сначала отвяжите группу.",
+                  "Unlink before renaming or deleting.",
+                )}
+              </p>
+            ) : (
+              <label>
+                {t("Резервная группа", "Reserve group")}
+                <select
+                  value={g.reserve ?? ""}
+                  onChange={(e) =>
+                    patch({ reserve: e.target.value || undefined })
+                  }
+                >
+                  <option value="">{t("Без резерва", "No reserve")}</option>
+                  {groups.map((v, j) =>
+                    i !== j && v.name.trim() && !v.reserve ? (
+                      <option key={j} value={v.name}>
+                        {v.name}
+                      </option>
+                    ) : null,
+                  )}
+                </select>
+                <small>
+                  {t(
+                    "Создайте вторую группу для переключения при отказе всех основных серверов. Резерву свои списки не нужны.",
+                    "Create a second group for when all primary servers fail. A reserve needs no lists of its own.",
+                  )}
+                </small>
+              </label>
+            )}
             <h3>{t("Списки", "Lists")}</h3>
             {lists.map((name) => (
               <label key={name}>
@@ -137,17 +175,29 @@ export function Groups({ groups, change, servers, lists, pinned }: Props) {
                 {missing.length}
               </button>
             )}
-            {(!g.members.length || !g.lists.length) && (
+            {(!g.members.length || (!owners.length && !g.lists.length)) && (
               <p>
-                {t("Выберите список и сервер.", "Select a list and a server.")}
+                {owners.length
+                  ? t("Выберите сервер.", "Select a server.")
+                  : t(
+                      "Выберите список и сервер.",
+                      "Select a list and a server.",
+                    )}
               </p>
             )}
             {missing.length > 0 && missing.length === g.members.length && (
               <p role="alert">
-                {t(
-                  "Нет доступных серверов. Xray заблокирует трафик группы.",
-                  "No available members. Xray will block group traffic.",
-                )}
+                {g.reserve
+                  ? t(
+                      "Нет доступных серверов. Резерв",
+                      "No available members. Reserve",
+                    ) +
+                    " · " +
+                    g.reserve
+                  : t(
+                      "Нет доступных серверов. Xray заблокирует трафик группы.",
+                      "No available members. Xray will block group traffic.",
+                    )}
               </p>
             )}
             {i > 0 && (
@@ -165,6 +215,7 @@ export function Groups({ groups, change, servers, lists, pinned }: Props) {
             )}
             <button
               type="button"
+              disabled={owners.length > 0}
               onClick={() => change(groups.filter((_, j) => i !== j))}
             >
               {t("Убрать группу", "Remove group")}

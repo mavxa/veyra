@@ -215,6 +215,13 @@ try {
         .locator(".groups")
         .getByLabel(/FR Paris/)
         .check();
+      await button("Добавить группу").click();
+      const backup = page.locator(".groups details").last();
+      await backup.getByLabel("Название группы").fill("Backup");
+      await backup.getByLabel(/FR Paris/).check();
+      await page.getByLabel("Резервная группа").first().selectOption("Backup");
+      assert(await backup.getByText("Убрать группу").isDisabled());
+      assert.equal(await page.getByLabel("Резервная группа").count(), 1);
       assert(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -222,6 +229,8 @@ try {
       );
       await button("Сохранить маршруты").click();
       await page.getByRole("status").waitFor();
+      assert.equal(cli("list").routes.groups[0].reserve, "Backup");
+      assert.deepEqual(cli("list").routes.groups[1].lists, []);
       assert.equal(cli("list").routes.groups[0].strategy, "roundRobin");
       assert.deepEqual(cli("list").routes.groups[0].lists, ["mixed.txt"]);
       assert.deepEqual(cli("list").routes.lists, [
