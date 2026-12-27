@@ -175,3 +175,9 @@ Routing accepts geosite:youtube and similar category names in domain fields, and
 ### Traffic statistics
 
 Enable traffic accounting in Settings and restart Veyra once. The Statistics tab samples Xray outbound counters on demand and every five minutes. It counts traffic through node outbounds, including probes, without collecting destination names. Direct traffic is excluded. Shared nodes count once. Source labels reflect the current catalog. Totals cover the current hour, 24 or 168 hourly buckets, including the current hour. Deltas belong to the sampling hour and unsampled bytes can be lost when Xray stops. This is an estimate, not a provider quota. RAM history is capped at 16,384 node-hour records and cleared on router reboot or starting with accounting off.
+
+### Additional checks
+
+On OpenWrt with jq and BusyBox time, run `sh scripts/catalog-bench.sh` to measure synthetic catalog reads in a temporary directory. It checks 100, 500, 2000 nodes and rejection of 2001. It never starts the proxy engine.
+
+After building the frontend, run `bun theme-test.mjs /path/to/luci-static` in the frontend directory with a local copy of the Bootstrap and mavxa theme stylesheets. The Chromium test checks font-independent layout width, colors and keyboard navigation at 390px with the opposite OS color preference. No router login or subscription is needed.

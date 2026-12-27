@@ -62,8 +62,10 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 
 ## v0.9.0 — LuCI redesign and testing
 - [ ] Organize Overview, Servers, Subscriptions, Groups, Routing, Lists, Devices, DNS, Statistics, Diagnostics, Logs and Settings.
-- [ ] Verify LuCI theme inheritance, languages, iPhone layout and accessibility.
-- [ ] Profile large catalogs, low memory, upgrades and sustained use on real hardware.
+- [x] Check Bootstrap and mavxa palette inheritance in Chromium, Russian and English, 320–1440px widths and keyboard tab activation.
+- [ ] Verify on physical iOS Safari and audit screen reader navigation.
+- [x] Profile catalog reads through 2000 nodes and reject oversized catalogs on ARM64.
+- [ ] Verify low-memory behavior and sustained use on real hardware.
 
 ## v1.0.0 — Stable release
 - [x] Verify package installation and downgrade, catalog backup and restore on OpenWrt x86_64, plus IPv4/IPv6 selective routing in netns.
