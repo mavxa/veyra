@@ -1,0 +1,153 @@
+"""Offline primary failure and recovery through three Shadowsocks endpoints."""
+
+import sys, os, json, threading, subprocess as sp, time, tempfile, pathlib, http.server
+from contextlib import contextmanager
+
+if len(sys.argv) == 1:
+    os.execvp(
+        "unshare",
+        [
+            "unshare",
+            "-Urn",
+            "--",
+            sys.executable,
+            __file__,
+            os.readlink("/proc/self/ns/net"),
+        ],
+    )
+if (
+    sys.argv[1] == os.readlink("/proc/self/ns/net")
+    or sp.check_output(["ip", "-o", "link"]).count(b"\n") != 1
+):
+    raise RuntimeError("expected isolated namespace")
+sp.run(["ip", "link", "set", "lo", "up"], check=True)
+sp.run(["ip", "addr", "add", "1.1.1.1/32", "dev", "lo"], check=True)
+cli = pathlib.Path(__file__).resolve().parents[1] / "backend/target/debug/veyra"
+
+
+def call(cmd, **args):
+    return json.loads(sp.check_output([cli, cmd], input=json.dumps(args), text=True))
+
+
+@contextmanager
+def run(*cmd):
+    p = sp.Popen(cmd, stdout=sp.DEVNULL)
+    try:
+        time.sleep(0.4)
+        assert p.poll() is None
+        yield
+    finally:
+        p.terminate()
+        p.wait()
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/health":
+            if self.server.server_port == 18081 and down:
+                self.connection.close()
+                return
+            self.send_response(204)
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(str(self.server.server_port).encode())
+
+    def log_message(self, *a):
+        pass
+
+
+with tempfile.TemporaryDirectory() as d:
+    os.chdir(d)
+    os.environ.update(VEYRA_DIR=d + "/db", VEYRA_RUN=d + "/run")
+    server = dict(inbounds=[], outbounds=[], routing=dict(rules=[]))
+    for port in [18080, 18081, 18082, 18083]:
+        web = http.server.HTTPServer(("1.1.1.1", port), Handler)
+        threading.Thread(target=web.serve_forever, daemon=True).start()
+        if port == 18080:
+            continue
+        name = str(port)
+        server["inbounds"].append(
+            dict(
+                listen="127.0.0.1",
+                port=port + 1000,
+                protocol="shadowsocks",
+                tag="in" + name,
+                settings=dict(method="aes-256-gcm", password="demo"),
+            )
+        )
+        server["outbounds"].append(
+            dict(
+                protocol="freedom",
+                tag="out" + name,
+                settings=dict(redirect="1.1.1.1:" + name),
+            )
+        )
+        server["routing"]["rules"].append(
+            dict(type="field", inboundTag=["in" + name], outboundTag="out" + name)
+        )
+    pathlib.Path("ss.json").write_text(json.dumps(server))
+    rows = call(
+        "add",
+        links="\n".join(
+            f"ss://YWVzLTI1Ni1nY206ZGVtbw@127.0.0.1:{19081 + i}#{name}"
+            for i, name in enumerate(["first", "second", "third"])
+        ),
+    )["nodes"]
+    lists = [
+        dict(name=n["name"], proxy=[n["name"] + ".example"], networks=[]) for n in rows
+    ]
+    groups = [
+        dict(name=n["name"], lists=[n["name"]], members=[n["id"]], strategy="leastPing")
+        for n in rows
+    ]
+    groups[0]["reserve"] = "second"
+    groups[1]["members"].append(rows[2]["id"])
+    call("routes", routes=dict(lists=lists, groups=groups))
+    down = False
+    with run("xray", "run", "-config", "ss.json"):
+        with run(cli, "run"):
+            c = json.loads(pathlib.Path("run/active.json").read_text())
+        c["inbounds"].append(
+            dict(
+                tag="lan",
+                protocol="socks",
+                port=10810,
+                listen="127.0.0.1",
+                settings={"auth": "noauth"},
+                sniffing=dict(enabled=True, destOverride=["http"], routeOnly=True),
+            )
+        )
+        c["observatory"].update(
+            probeURL="http://1.1.1.1/health", probeInterval="1s", enableConcurrency=True
+        )
+
+        pathlib.Path("test.json").write_text(json.dumps(c))
+        with run("xray", "run", "-config", "test.json"):
+            for down in [False, True, False]:
+                for attempt in range(10):
+                    time.sleep(1)
+                    r = sp.run(
+                        [
+                            "curl",
+                            "-qs",
+                            "--max-time",
+                            "2",
+                            "--noproxy",
+                            "",
+                            "--proxy",
+                            "socks5h://127.0.0.1:10810",
+                            "-H",
+                            "Host: first.example",
+                            "http://1.1.1.1:18080/",
+                        ],
+                        capture_output=True,
+                        text=True,
+                    )
+                    assert r.stdout != "18080", "unexpected direct egress"
+                    if r.stdout in (["18082", "18083"] if down else ["18081"]):
+                        break
+                else:
+                    raise AssertionError((down, r.stdout))
+                print("primary down", down, "via", r.stdout)

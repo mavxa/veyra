@@ -107,7 +107,13 @@ Shadowsocks links support AES-128-GCM, AES-256-GCM and ChaCha20-Poly1305 without
 
 In Routing, add a list, create a group, select its lists and servers, save and apply. Each list has one owner. Move a group up to give it precedence for overlapping destinations. LAN order is block, direct, device overrides, ordered groups, default proxy lists and finally direct. Local SOCKS continues to use the main selection.
 
-A manual pin temporarily overrides all groups. Favorites-only restricts the available members. With no eligible members Xray blocks the group, with one it uses that server directly. Multiple members use native leastPing, random or roundRobin. The stability override and favorite discount apply only to the default balancer. Router-wide fail-open still applies if LAN interception stops.
+A manual pin temporarily overrides all groups. Favorites-only restricts the available members. Without a reserve, Xray blocks a group with no eligible members and uses a single member directly. Multiple members use native leastPing, random or roundRobin. The stability override and favorite discount apply only to the default balancer. Router-wide fail-open still applies if LAN interception stops.
+
+To add a reserve, create another group and choose it in the primary group’s **Reserve group** field. Give it distinct servers. A reserve can serve multiple primary groups without owning lists. Unlink it before renaming or deleting it. Reserve chains are rejected.
+
+If no primary members are eligible, matching traffic goes to the reserve immediately. Otherwise Xray decides based on its health checks (3 minute interval by default). New connections return to the primary when it recovers. Existing sessions are not migrated. No eligible reserve means no direct bypass while interception is active.
+
+Run `python3 scripts/failover.py` after a debug build with Xray on PATH to test failure and recovery in a Linux network namespace. The offline test uses a one-second interval.
 
 Use Diagnostics → Route inspector to compare the saved catalog and the running Xray rules. Enter either a host name or an IPv4/IPv6 address and optionally a source device IP. The result simulates LAN matching after interception. It does not resolve domains, send test traffic, or verify a particular connection. A group balancer can select different servers per connection.
 

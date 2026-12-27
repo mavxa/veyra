@@ -6,7 +6,8 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Create named server groups, assign domain and CIDR lists, and show rule precedence.
 - [x] Choose least ping, random or round robin per group.
 - [ ] Add least-load selection with appropriate health measurements.
-- [ ] Configure primary and reserve servers, fallback groups, fail-open or block, health intervals, timeouts and hold times.
+- [x] Configure named reserve groups with automatic failover and recovery.
+- [ ] Configure fail-open or block, health intervals, timeouts and hold times.
 - [x] Compare saved and running Xray rules for domains, IPs and source devices.
 - [ ] Inspect actual egress interface and per-group live server.
 - [ ] Detect conflicting rules and support explicit ordering and interface destinations.

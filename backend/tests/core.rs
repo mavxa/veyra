@@ -222,3 +222,34 @@ fn disabled_lists_do_not_remove_manual_rules() {
         );
     }
 }
+
+#[test]
+fn reserve_groups() {
+    use serde_json::json;
+    let ids = ["a".repeat(24), "b".repeat(24), "c".repeat(24)];
+    let mut routes: engine::Routes = serde_json::from_value(
+        json!({"lists":[{"name":"video","proxy":["video.example"],"networks":[]}],"groups":[
+ {"name":"Media","strategy":"leastPing","members":[ids[0]],"reserve":"Backup","lists":["video"]},
+ {"name":"Backup","strategy":"leastPing","members":[ids[1],ids[2]],"lists":[]}]}),
+    )
+    .unwrap();
+    let nodes: Vec<_> = ids
+        .iter()
+        .map(|id| json!({"tag":format!("node-{id}"),"protocol":"freedom"}))
+        .collect();
+    let cfg = engine::config(nodes.clone(), &routes).unwrap();
+    assert_eq!(cfg["routing"]["balancers"][1]["fallbackTag"], "reserve-1");
+    assert_eq!(cfg["routing"]["rules"][0]["balancerTag"], "group-1");
+    let cfg = engine::config(nodes[1..2].to_vec(), &routes).unwrap();
+    assert_eq!(
+        cfg["routing"]["rules"][1]["outboundTag"],
+        format!("node-{}", ids[1])
+    );
+    let cfg = engine::config(vec![json!({"tag":"node-other"})], &routes).unwrap();
+    assert_eq!(cfg["routing"]["rules"][1]["outboundTag"], "block");
+    routes.groups[1].reserve = Some("Media".into());
+    assert!(routes.validate().is_err());
+    routes.groups[1].reserve = None;
+    routes.groups[0].reserve = Some("missing".into());
+    assert!(routes.validate().is_err());
+}
