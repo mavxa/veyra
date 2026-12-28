@@ -36,6 +36,19 @@ impl Usage {
             self.truncated = true;
         }
     }
+    fn hourly(&self) -> BTreeMap<u64, [u64; 2]> {
+        self.hours
+            .iter()
+            .map(|(&h, b)| {
+                (
+                    h,
+                    b.values().fold([0u64; 2], |a, v| {
+                        [a[0].saturating_add(v[0]), a[1].saturating_add(v[1])]
+                    }),
+                )
+            })
+            .collect()
+    }
     fn totals(&self, hour: u64, period: u64) -> Counters {
         let mut totals = Counters::new();
         for (_, bucket) in self.hours.range(hour.saturating_sub(period - 1)..=hour) {
@@ -118,7 +131,7 @@ pub fn sample(now: u64) -> Result<V> {
         &serde_json::to_vec(&state).map_err(|_| "encode")?,
     )?;
     Ok(
-        json!({"periods":[state.totals(hour,1),state.totals(hour,24),state.totals(hour,168)],"truncated":state.truncated,"updated":now}),
+        json!({"hourly":state.hourly(),"periods":[state.totals(hour,1),state.totals(hour,24),state.totals(hour,168)],"truncated":state.truncated,"updated":now}),
     )
 }
 #[test]
@@ -128,6 +141,7 @@ fn reset_and_expiry() {
     state.record(100, 1, counts(7));
     state.record(101, 1, counts(10));
     state.record(101, 2, counts(1));
+    assert_eq!(state.hourly()[&101], [4, 0]);
     assert_eq!(state.totals(101, 1), counts(4));
     assert_eq!(state.totals(101, 24), counts(11));
     state.record(125, 2, counts(4));

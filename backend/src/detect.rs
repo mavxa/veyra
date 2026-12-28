@@ -104,6 +104,26 @@ pub fn change(dir: &Path, r: &V) -> Result<V> {
     }
     overlay(&mut cfg, hosts)?;
     super::reload_routing(Some(&cfg), None, Some(&old))?;
+    // Only successful changes, never request paths or raw Xray log lines.
+    let path = dir.join("detect.events");
+    let previous = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut lines: Vec<_> = previous.lines().take(39).collect();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let event = format!(
+        "{} {} {}",
+        now,
+        if r["remove"] == true {
+            "removed"
+        } else {
+            "added"
+        },
+        host
+    );
+    lines.insert(0, &event);
+    let _ = super::save(dir, "detect.events", lines.join("\n").as_bytes());
     Ok(json!({"ok":true}))
 }
 fn resolve(host: &str) -> Option<Ipv4Addr> {
@@ -120,6 +140,10 @@ fn resolve(host: &str) -> Option<Ipv4Addr> {
         }
     }
     ip
+}
+// Only verified regional endpoints. A generic 403 may simply require login.
+fn regional(host: &str) -> bool {
+    host == "app.devin.ai"
 }
 fn probe(host: &str, ip: Ipv4Addr, proxy: bool) -> Option<bool> {
     let mut c = Command::new("curl");
@@ -145,6 +169,7 @@ fn probe(host: &str, ip: Ipv4Addr, proxy: bool) -> Option<bool> {
     match out.status.code()? {
         0 => match std::str::from_utf8(&out.stdout).ok()?.parse::<u16>().ok()? {
             200..=399 => Some(true),
+            403 if regional(host) => Some(false),
             451 => Some(false),
             _ => None,
         },
@@ -187,6 +212,9 @@ fn observe(line: &str, seen: &mut BTreeMap<u32, (String, Instant)>) -> Option<St
             seen.clear()
         }
         let h = h.to_ascii_lowercase();
+        if regional(&h) {
+            return Some(h);
+        }
         if valid(&h) {
             seen.insert(id, (h, Instant::now()));
         }
@@ -298,6 +326,15 @@ fn failed_direct_only() {
     let mut seen = BTreeMap::new();
     let start = "[Info] [10] app/dispatcher: taking detour [direct] for [tcp:news.example.org:443]";
     let failed = "[Info] [10] app/proxyman/outbound: proxy/freedom: failed to open connection";
+    assert_eq!(
+        observe(
+            &start.replace("news.example.org", "app.devin.ai"),
+            &mut seen
+        )
+        .as_deref(),
+        Some("app.devin.ai")
+    );
+    assert!(!regional("app.devin.ai.example.org"));
     assert!(observe(start, &mut seen).is_none());
     assert!(observe(&failed.replace("[10]", "[11]"), &mut seen).is_none());
     assert_eq!(

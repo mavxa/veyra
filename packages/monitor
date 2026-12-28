@@ -39,8 +39,8 @@ logread | awk '
   line=tolower($0)
   event=line~/timeout|timed out/?"timeout":line~/refused/?"refused":line~/fail|error|fatal|\.err/?"error":line~/stop|exit/?"stop":line~/start/?"start":line~/warn/?"warning":"info"
   print $2,$3,$4,service,event
- }' | tail -40 | jq -Rs --arg history "$switches" --argjson counts "$dns_counts" --argjson adguard "$(check pidof AdGuardHome)" --argjson lan "$lan_dns" --arg cpu "$cpu" --arg load "$load" --arg ram "$ram" --argjson dns "$dns" --argjson https "$(check test "$code" = 204)" \
+ }' | tail -40 | jq -Rs --arg detect "$(cat /var/run/veyra/detect.events 2>/dev/null || :)" --arg history "$switches" --argjson counts "$dns_counts" --argjson adguard "$(check pidof AdGuardHome)" --argjson lan "$lan_dns" --arg cpu "$cpu" --arg load "$load" --arg ram "$ram" --argjson dns "$dns" --argjson https "$(check test "$code" = 204)" \
  --argjson sing "$(check pidof sing-box)" --argjson podkop "$(check nft list table inet PodkopTable)" \
  --argjson boot "$(check /etc/init.d/veyra enabled)" --argjson podboot "$(check /etc/init.d/podkop enabled)" \
  --argjson nft "$(check nft list table inet veyra)" --arg version "$(xray version|awk 'NR==1{print $2}')" \
- '{counts:$counts,adguard:$adguard,lanDns:$lan,cpu:$cpu,load:$load,ram:$ram,switches:($history|split("\n")|map(split(" ")|select(length==5))|reverse),dns:$dns,https:$https,sing:$sing,podkop:$podkop,boot:$boot,podboot:$podboot,nft:$nft,version:$version,logs:(split("\n")|map(select(length>0))|reverse)}'
+ '{detectEvents:($detect|split("\n")|map(split(" ")|select(length==3))),counts:$counts,adguard:$adguard,lanDns:$lan,cpu:$cpu,load:$load,ram:$ram,switches:($history|split("\n")|map(split(" ")|select(length==5))|reverse),dns:$dns,https:$https,sing:$sing,podkop:$podkop,boot:$boot,podboot:$podboot,nft:$nft,version:$version,logs:(split("\n")|map(select(length>0))|reverse)}'
