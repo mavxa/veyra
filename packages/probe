@@ -58,12 +58,14 @@ measure(){
  fi
  url=https://www.gstatic.com/generate_204
  curl -qs --max-time "$timeout" --fail-early --noproxy '' --proxy "socks5h://127.0.0.1:$1" \
-   -w '%{http_code} %{num_connects} %{time_total}\n' \
+   -w '%{http_code} %{num_connects} %{time_total} %{exitcode}\n' \
    -o /dev/null "$url" -o /dev/null "$url" | awk '
+   $4 != 0 { err=($4==28?"timeout":$4==35?"tls":$4==60?"cert":$4==97?"socks":$4==7?"connect":$4==56?"receive":"transfer"); next }
+   $1 != 204 { err=("http" $1); next }
    $1 == 204 && $2 == 1 { cold=$3*1000 }
    $1 == 204 && $2 == 0 { warm=$3*1000 }
    END {
-     if (!cold) print "{\"error\":\"timeout\"}"
+     if (!cold) printf "{\"error\":\"%s\"}\n", err ? err : "transfer"
      else printf "{\"ms\":%.0f,\"cold\":%.0f,\"reused\":%s}\n", warm ? warm : cold, cold, warm ? "true" : "false"
    }'
 }
@@ -79,6 +81,6 @@ if [ -n "$url" ];then cat "$dir/report";exit;fi
 [ -s history.json ] || echo '{}' >history.json
 jq --slurpfile batch "$dir/report" --argjson now "$(date +%s)" '
  reduce ($batch[0]|to_entries[]) as $p (.;
- .[$p.key]=((.[$p.key]//[])+[[$now,($p.value.ms//null)]]|.[-12:])) |
+ .[$p.key]=((.[$p.key]//[])+[([$now,($p.value.ms//null)]+[$p.value.error//empty])]|.[-12:])) |
  with_entries(select(.value[-1][0]>$now-86400))' history.json >"$dir/history" && mv "$dir/history" history.json
 cat "$dir/report"

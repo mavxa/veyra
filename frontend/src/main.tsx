@@ -7,7 +7,7 @@ import { usePreference } from "./history";
 import { t } from "./lang";
 import { read, save } from "./history";
 import { Settings } from "./Settings";
-import { useLatency } from "./useLatency";
+import { useLatency, type History } from "./useLatency";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
@@ -192,7 +192,7 @@ const reasons: Record<string, string> = {
     "Unsupported options",
   ),
 };
-function Stability({ rows }: { rows?: [number, number | null][] }) {
+function Stability({ rows }: { rows?: History[string] }) {
   const [point, position] = useState<{ left: number; top: number } | null>(
     null,
   );
@@ -1514,7 +1514,11 @@ function App() {
                   {t("Восстановить копию", "Restore backup")}
                 </button>
               </details>
-              <Diagnostics nodes={data.nodes} running={metrics?.running} />
+              <Diagnostics
+                past={latency.past}
+                nodes={data.nodes}
+                running={metrics?.running}
+              />
             </>
           ) : page === 3 ? (
             <Settings

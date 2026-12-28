@@ -56,7 +56,7 @@ try {
         window.veyra_history = async () => ({
           [(await window.veyraRequest("list", {})).nodes[0].id]: [
             [1, 45],
-            [2, null],
+            [2, null, "tls"],
             [3, 67],
           ],
         });
@@ -207,6 +207,7 @@ try {
       page.on("dialog", (dialog) => dialog.accept());
       await button("Диагностика").click();
       await page.getByText("sing-box stop").waitFor();
+      await page.locator("pre").filter({ hasText: "· TLS" }).first().waitFor();
       await page.getByText("Счётчики DNS", { exact: false }).click();
       await page.getByText(/141 · 27 · 3/).waitFor();
       await button("Выключить Veyra").click();

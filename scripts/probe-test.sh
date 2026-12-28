@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+sed -n '/^measure(){/,/^}/p' packages/probe >"$dir/function"
+. "$dir/function"
+timeout=4
+curl(){ printf '%s\n' "$sample"; }
+check(){
+ sample=$1
+ url=''
+ measure 1 | jq -e "$2" >/dev/null
+}
+check '204 1 0.402 0
+204 0 0.053 0' '.ms==53 and .cold==402 and .reused'
+check '000 0 6 28' '.error=="timeout"'
+check '000 0 1 35' '.error=="tls"'
+check '403 1 0.4 0' '.error=="http403"'
+check '000 0 0 60' '.error=="cert"'

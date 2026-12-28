@@ -8,7 +8,25 @@ type Measurement = {
   cold?: number;
   reused?: boolean;
 };
-type History = Record<string, [number, number | null][]>;
+export type History = Record<string, [number, number | null, string?][]>;
+export function probeError(code?: string) {
+  if (code?.match(/^http[1-5]\d{2}$/)) return "HTTP " + code.slice(4);
+  const labels: Record<string, string> = {
+    timeout: t("Таймаут", "Timeout"),
+    tls: "TLS",
+    cert: t("Сертификат", "Certificate"),
+    socks: "SOCKS",
+    connect: t("Соединение", "Connect"),
+    receive: t("Приём данных", "Receive"),
+    transfer: t("Передача", "Transfer"),
+    inactive: t("Не применён", "Not applied"),
+    rpc: t("Ошибка RPC", "RPC error"),
+    startup: "Xray",
+  };
+  return code
+    ? (labels[code] ?? t("Ошибка", "Error"))
+    : t("Нет ответа", "No reply");
+}
 declare global {
   interface Window {
     veyraProbe?: (
@@ -34,15 +52,7 @@ export function useLatency() {
   const results: Record<string, string | number> = {};
   for (const [id, r] of Object.entries(samples)) {
     if (Date.now() - r.time >= ttl) continue;
-    results[id] =
-      r.ms ??
-      (r.error === "timeout"
-        ? t("Нет ответа", "No reply")
-        : r.error === "inactive"
-          ? t("Не применён", "Not applied")
-          : r.error === "rpc"
-            ? t("Ошибка RPC", "RPC error")
-            : t("Ошибка", "Error"));
+    results[id] = r.ms ?? probeError(r.error);
   }
   function title(id: string) {
     const r = samples[id];
@@ -77,7 +87,7 @@ export function useLatency() {
       (results[id] === undefined ||
         last[0] > Math.floor(samples[id].time / 1000))
     )
-      results[id] = last[1] ?? t("Нет ответа", "No reply");
+      results[id] = last[1] ?? probeError(last[2]);
   }
   function refresh() {
     window

@@ -1,3 +1,4 @@
+import { probeError, type History } from "./useLatency";
 import { useEffect, useState } from "react";
 import { t } from "./lang";
 import { profiles } from "./Settings";
@@ -29,9 +30,11 @@ declare global {
 }
 export function Diagnostics({
   running,
+  past,
   nodes,
 }: {
   running?: boolean;
+  past: History;
   nodes: { id: string; name: string }[];
 }) {
   const [report, set] = useState<Report | null>();
@@ -63,6 +66,16 @@ export function Diagnostics({
         {t("Проверяем DNS и HTTPS…", "Testing DNS and HTTPS…")}
       </p>
     );
+  const known = new Set(nodes.map((n) => n.id));
+  const failures = Object.entries(past)
+    .filter(([id]) => known.has(id))
+    .flatMap(([id, rows]) =>
+      rows
+        .filter(([, ms]) => ms === null)
+        .map(([time, , reason]) => ({ id, time, reason })),
+    )
+    .sort((a, b) => b.time - a.time)
+    .slice(0, 40);
   const events = report?.switches ?? [];
   const label = (id: string) =>
     nodes.find((n) => n.id === id)?.name ?? id.slice(0, 8);
@@ -150,6 +163,19 @@ export function Diagnostics({
               </pre>
             </details>
           )}
+          <h3>{t("Сбои проверок HTTPS", "HTTPS probe failures")}</h3>
+          <pre>
+            {failures
+              .map(
+                ({ id, time, reason }) =>
+                  new Date(time * 1000).toLocaleString() +
+                  " · " +
+                  label(id) +
+                  " · " +
+                  probeError(reason),
+              )
+              .join("\n") || t("Нет сбоев в истории", "No failures recorded")}
+          </pre>
           <h3>Auto Detect · {t("Изменения маршрутов", "Route changes")}</h3>
           <pre>
             {report.detectEvents
