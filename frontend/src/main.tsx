@@ -193,7 +193,24 @@ const reasons: Record<string, string> = {
   ),
 };
 function Stability({ rows }: { rows?: [number, number | null][] }) {
+  const [point, position] = useState<{ left: number; top: number } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!point) return;
+    const hide = () => position(null);
+    window.addEventListener("scroll", hide, true);
+    return () => window.removeEventListener("scroll", hide, true);
+  }, [point]);
   if (!rows?.length) return null;
+  function show(el: HTMLElement) {
+    const r = el.getBoundingClientRect();
+    position({
+      left: Math.max(8, Math.min(innerWidth - 262, r.left)),
+      top:
+        r.bottom + 202 < innerHeight ? r.bottom + 6 : Math.max(6, r.top - 198),
+    });
+  }
   const peak = Math.max(1, ...rows.map(([, ms]) => ms ?? 0));
   const ok = rows.filter(([, ms]) => ms != null).length;
   const summary =
@@ -201,21 +218,33 @@ function Stability({ rows }: { rows?: [number, number | null][] }) {
   return (
     <span
       className="stability"
+      tabIndex={0}
       role="img"
       aria-label={summary}
-      title={
-        summary +
-        " · " +
-        rows
-          .map(
-            ([time, ms]) =>
-              new Date(time * 1000).toLocaleTimeString() +
-              " " +
-              (ms == null ? "×" : ms + " ms"),
-          )
-          .join(" · ")
-      }
+      onMouseEnter={(e) => show(e.currentTarget)}
+      onMouseLeave={() => position(null)}
+      onFocus={(e) => show(e.currentTarget)}
+      onBlur={() => position(null)}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") position(null);
+      }}
     >
+      {point && (
+        <span role="tooltip" className="pingTip" style={point}>
+          <strong>{summary}</strong>
+          {rows
+            .slice(-12)
+            .reverse()
+            .map(([time, ms], i) => (
+              <span key={i}>
+                {new Date(time * 1000).toLocaleTimeString([], {
+                  hour12: false,
+                })}{" "}
+                <b>{ms == null ? "×" : ms + t(" мс", " ms")}</b>
+              </span>
+            ))}
+        </span>
+      )}
       <svg width="72" height="22" viewBox="0 0 72 22" aria-hidden="true">
         {rows.slice(-12).map(([, ms], i) => {
           const h = ms === null ? 21 : Math.max(3, (19 * ms) / peak);
@@ -915,20 +944,18 @@ function App() {
                 </div>
               </section>
               {missingStars > 0 && (
-                <section className="groups routeFile">
-                  <strong>
-                    {t(
-                      "Избранные серверы вне каталога",
-                      "Favorites missing from catalog",
-                    )}{" "}
-                    · {missingStars}
-                  </strong>
-                  <small>
-                    {t(
-                      "Можно сопоставить звёзды с текущими серверами по предыдущему снимку. Ключи и правила останутся текущими.",
-                      "Match missing stars using the previous snapshot. Current keys and rules stay in place.",
-                    )}
-                  </small>
+                <section className="restoreStars routeFile">
+                  <span>
+                    <strong>
+                      {t("Вне каталога", "Missing favorites")} · {missingStars}
+                    </strong>
+                    <span>
+                      {t(
+                        "Поиск по предыдущему снимку сохранит текущие ключи и правила.",
+                        "Match against the previous snapshot and keep current keys and rules.",
+                      )}
+                    </span>
+                  </span>
                   <button
                     type="button"
                     disabled={busy}

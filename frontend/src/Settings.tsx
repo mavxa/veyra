@@ -305,8 +305,8 @@ export function Settings({
           [
             "sweep_minutes",
             t(
-              "Пауза между проверками общего пула, мин",
-              "Pause between pool sweeps, min",
+              "Пауза между проверками избранного и пула, мин",
+              "Pause between favorite and pool checks, min",
             ),
             [1, 3, 5, 10],
           ],
@@ -331,9 +331,7 @@ export function Settings({
             disabled={
               saving ||
               (["failures", "interval"].includes(key) && !options.lan) ||
-              (["sweep_minutes", "probe_timeout", "hold_minutes"].includes(
-                key,
-              ) &&
+              (["probe_timeout", "hold_minutes"].includes(key) &&
                 !options.stable)
             }
             value={options[key]}
@@ -341,7 +339,7 @@ export function Settings({
           >
             {values.map((v) => (
               <option key={v} value={v}>
-                {v || t("Все доступные", "All available")}
+                {v || t("Авто · по 5", "Auto · batches of 5")}
               </option>
             ))}
           </select>
@@ -349,15 +347,15 @@ export function Settings({
       ))}
       <span>
         {t(
-          "Xray проверяет группы для переключения на резерв. Пауза, таймаут и удержание относятся к стабильному автовыбору общего пула. Две ошибки подряд отменяют удержание.",
-          "Xray checks groups for failover. Sweep pause, timeout and hold apply to stable selection in the default pool. Two consecutive failures cancel the hold.",
+          "Xray проверяет группы для переключения на резерв. Избранное проверяется и при ручном выборе. Таймаут и удержание относятся к стабильному автовыбору общего пула. Две ошибки подряд отменяют удержание.",
+          "Xray checks groups for failover. Favorites are also checked when pinned. Timeout and hold apply to stable selection in the default pool. Two consecutive failures cancel the hold.",
         )}
       </span>
       {options.detect && (
         <span>
           {t(
-            "После перезапуска Veyra проверяет публичный домен при ошибке прямого TCP 443. Для сравнения отправляет HTTPS-запросы без cookies напрямую и через прокси. Общий список для всей LAN сбрасывается при перезапуске.",
-            "After restart, Veyra tests public hosts after direct TCP 443 failures. It sends cookie-free HTTPS probes directly and via proxy. The LAN-wide list resets on restart.",
+            "После перезапуска Veyra проверяет публичный домен при ошибке прямого TCP 443. Для сравнения отправляет HTTPS-запросы без cookies напрямую и через прокси. Для app.devin.ai также проверяется региональный отказ 403. В диагностике хранятся 40 последних изменений с именами доменов в ОЗУ. Общий список для всей LAN сбрасывается при перезапуске.",
+            "After restart, Veyra tests public hosts after direct TCP 443 failures. It sends cookie-free HTTPS probes directly and via proxy. For app.devin.ai it also checks regional 403 responses. Diagnostics retain 40 rule changes with hostnames in RAM. The LAN-wide list resets on restart.",
           )}
         </span>
       )}

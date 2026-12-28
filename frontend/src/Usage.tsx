@@ -5,6 +5,7 @@ type Report = {
   periods: Record<string, Bytes>[];
   truncated: boolean;
   updated: number;
+  hourly?: Record<string, Bytes>;
 };
 declare global {
   interface Window {
@@ -19,6 +20,53 @@ function traffic([up, down]: Bytes) {
         ? (n / 1024).toFixed(1) + " KiB"
         : (n / 1048576).toFixed(2) + " MiB";
   return "↓ " + fmt(down) + " · ↑ " + fmt(up);
+}
+function Timeline({ report, period }: { report: Report; period: number }) {
+  const count = [1, 24, 168][period];
+  const series = Array.from({ length: count }, (_, i) => {
+    const h = Math.floor(report.updated / 3600) - count + 1 + i;
+    return { time: new Date(h * 3600000), pair: report.hourly?.[h] };
+  });
+  const peak = Math.max(
+    1,
+    ...series.map(({ pair }) => (pair ? pair[0] + pair[1] : 0)),
+  );
+  const [hover, set] = useState<number>();
+  const item = series[hover ?? -1] ?? series[count - 1];
+  const text = (x: typeof item) =>
+    x.time.toLocaleString() +
+    " · " +
+    (x.pair ? traffic(x.pair) : t("Нет замера", "No sample"));
+  return (
+    <figure className="trafficChart">
+      <figcaption>{text(item)}</figcaption>
+      <section onMouseLeave={() => set(undefined)}>
+        {series.map((x, i) => (
+          <button
+            type="button"
+            key={i}
+            aria-label={text(x)}
+            onMouseEnter={() => set(i)}
+            onClick={() => set(i)}
+            onFocus={() => set(i)}
+            onBlur={() => set(undefined)}
+          >
+            {[1, 0].map((k) => (
+              <i
+                key={k}
+                style={{ height: (100 * (x.pair?.[k] ?? 0)) / peak + "%" }}
+              />
+            ))}
+          </button>
+        ))}
+      </section>
+      <footer>
+        <span>{series[0].time.toLocaleDateString()}</span>
+        <strong>↓ {t("Входящий", "Download")}</strong>
+        <span>↑ {t("Исходящий", "Upload")}</span>
+      </footer>
+    </figure>
+  );
 }
 export function Usage({
   nodes,
@@ -111,6 +159,9 @@ export function Usage({
             )}{" "}
             · {new Date(report.updated * 1000).toLocaleTimeString()}
           </p>
+          {report.hourly && (
+            <Timeline key={period} report={report} period={period} />
+          )}
           {report.truncated && (
             <p role="status">
               {t(
@@ -138,6 +189,13 @@ export function Usage({
                         : label(key)}
                 </span>
                 <span>{traffic(v)}</span>
+                <meter
+                  className="share"
+                  min={0}
+                  max={Math.max(1, total[0] + total[1])}
+                  value={v[0] + v[1]}
+                  aria-label={t("Доля трафика", "Traffic share")}
+                />
               </div>
             ))}
           {rows.size > limit && (

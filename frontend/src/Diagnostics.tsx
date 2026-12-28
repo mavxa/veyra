@@ -18,6 +18,7 @@ type Report = {
   podkop: boolean;
   boot: boolean;
   podboot: boolean;
+  detectEvents?: string[][];
   logs: string[];
 };
 declare global {
@@ -149,6 +150,21 @@ export function Diagnostics({
               </pre>
             </details>
           )}
+          <h3>Auto Detect · {t("Изменения маршрутов", "Route changes")}</h3>
+          <pre>
+            {report.detectEvents
+              ?.map(
+                ([ts, action, host]) =>
+                  new Date(+ts * 1000).toLocaleString() +
+                  " · " +
+                  (action === "added"
+                    ? t("Через прокси", "Proxy")
+                    : t("Правило снято", "Removed")) +
+                  " · " +
+                  host,
+              )
+              .join("\n") || t("Пока нет изменений", "No changes yet")}
+          </pre>
           <h3>{t("История автовыбора", "Auto-selection history")}</h3>
           <small>
             {t(

@@ -71,9 +71,13 @@ export function useLatency() {
   const samplesRef = useRef(samples);
   const [past, update] = useState<History>({});
   for (const [id, rows] of Object.entries(past)) {
-    const last=rows.at(-1);
-    if(last && (results[id]===undefined || last[0]>Math.floor(samples[id].time/1000)))
-      results[id]=last[1]??t("Нет ответа","No reply");
+    const last = rows.at(-1);
+    if (
+      last &&
+      (results[id] === undefined ||
+        last[0] > Math.floor(samples[id].time / 1000))
+    )
+      results[id] = last[1] ?? t("Нет ответа", "No reply");
   }
   function refresh() {
     window

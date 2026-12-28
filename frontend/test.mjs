@@ -132,6 +132,7 @@ try {
         };
         window.veyra_usage = async () => ({
           updated: 123456,
+          hourly: { 34: [500, 1000] },
           periods: [
             {},
             {
@@ -157,8 +158,13 @@ try {
       await page.getByText("DE Berlin", { exact: true }).waitFor();
       const button = (name) => page.getByRole("button", { name, exact: true });
       await page.locator(".stability").first().waitFor();
+      await page.getByText("67 мс").first().waitFor();
+      await page.locator(".stability").first().hover();
+      await page.getByRole("tooltip").waitFor();
       await page.getByText(/В Xray 2 .*\+1 \/ −1/).waitFor();
       await button("Статистика").click();
+      await page.locator(".trafficChart").waitFor();
+      assert.equal(await page.locator(".trafficChart button").count(), 24);
       await page.getByText("↓ 2.00 MiB · ↑ 1.0 KiB").first().waitFor();
       await button("Источники").click();
       await page
