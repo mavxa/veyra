@@ -20,7 +20,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 ## v0.3.0 — List management
 - [x] Fetch HTTPS lists on a schedule, validate changes and retain last good data.
 - [x] Support optional OpenWrt GeoIP and GeoSite databases with curated presets.
-- [ ] Automate geodata updates with storage checks and rollback.
+- [x] Automate geodata updates with storage checks and rollback.
 - [x] Enable, edit and search individual lists.
 - [x] Identify overlaps and preview diffs.
 
