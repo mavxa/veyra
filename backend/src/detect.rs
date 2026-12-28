@@ -145,7 +145,7 @@ fn resolve(host: &str) -> Option<Ipv4Addr> {
 fn regional(host: &str) -> bool {
     host == "app.devin.ai"
 }
-fn probe(host: &str, ip: Ipv4Addr, proxy: bool) -> Option<bool> {
+fn request(host: &str, ip: Ipv4Addr, proxy: bool) -> Option<std::result::Result<u16, i32>> {
     let mut c = Command::new("curl");
     c.args([
         "-q",
@@ -166,15 +166,44 @@ fn probe(host: &str, ip: Ipv4Addr, proxy: bool) -> Option<bool> {
         c.args(["--noproxy", "*"]);
     }
     let out = c.arg(format!("https://{host}/")).output().ok()?;
-    match out.status.code()? {
-        0 => match std::str::from_utf8(&out.stdout).ok()?.parse::<u16>().ok()? {
-            200..=399 => Some(true),
-            403 if regional(host) => Some(false),
-            451 => Some(false),
-            _ => None,
-        },
-        7 | 28 | 35 | 52 | 56 => Some(false),
+    Some(match out.status.code()? {
+        0 => Ok(std::str::from_utf8(&out.stdout).ok()?.parse().ok()?),
+        code => Err(code),
+    })
+}
+fn probe(host: &str, ip: Ipv4Addr, proxy: bool) -> Option<bool> {
+    match request(host, ip, proxy)? {
+        Ok(200..=399) => Some(true),
+        Ok(403) if regional(host) => Some(false),
+        Ok(451) | Err(7 | 28 | 35 | 52 | 56) => Some(false),
         _ => None,
+    }
+}
+pub fn compare(input: &V) -> Result<V> {
+    let host = input["target"]
+        .as_str()
+        .ok_or("host")?
+        .trim()
+        .to_ascii_lowercase();
+    let ip = resolve(&host).ok_or("public IPv4 required")?;
+    let test = |proxy| match request(&host, ip, proxy) {
+        Some(Ok(code)) => format!("HTTP {code}"),
+        Some(Err(code)) => format!("curl {code}"),
+        None => "—".into(),
+    };
+    Ok(json!({"comparison":{"direct":test(false),"proxy":test(true)}}))
+}
+#[test]
+fn comparison_rejects_non_hosts() {
+    for target in [
+        "127.0.0.1",
+        "home.lan",
+        "https://example.org",
+        "user@public.org",
+        "public.org:123",
+        "public.org/path",
+    ] {
+        assert!(compare(&json!({"target":target})).is_err());
     }
 }
 fn check(dir: &Path, host: &str, remove: bool) -> Option<()> {

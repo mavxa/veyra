@@ -547,6 +547,7 @@ fn rpc(input: &V) -> Result<V> {
         .ok_or("payload")?;
     let req: V = serde_json::from_str(raw).map_err(|_| "payload")?;
     match req["action"].as_str().ok_or("action")? {
+        "compare" => detect::compare(&req),
         action @ ("forget-auto" | "backup" | "restore-backup" | "fetch-list"
         | "restore-favorites" | "inspect" | "favorites" | "toggle" | "select"
         | "policy" | "refresh" | "subscribe" | "add" | "routes" | "rollback") => {

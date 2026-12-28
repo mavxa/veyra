@@ -14,7 +14,11 @@ type Match = {
   candidates?: string[];
   count?: number;
 };
-export type Inspection = { active?: Match; saved?: Match };
+export type Inspection = {
+  comparison?: { direct: string; proxy: string };
+  active?: Match;
+  saved?: Match;
+};
 export function Inspector({
   nodes,
   active,
@@ -102,10 +106,17 @@ export function Inspector({
       onSubmit={async (e) => {
         e.preventDefault();
         const args = Object.fromEntries(new FormData(e.currentTarget));
+        const compare =
+          (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
+          "compare";
+        set(undefined);
         wait(true);
         try {
-          const r = await window.veyraRequest!("inspect", args);
-          set(r.saved ? r : null);
+          const r = await window.veyraRequest!(
+            compare ? "compare" : "inspect",
+            compare ? { target: args.target } : args,
+          );
+          set(r.saved || r.comparison ? r : null);
         } catch {
           set(null);
         } finally {
@@ -136,6 +147,28 @@ export function Inspector({
       <button disabled={busy} className="accent">
         {t("Проверить маршрут", "Check route")}
       </button>
+      <details>
+        <summary>
+          {t("Сравнить доступность HTTPS", "Compare HTTPS reachability")}
+        </summary>
+        <p>
+          {t(
+            "Только публичный домен. Роутер отправит HEAD / напрямую и через локальный SOCKS Xray без cookies, даже если на устройстве действует другое правило. Адрес устройства не используется. Ответ 403 сам по себе не доказывает блокировку.",
+            "Public hostname only. The router sends HEAD / directly and via local Xray SOCKS without cookies, regardless of device rules. HTTP 403 alone does not prove a block.",
+          )}
+        </p>
+        <button value="compare" disabled={busy}>
+          {t("Сравнить HTTPS", "Compare HTTPS")}
+        </button>
+        {result?.comparison && (
+          <output>
+            <b>{t("Напрямую", "Direct")}</b>
+            {result.comparison.direct}
+            <b>Xray SOCKS</b>
+            {result.comparison.proxy}
+          </output>
+        )}
+      </details>
       {result === null && (
         <p role="alert">
           {t(

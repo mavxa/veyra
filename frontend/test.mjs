@@ -426,6 +426,8 @@ try {
       await page.evaluate(() => {
         const request = window.veyraRequest;
         window.veyraRequest = async (action, args) => {
+          if (action === "compare")
+            return { comparison: { direct: "HTTP 403", proxy: "HTTP 200" } };
           const result = await request(action, args);
           if (action === "inspect") {
             const node = (await request("list", {})).nodes.find(
@@ -449,6 +451,12 @@ try {
       await page.getByText("Перекрытые правила", { exact: false }).click();
       await page
         .locator("output details div", { hasText: "cdn.example.org" })
+        .waitFor();
+      await page.getByText("Сравнить доступность HTTPS").click();
+      await button("Сравнить HTTPS").click();
+      await page
+        .locator("output", { hasText: "HTTP 403" })
+        .filter({ hasText: "HTTP 200" })
         .waitFor();
       await page.evaluate(() =>
         sessionStorage.setItem(
