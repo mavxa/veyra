@@ -24,6 +24,7 @@ const fields = {
 type Field = keyof typeof fields;
 const keys = Object.keys(fields) as Field[];
 const parse = (s: string) => s.split(/[,\s]+/).filter(Boolean);
+const isGeoIP = (item: string) => /^geoip:/i.test(item);
 type List = {
   sources?: string[];
   disabled?: boolean;
@@ -392,36 +393,91 @@ export function Routes({
           <Geodata />
           <small>
             {t(
-              "Кнопки добавляют правила в черновик. Проверка пересечений не раскрывает базы.",
-              "Buttons edit the draft. The overlap check does not expand databases.",
+              "Выбор меняет черновик прокси. Установка баз сама по себе не меняет маршруты.",
+              "Selections edit the proxy draft. Installing databases alone leaves routes unchanged.",
             )}
           </small>
-          {[
-            "geosite:youtube",
-            "geosite:discord",
-            "geosite:github",
-            "geosite:telegram",
-            "geoip:de",
-            "geoip:se",
-          ].map((value) => {
-            const key = value.startsWith("geoip:") ? "networks" : "proxy";
+          {(["proxy", "networks"] as const).map((key) => {
+            const domains = key === "proxy";
+            const items = parse(draft[key]);
+            const selected = new Set(items.map((item) => item.toLowerCase()));
             return (
-              <button
-                key={value}
-                type="button"
-                disabled={pending || parse(draft[key]).includes(value)}
-                onClick={() =>
-                  edit({
-                    ...draft,
-                    [key]: [...parse(draft[key]), value].join("\n"),
-                  })
-                }
-              >
-                + {value}
-              </button>
+              <fieldset key={key} className="geoChoices">
+                <legend>
+                  {domains
+                    ? t("Сервисы", "Services")
+                    : t(
+                        "Страны назначения по IP",
+                        "Destination countries by IP",
+                      )}
+                </legend>
+                {(domains
+                  ? [
+                      "YouTube",
+                      "Discord",
+                      "GitHub",
+                      "Telegram",
+                      "Instagram",
+                      "OpenAI",
+                      "Spotify",
+                      "Netflix",
+                      "Twitter",
+                      "TikTok",
+                      "Facebook",
+                      "WhatsApp",
+                      "Reddit",
+                      "Twitch",
+                      "Steam",
+                      "Microsoft",
+                      "Google",
+                    ]
+                  : ["DE", "SE"]
+                ).map((name) => {
+                  const value =
+                    (domains ? "geosite:" : "geoip:") + name.toLowerCase();
+                  return (
+                    <label key={value}>
+                      <input
+                        type="checkbox"
+                        disabled={pending}
+                        checked={selected.has(value)}
+                        onChange={(e) =>
+                          edit({
+                            ...draft,
+                            [key]: e.target.checked
+                              ? [draft[key], value].filter(Boolean).join("\n")
+                              : items
+                                  .filter(
+                                    (item) => item.toLowerCase() !== value,
+                                  )
+                                  .join("\n"),
+                          })
+                        }
+                      />
+                      {name}
+                    </label>
+                  );
+                })}
+              </fieldset>
             );
           })}
+          <small>
+            {t(
+              "Проверка пересечений не раскрывает базы.",
+              "The overlap check does not expand databases.",
+            )}
+          </small>
         </details>
+        {(parse(draft.block).length > 0 ||
+          parse(draft.networks).some(isGeoIP) ||
+          files.some((f) => !f.disabled && f.networks.some(isGeoIP))) && (
+          <p aria-live="polite">
+            {t(
+              "GeoIP или блокировка доменов отключают гибридный режим. Xray будет проверять и игровой трафик. Перезапуск ядра может прервать игру. Правила прямого выхода сохраняются.",
+              "GeoIP or domain blocking disables hybrid bypass. Xray will inspect game traffic too. Restarting Xray may disconnect games. Direct routes still apply.",
+            )}
+          </p>
+        )}
         <details className="groups">
           <summary>
             {t("Устройства DHCP", "DHCP clients")} · {clients.length}

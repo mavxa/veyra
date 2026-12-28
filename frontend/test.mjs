@@ -282,15 +282,27 @@ try {
       await page.getByText("GeoSite · GeoIP").click();
       assert(await page.locator(".geoAssets button").nth(1).isDisabled());
       assert(await page.locator(".geoAssets button").first().isEnabled());
-      await button("+ geosite:youtube").click();
-      assert(
-        (
-          await page
-            .getByLabel("Через прокси · домены и поддомены")
-            .inputValue()
-        ).includes("geosite:youtube"),
+      const geoDomains = page.getByLabel("Через прокси · домены и поддомены");
+      const youtube = page.getByRole("checkbox", {
+        name: "YouTube",
+        exact: true,
+      });
+      await geoDomains.fill("example.org, GEOSITE:YouTube geosite:youtube");
+      assert(await youtube.isChecked());
+      await youtube.uncheck();
+      assert.equal(await geoDomains.inputValue(), "example.org");
+      await youtube.check();
+      assert.equal(
+        await geoDomains.inputValue(),
+        "example.org\ngeosite:youtube",
       );
-      await page.getByLabel("Через прокси · домены и поддомены").fill("");
+      await geoDomains.fill("");
+      const de = page.getByRole("checkbox", { name: "DE", exact: true });
+      const warning = page.getByText(/отключают гибридный режим/);
+      await de.check();
+      await warning.waitFor();
+      await de.uncheck();
+      await warning.waitFor({ state: "hidden" });
       await page.getByText(/Устройства DHCP/).click();
       await page
         .getByLabel("Маршрут 192.168.1.9")

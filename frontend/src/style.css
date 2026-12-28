@@ -1076,3 +1076,11 @@
 #veyra .geoAssets button {
   width: auto;
 }
+#veyra .geoChoices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 0;
+  border: none;
+}
