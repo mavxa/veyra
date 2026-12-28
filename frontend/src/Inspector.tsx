@@ -15,6 +15,7 @@ type Match = {
   count?: number;
 };
 export type Inspection = {
+  aliases?: { name: string; saved: Match; active?: Match }[] | null;
   comparison?: { direct: string; proxy: string };
   active?: Match;
   saved?: Match;
@@ -106,15 +107,18 @@ export function Inspector({
       onSubmit={async (e) => {
         e.preventDefault();
         const args = Object.fromEntries(new FormData(e.currentTarget));
-        const compare =
-          (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
-          "compare";
+        const mode = (e.nativeEvent as SubmitEvent).submitter?.getAttribute(
+          "value",
+        );
+        const compare = mode === "compare";
         set(undefined);
         wait(true);
         try {
           const r = await window.veyraRequest!(
             compare ? "compare" : "inspect",
-            compare ? { target: args.target } : args,
+            compare
+              ? { target: args.target }
+              : { ...args, dns: mode === "dns" },
           );
           set(r.saved || r.comparison ? r : null);
         } catch {
@@ -147,6 +151,15 @@ export function Inspector({
       <button disabled={busy} className="accent">
         {t("Проверить маршрут", "Check route")}
       </button>
+      <button value="dns" disabled={busy}>
+        {t("Проверить с DNS", "Check with DNS")}
+      </button>
+      <small>
+        {t(
+          "Запрашивает A-запись через DNS роутера. Правила псевдонимов показаны для справки и не меняют маршрут исходного домена.",
+          "Queries the router DNS for an A record. Alias matches are informational and do not change the original route.",
+        )}
+      </small>
       <details>
         <summary>
           {t("Сравнить доступность HTTPS", "Compare HTTPS reachability")}
@@ -183,6 +196,32 @@ export function Inspector({
           {decision(result.saved, false)}
           <b>{t("Запущено", "Running")}</b>
           {result.active ? decision(result.active, true) : "—"}
+          {result.aliases !== undefined && (
+            <>
+              <b>{t("Цепочка CNAME", "CNAME chain")}</b>
+              {result.aliases === null
+                ? t(
+                    "DNS недоступен или цепочка некорректна. Укажите публичный домен.",
+                    "DNS unavailable or invalid chain. Enter a public hostname.",
+                  )
+                : result.aliases.length === 0
+                  ? t(
+                      "В ответе DNS нет псевдонимов",
+                      "No aliases in DNS response",
+                    )
+                  : result.aliases.map((row, i) => (
+                      <section className="aliasRule" key={row.name}>
+                        <strong>
+                          {i + 1}. {row.name}
+                        </strong>
+                        <small>{t("Сохранено", "Saved")}</small>
+                        {decision(row.saved, false)}
+                        <small>{t("Запущено", "Running")}</small>
+                        {row.active ? decision(row.active, false) : "—"}
+                      </section>
+                    ))}
+            </>
+          )}
           {!lan && (
             <small>
               {t("Перехват LAN не подтверждён", "LAN interception unconfirmed")}

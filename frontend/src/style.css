@@ -1049,3 +1049,10 @@
 #veyra .share::-webkit-meter-optimum-value {
   background: var(--accent);
 }
+#veyra .aliasRule {
+  display: grid;
+  gap: 5px;
+  padding: 10px 12px;
+  border-inline-start: 2px solid var(--accent);
+  background: var(--panel);
+}

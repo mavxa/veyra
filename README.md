@@ -126,6 +126,8 @@ Settings → Health checks separates the LAN guard from Xray checks (1, 3, 5 or 
 Run `python3 scripts/failover.py` after a debug build with Xray on PATH to test failure and recovery in a Linux network namespace. The offline test uses a one-second interval. Repeat with `TEST_DIRECT=1` to verify direct fallback during a total outage.
 
 Use Diagnostics → Route inspector to compare the saved catalog and the running Xray rules. Enter either a host name or an IPv4/IPv6 address and optionally a source device IP. The result simulates LAN matching after interception. It does not resolve domains, send test traffic, or verify a particular connection. Expand shadowed rules to see later matches for the same input, excluding the default catch-all. This check is scoped to the entered target and optional device.
+Use **Check with DNS** for a separate, read-only A query via the router resolver. Veyra follows at most eight CNAME links present in that response, rejects loops and conflicting aliases, and shows saved and running rule matches for each name. Alias matches do not override the original domain or create any IP rules. DNS flattening can hide aliases.
+
 The separate Compare HTTPS button resolves a public hostname on the router and sends HEAD / directly and through local Xray SOCKS to the same IPv4 address. It reveals the hostname to both paths, ignores the device field, sends no cookies, follows no redirects and never edits rules. HTTP status differences can reflect server policy. Recent HTTPS probe failures are listed in Diagnostics with time, node and failure category.
 
 

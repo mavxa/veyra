@@ -34,7 +34,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [ ] Assign resolvers to groups and integrate AdGuard Home.
 - [x] Verify HTTP Host, TLS and QUIC SNI selection for two domains sharing a WAN IP in netns.
 - [ ] Match DNS answers to routes with TTL expiry and shared-address handling.
-- [ ] Show the matching CNAME chain in the inspector. Bound traversal, reject cycles, honor explicit direct and block rules, and avoid routing an entire shared CDN address for one alias.
+- [x] Show the matching CNAME chain in the inspector. Bound traversal, reject cycles, honor explicit direct and block rules, and avoid routing an entire shared CDN address for one alias.
 - [x] Inspect dnsmasq counters, LAN DNS and AdGuard Home process status on demand.
 - [ ] Offer opt-in redacted query history.
 

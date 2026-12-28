@@ -428,6 +428,24 @@ try {
         window.veyraRequest = async (action, args) => {
           if (action === "compare")
             return { comparison: { direct: "HTTP 403", proxy: "HTTP 200" } };
+          if (action === "inspect" && args.dns) {
+            const result = await request(action, { ...args, dns: false });
+            return {
+              ...result,
+              aliases: [
+                {
+                  name: "edge.example.org",
+                  saved: result.saved,
+                  active: {
+                    rule: 1,
+                    kind: "domain",
+                    tag: "block",
+                    value: "edge.example.org",
+                  },
+                },
+              ],
+            };
+          }
           const result = await request(action, args);
           if (action === "inspect") {
             const node = (await request("list", {})).nodes.find(
@@ -451,6 +469,12 @@ try {
       await page.getByText("Перекрытые правила", { exact: false }).click();
       await page
         .locator("output details div", { hasText: "cdn.example.org" })
+        .waitFor();
+      await button("Проверить с DNS").click();
+      await page
+        .locator(".aliasRule")
+        .filter({ hasText: "edge.example.org" })
+        .filter({ hasText: "Блокировка" })
         .waitFor();
       await page.getByText("Сравнить доступность HTTPS").click();
       await button("Сравнить HTTPS").click();
