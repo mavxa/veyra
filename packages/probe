@@ -6,7 +6,7 @@ cd /var/run/veyra || fail inactive
 exec 9>probe.lock
 flock -n 9 || fail busy
 limit=$(uci -q get veyra.main.parallel || echo 5)
-case "$limit" in 0) limit=2000;; 1|3|5|10) ;; *) limit=5;; esac
+case "$limit" in 0) limit=5;; 1|3|5|10) ;; *) limit=5;; esac
 input=$(jq -ce '.ids | if type=="string" then fromjson else . end' ) || fail invalid
 url=''
 case "$(printf "%s" "$input" | jq -r 'if type=="object" then .service else "default" end')" in
@@ -67,33 +67,14 @@ measure(){
      else printf "{\"ms\":%.0f,\"cold\":%.0f,\"reused\":%s}\n", warm ? warm : cold, cold, warm ? "true" : "false"
    }'
 }
-count=$(wc -l <"$dir/ports")
-if [ "$count" -gt 10 ];then
- # A single libcurl event loop avoids forking three processes per server.
- awk 'NR>1{print "next"} {
-   print "max-time = 5"
-   print "noproxy = \"\""
-   print "proxy = socks5h://127.0.0.1:" $2
-   print "output = /dev/null"
-   print "write-out = \"" $1 " %{http_code} %{time_total}\\n\""
-   print "url = https://www.gstatic.com/generate_204"
- }' "$dir/ports" >"$dir/requests"
- curl -qs --parallel --parallel-immediate --parallel-max "$count" --config "$dir/requests" >"$dir/times" || :
- jq -Rn --argjson count "$count" '
-  [inputs|split(" ")|select(length==3)|{key:.[0],value:
-    (if .[1]=="204" then (.[2]|tonumber*1000|round) as $ms|{ms:$ms,cold:$ms,reused:false}
-     else {error:"timeout"} end)}]|from_entries|select(length==$count)' <"$dir/times" >"$dir/report"
- [ -s "$dir/report" ] || fail startup
-else
- # Small batches also measure a reused TLS connection.
- jobs=''
- while read -r id port;do
-  measure "$port" >"$dir/$id.out" &
-  jobs="$jobs $!"
- done <"$dir/ports"
- for job in $jobs;do wait "$job";done
- jq -n 'reduce inputs as $r ({}; .[input_filename|split("/")|last|split(".")[0]]=$r)' "$dir"/*.out >"$dir/report"
-fi
+# Small batches also measure a reused TLS connection.
+jobs=''
+while read -r id port;do
+ measure "$port" >"$dir/$id.out" &
+ jobs="$jobs $!"
+done <"$dir/ports"
+for job in $jobs;do wait "$job";done
+jq -n 'reduce inputs as $r ({}; .[input_filename|split("/")|last|split(".")[0]]=$r)' "$dir"/*.out >"$dir/report"
 if [ -n "$url" ];then cat "$dir/report";exit;fi
 [ -s history.json ] || echo '{}' >history.json
 jq --slurpfile batch "$dir/report" --argjson now "$(date +%s)" '

@@ -70,6 +70,11 @@ export function useLatency() {
   }
   const samplesRef = useRef(samples);
   const [past, update] = useState<History>({});
+  for (const [id, rows] of Object.entries(past)) {
+    const last=rows.at(-1);
+    if(last && (results[id]===undefined || last[0]>Math.floor(samples[id].time/1000)))
+      results[id]=last[1]??t("Нет ответа","No reply");
+  }
   function refresh() {
     window
       .veyra_history?.()
@@ -93,7 +98,7 @@ export function useLatency() {
     try {
       const limit = (await window.veyraSettings?.())?.parallel ?? 5;
       if (![0, 1, 3, 5, 10].includes(limit)) throw Error();
-      const size = service ? Math.min(limit || 5, 5) : limit || unique.length;
+      const size = service ? Math.min(limit || 5, 5) : limit || 5;
       while (done < unique.length && !stop.current) {
         const batch = unique.slice(done, done + size);
         show(batch.join(","));

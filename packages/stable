@@ -9,14 +9,22 @@ hold=$(uci -q get veyra.main.hold_minutes || :)
 case "$hold" in 1|5|10|15|30) ;; *) hold=5;; esac
 while :; do
  sleep 10
- jq -e '.api and .routing.balancers' active.json >/dev/null 2>&1 || continue
  size=$(uci -q get veyra.main.parallel || echo 5)
  case "$size" in 1|3|5|10) ;; *) size=5;; esac
- jq -c --argjson n "$size" '[.outbounds[].tag|select(startswith("node-"))|.[5:]] as $ids|range(0;$ids|length;$n) as $i|{ids:$ids[$i:$i+$n]}' active.json |
- while read -r batch;do
-  printf '%s' "$batch" | "$base/probe" stable >/dev/null || :
+ pool='[]'
+ if [ "${1:-1}" = 1 ];then
+  pool=$(jq -c 'if .api and .routing.balancers then [.outbounds[].tag|select(startswith("node-"))|.[5:]] else [] end' active.json) || continue
+ fi
+ # Probe enabled stars even with a manual pin. Never rank unapplied nodes.
+ stars=$(veyra list | jq -c '(.favorites//[]) as $f | [.nodes[]|select(.enabled)|.id|select(. as $id|$f|index($id))]|unique') || stars='[]'
+ jq -nr --argjson stars "${stars:-[]}" --argjson pool "$pool" --argjson n "$size" '
+  def batches($mode): . as $ids | range(0;length;$n) as $i | $mode+" "+({ids:$ids[$i:$i+$n]}|tojson);
+  (($pool-($pool-$stars))+($pool-$stars)|batches("stable")), ($stars-$pool|batches("favorite"))' |
+ while read -r mode batch;do
+  printf '%s' "$batch" | "$base/probe" "$mode" >/dev/null || :
   sleep 1
  done
+ if [ "$pool" = '[]' ];then sleep "$((sweep*60-10))";continue;fi
  now=$(date +%s)
  old='';since=0
  if [ -s choice ];then read -r old since <choice;fi

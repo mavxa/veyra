@@ -53,12 +53,10 @@ start_service() {
         procd_set_param respawn 3600 5 3
         procd_close_instance
     fi
-    if [ "$stable" = 1 ];then
-        procd_open_instance stable
-        procd_set_param command /usr/libexec/veyra/stable
-        procd_set_param respawn
-        procd_close_instance
-    fi
+    procd_open_instance stable
+    procd_set_param command /usr/libexec/veyra/stable "$stable"
+    procd_set_param respawn
+    procd_close_instance
     if [ "$usage" = 1 ];then
         procd_open_instance usage
         procd_set_param command /bin/sh -c 'while sleep 300; do /usr/bin/veyra usage >/dev/null; done'
