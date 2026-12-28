@@ -34,6 +34,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [ ] Assign resolvers to groups and integrate AdGuard Home.
 - [x] Verify HTTP Host, TLS and QUIC SNI selection for two domains sharing a WAN IP in netns.
 - [ ] Match DNS answers to routes with TTL expiry and shared-address handling.
+- [ ] Show the matching CNAME chain in the inspector. Bound traversal, reject cycles, honor explicit direct and block rules, and avoid routing an entire shared CDN address for one alias.
 - [x] Inspect dnsmasq counters, LAN DNS and AdGuard Home process status on demand.
 - [ ] Offer opt-in redacted query history.
 
@@ -58,6 +59,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 ## v0.8.0 — Observability
 - [x] Show the latest router sample, inspect recent probe times, and check enabled favorites when pinned.
 - [x] Chart hourly traffic, show per-source and per-server shares and log temporary Auto Detect route changes.
+- [x] Compare public HTTPS responses directly and via Xray on demand, and retain categorized probe errors.
 - [ ] Investigate persistent XHTTP stream-up timeouts independently of batch size. Test against a controlled remote endpoint.
 - [x] Check individual services through each candidate and distinguish reachability from authentication.
 - [x] Add server selection history with reasons, failure events and switch counts.
