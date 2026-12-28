@@ -39,7 +39,8 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 
 ## v0.6.0 — Recovery and monitoring
 - [ ] Test alternatives, switch to reserve groups, recover and log each decision.
-- [ ] Automatically roll back failed applies with independent recovery and explicit fail-open or fail-closed settings.
+- [x] Supervise LuCI LAN restarts and restore the previous Xray runtime on startup failure.
+- [ ] Extend recovery to UCI changes and explicit LAN fail-open or fail-closed settings.
 - [x] Quarantine unstable nodes temporarily and periodically retest them.
 - [x] Add balanced, gaming, streaming, stability, favorites and custom ranking profiles.
 - [ ] Verify firewall reloads and interface changes, support selective connection resets.

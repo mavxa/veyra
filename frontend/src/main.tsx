@@ -54,6 +54,7 @@ type State = Inspection & {
 declare global {
   interface Window {
     veyraMetrics?: () => Promise<{
+      startup?: "checking" | "restored" | "idle";
       reverted?: boolean;
       boot?: boolean;
       autoPool?: number | null;
@@ -456,8 +457,8 @@ function App() {
             )
           : (target ? target + " · " : "") +
               t(
-                "Применить весь каталог и запустить Veyra? Текущие соединения прервутся.",
-                "Apply the entire catalog and start Veyra? Existing connections will drop.",
+                "Применить весь каталог и запустить Veyra? Перехваченные соединения прервутся. При сбое запуска возможен возврат к прежним серверам и правилам.",
+                "Apply the entire catalog and start Veyra? Intercepted connections will drop. A failed startup may restore previous servers and rules.",
               ),
       )
     )
@@ -496,7 +497,8 @@ function App() {
                     : data.nodes.filter((n) => n.enabled).length) === 1)
               : m.autoPool === 1 && m.activeId === node.id))
         ) {
-          if (!stop) set((current) => ({ ...current, poolDelta: undefined }));
+          if (!stop && m.startup !== "restored")
+            set((current) => ({ ...current, poolDelta: undefined }));
           return;
         }
       }
@@ -731,7 +733,9 @@ function App() {
           {window.veyraApply && metrics?.running && page < 4 && (
             <button
               className="accent"
-              disabled={busy || !data.outbounds}
+              disabled={
+                busy || metrics.startup === "checking" || !data.outbounds
+              }
               onClick={() => control(false)}
             >
               <Icon path={icons.apply} />
@@ -748,7 +752,25 @@ function App() {
           </p>
         )}
         {msg && <p role="status">{msg}</p>}
-        <fieldset disabled={busy || !request}>
+        {metrics?.startup === "checking" && (
+          <p role="status">
+            {t(
+              "Проверяем запуск Xray и доступ в интернет. При сбое в течение 45 секунд вернём прежнюю конфигурацию ядра.",
+              "Checking Xray and internet access. If startup fails within 45 seconds the previous engine configuration will be restored.",
+            )}
+          </p>
+        )}
+        {metrics?.startup === "restored" && (
+          <p role="alert">
+            {t(
+              "Новый запуск не прошёл проверку. Загружена предыдущая конфигурация Xray. Новые настройки и каталог сохранены. Проверьте диагностику.",
+              "Startup check failed. The previous Xray configuration was loaded. New settings and catalog remain saved. Check Diagnostics.",
+            )}
+          </p>
+        )}
+        <fieldset
+          disabled={busy || !request || metrics?.startup === "checking"}
+        >
           {page === 0 ? (
             <>
               <div className="live">
