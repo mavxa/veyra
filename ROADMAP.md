@@ -56,6 +56,9 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Restore previous live routing on failed guard checks after a hot switch.
 
 ## v0.8.0 — Observability
+- [x] Show the latest router sample, inspect recent probe times, and check enabled favorites when pinned.
+- [x] Chart hourly traffic, show per-source and per-server shares and log temporary Auto Detect route changes.
+- [ ] Investigate persistent XHTTP stream-up timeouts independently of batch size. Test against a controlled remote endpoint.
 - [x] Check individual services through each candidate and distinguish reachability from authentication.
 - [x] Add server selection history with reasons, failure events and switch counts.
 - [x] Show hourly, daily and weekly proxy traffic by server and source, CPU and RAM.
