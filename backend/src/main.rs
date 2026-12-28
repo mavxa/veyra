@@ -1,3 +1,4 @@
+mod aliases;
 mod detect;
 mod filter;
 mod metrics;
@@ -496,16 +497,19 @@ fn execute(action: &str, r: &V) -> Result<V> {
         let saved = veyra::inspect::inspect(&config, r)?;
         let runtime =
             PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
-        let active = if metrics::read(&runtime)["running"] == true {
-            File::open(runtime.join("active.json"))
-                .ok()
-                .and_then(|f| read(f).ok())
-                .and_then(|v| serde_json::from_slice(&v).ok())
-                .and_then(|cfg| veyra::inspect::live(&cfg, r).ok())
+        let running = if metrics::read(&runtime)["running"] == true {
+            detect::active(&runtime).ok()
         } else {
             None
         };
-        return Ok(json!({"saved":saved,"active":active}));
+        let active = running
+            .as_ref()
+            .and_then(|cfg| veyra::inspect::live(cfg, r).ok());
+        let mut result = json!({"saved":saved,"active":active});
+        if r["dns"] == true {
+            result["aliases"] = aliases::inspect(r, &config, running.as_ref()).unwrap_or(V::Null);
+        }
+        return Ok(result);
     }
     if let Ok(ip) = env::var("VEYRA_TPROXY_BIND") {
         engine::tproxy(&mut config, ip.parse().map_err(|_| "invalid LAN address")?)?;

@@ -50,7 +50,7 @@ pub fn overlay(cfg: &mut V, mut hosts: BTreeSet<String>) -> Result<()> {
     rules.insert(rules.len() - 1, route);
     Ok(())
 }
-fn valid(host: &str) -> bool {
+pub(super) fn valid(host: &str) -> bool {
     host.len() <= 253
         && host.contains('.')
         && host.rsplit('.').next().is_some_and(|s| {
