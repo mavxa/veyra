@@ -1,3 +1,4 @@
+import type { GeoStatus } from "./Geodata";
 import { Usage } from "./Usage";
 import { ImportQr } from "./ImportQr";
 import { Inspector, type Inspection } from "./Inspector";
@@ -37,6 +38,7 @@ type Source = {
   updated: number;
 };
 type State = Inspection & {
+  geo?: GeoStatus;
   live?: boolean;
   favorites?: string[] | null;
   favoriteMode?: string;

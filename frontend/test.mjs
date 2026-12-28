@@ -36,9 +36,22 @@ try {
           : route.abort();
       });
       await page.exposeFunction("veyraRequest", (action, args) =>
-        action === "list"
-          ? cli("list")
-          : cli("rpc", { payload: JSON.stringify({ ...args, action }) }),
+        action === "geo"
+          ? {
+              geo: {
+                free: 18500,
+                busy: false,
+                daily: false,
+                files: ["geosite", "geoip"].map((kind) => ({
+                  kind,
+                  managed: false,
+                  size: 0,
+                })),
+              },
+            }
+          : action === "list"
+            ? cli("list")
+            : cli("rpc", { payload: JSON.stringify({ ...args, action }) }),
       );
       const link = (i, name) =>
         "trojan://secret-" + i + "@example.org:443#" + name;
@@ -267,6 +280,8 @@ try {
         buffer: Buffer.from("# list\nexample.org\n192.0.2.0/24\nexample.org"),
       });
       await page.getByText("GeoSite · GeoIP").click();
+      assert(await page.locator(".geoAssets button").nth(1).isDisabled());
+      assert(await page.locator(".geoAssets button").first().isEnabled());
       await button("+ geosite:youtube").click();
       assert(
         (

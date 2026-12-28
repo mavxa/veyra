@@ -10,6 +10,7 @@ status(){
  busy=false
  exec 8>"$state/lock"
  flock -n 8 || busy=true
+ exec 8>&-
  for kind in geosite geoip;do
   file="$root/$kind.dat"
   size=0; managed=false; backup=false
@@ -82,7 +83,11 @@ if [ -f "$next" ];then
  printf '{"outbounds":[{"protocol":"freedom","tag":"ok"}],"routing":{"rules":[{"type":"field",%s,"outboundTag":"ok"}]}}' "$rule" | xray run -test -config stdin: >/dev/null 2>&1
 fi
 catalog=/etc/veyra/catalog.json
-stamp=$(sha256sum "$catalog")
+snapshot(){
+ sha256sum "$catalog"
+ if [ -f /var/run/veyra/active.json ];then sha256sum /var/run/veyra/active.json;fi
+}
+stamp=$(snapshot)
 veyra check >/dev/null
 if [ -s /var/run/veyra/active.json ];then
  xray run -test -config /var/run/veyra/active.json >/dev/null 2>&1
@@ -91,11 +96,12 @@ mkdir -p "$root"
 for db in geoip geosite;do
  if [ ! -e "$root/$db.dat" ] && [ ! -L "$root/$db.dat" ];then ln -s "/usr/share/xray/$db.dat" "$root/$db.dat";fi
 done
+rm -f "$root/.next" "$root/.old"
 if [ "$1" = rollback ];then ln "$next" "$root/.next";else cp "$next" "$root/.next";fi
 note busy
 exec 9</etc/veyra
 flock -n 9
-[ "$stamp" = "$(sha256sum "$catalog")" ]
+[ "$stamp" = "$(snapshot)" ]
 [ ! -e /var/run/veyra/trial.pending ]
 ln "$file" "$root/.old"
 mv -fT "$root/.old" "$file.old"

@@ -1,3 +1,4 @@
+import { Geodata } from "./Geodata";
 import { normalizeDomain } from "./audit";
 import { Groups, type Group, type Member } from "./Groups";
 import { RouteAudit } from "./RouteAudit";
@@ -388,10 +389,11 @@ export function Routes({
         </small>
         <details className="groups">
           <summary>GeoSite · GeoIP</summary>
+          <Geodata />
           <small>
             {t(
-              "Нужны системные пакеты v2ray-geosite и v2ray-geoip для соответствующего типа. Кнопки добавляют правила в черновик. Проверка пересечений не раскрывает базы.",
-              "Install v2ray-geosite or v2ray-geoip for the corresponding type. Buttons edit the draft. The overlap check does not expand databases.",
+              "Кнопки добавляют правила в черновик. Проверка пересечений не раскрывает базы.",
+              "Buttons edit the draft. The overlap check does not expand databases.",
             )}
           </small>
           {[
