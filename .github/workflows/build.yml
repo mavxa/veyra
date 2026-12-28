@@ -35,6 +35,7 @@ jobs:
           sh scripts/rank-test.sh
           sh scripts/favorite-test.sh
           sh scripts/probe-test.sh
+          sh scripts/geo-test.sh
           sh scripts/settings-test.sh
           sh scripts/trial-test.sh
       - uses: oven-sh/setup-bun@v2

@@ -48,8 +48,16 @@ fn save(dir: &Path, name: &str, data: &[u8]) -> Result<()> {
 }
 fn xray() -> Command {
     let mut command = Command::new("xray");
-    if env::var_os("XRAY_LOCATION_ASSET").is_none() && Path::new("/usr/share/xray").is_dir() {
-        command.env("XRAY_LOCATION_ASSET", "/usr/share/xray");
+    if env::var_os("XRAY_LOCATION_ASSET").is_none() {
+        for path in ["/etc/veyra-geo", "/usr/share/xray"] {
+            if ["geosite.dat", "geoip.dat"]
+                .iter()
+                .any(|name| Path::new(path).join(name).is_file())
+            {
+                command.env("XRAY_LOCATION_ASSET", path);
+                break;
+            }
+        }
     }
     command
 }
@@ -544,6 +552,27 @@ fn execute(action: &str, r: &V) -> Result<V> {
     }
     Ok(report)
 }
+const GEO: &str = "/usr/libexec/veyra/geodata";
+fn geo(req: &V) -> Result<V> {
+    let mut command = Command::new(GEO);
+    match req["operation"].as_str() {
+        Some("status") => command.arg("status"),
+        Some(op @ ("pause" | "daily")) => command.arg(op),
+        Some(op @ ("update" | "rollback")) => match req["kind"].as_str() {
+            Some(kind @ ("geosite" | "geoip")) => command.args(["start", op, kind]),
+            _ => return Err("database"),
+        },
+        _ => return Err("operation"),
+    };
+    let out = command.output().map_err(|_| "geodata")?;
+    if !out.status.success() {
+        return Err("busy");
+    }
+    if out.stdout.is_empty() {
+        return Ok(json!({"ok":true}));
+    }
+    serde_json::from_slice(&out.stdout).map_err(|_| "geodata")
+}
 fn rpc(input: &V) -> Result<V> {
     let raw = input["payload"]
         .as_str()
@@ -551,6 +580,7 @@ fn rpc(input: &V) -> Result<V> {
         .ok_or("payload")?;
     let req: V = serde_json::from_str(raw).map_err(|_| "payload")?;
     match req["action"].as_str().ok_or("action")? {
+        "geo" => geo(&req),
         "compare" => detect::compare(&req),
         action @ ("forget-auto" | "backup" | "restore-backup" | "fetch-list"
         | "restore-favorites" | "inspect" | "favorites" | "toggle" | "select"
@@ -562,6 +592,9 @@ fn rpc(input: &V) -> Result<V> {
 }
 fn main() {
     let action = env::args().nth(1).unwrap_or_default();
+    if action == "due" && Path::new("/etc/veyra-geo/daily").exists() {
+        let _ = Command::new(GEO).arg("due").output();
+    }
     if action == "watch" {
         detect::watch(&PathBuf::from(
             env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()),

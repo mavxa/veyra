@@ -1,0 +1,103 @@
+#!/bin/sh
+# Private Xray assets. apk verifies the OpenWrt index and package integrity in RAM.
+set -eu
+umask 077
+root=/etc/veyra-geo
+state=/var/run/veyra-geo
+mkdir -p "$state"
+free_kib(){ df -Pk "$1" | awk 'END{print $4}'; }
+status(){
+ busy=false
+ exec 8>"$state/lock"
+ flock -n 8 || busy=true
+ for kind in geosite geoip;do
+  file="$root/$kind.dat"
+  size=0; managed=false; backup=false
+  if [ -f "$file" ] && [ ! -L "$file" ]; then
+   managed=true; size=$(wc -c <"$file")
+  elif [ -f "/usr/share/xray/$kind.dat" ];then size=$(wc -c <"/usr/share/xray/$kind.dat");fi
+  if [ -e "$file.old" ] || [ -L "$file.old" ];then backup=true;fi
+  jq -cn --arg kind "$kind" --argjson size "$size" --argjson managed "$managed" --argjson backup "$backup" --arg result "$(cat "$state/$kind" 2>/dev/null || :)" '{kind:$kind,size:$size,managed:$managed,backup:$backup,result:$result}'
+ done |jq -cs --argjson busy "$busy" --argjson free "$(free_kib /etc)" --argjson daily "$(test -e "$root/daily" && echo true || echo false)" '{geo:{busy:$busy,free:$free,daily:$daily,files:.}}'
+}
+case "$1" in
+ status) status;exit;;
+ start) "$0" "$2" "$3" </dev/null >/dev/null 2>&1 & echo '{"queued":true}';exit;;
+ due) [ -e "$root/daily" ] || exit 0
+  now=$(date +%s)
+  [ "$((now-$(cat "$state/last" 2>/dev/null || echo 0)))" -ge 86400 ] || exit 0
+  echo "$now" >"$state/last"
+  for kind in geosite geoip;do
+   if [ -f "$root/$kind.dat" ] && [ ! -L "$root/$kind.dat" ];then "$0" update "$kind" || :;fi
+  done
+  exit;;
+esac
+exec 8>"$state/lock"
+flock -n 8 || exit 1
+case "$1" in
+ daily) mkdir -p "$root";touch "$root/daily";exit;;
+ pause) rm -f "$root/daily";exit;;
+ update|rollback) ;;
+ *) exit 1;;
+esac
+kind=$2
+case "$kind" in
+ geosite) reserve=5120; rule='"domain":["geosite:youtube"]';;
+ geoip) reserve=28672; rule='"ip":["geoip:de"]';;
+ *) exit 1;;
+esac
+note(){ echo "$1" >"$state/$kind"; }
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"; rm -f "$root/.next" "$root/.old"' EXIT
+file="$root/$kind.dat"
+if [ "$1" = update ];then
+ note space
+ [ "$(free_kib /etc)" -ge "$((reserve+8192))" ]
+ [ "$(free_kib /tmp)" -ge "$((reserve+24576))" ]
+ [ "$(awk '/MemAvailable:/{print $2}' /proc/meminfo)" -ge "$((reserve*3+32768))" ]
+ note download
+ mkdir -p "$tmp/etc/apk"
+ cp -r /etc/apk/keys /etc/apk/arch /etc/apk/repositories.d "$tmp/etc/apk/"
+ apk --root "$tmp" add --no-scripts --no-commit-hooks --initdb --no-cache "v2ray-$kind" >/dev/null 2>&1 || { note fetchFailed;exit 1; }
+ next="$tmp/usr/share/v2ray/$kind.dat"
+ note invalid
+ [ -s "$next" ] && [ ! -L "$next" ] || exit 1
+ if [ -f "$file" ] && cmp -s "$next" "$file";then note current;exit;fi
+ note space
+ [ "$(free_kib /etc)" -ge "$(( $(wc -c <"$next")/1024+8193 ))" ]
+else
+ next="$file.old"
+ [ -e "$next" ] || [ -L "$next" ] || exit 1
+fi
+note invalid
+mkdir -p "$tmp/check"
+for db in geoip geosite;do
+ src="/usr/share/xray/$db.dat"
+ [ ! -f "$root/$db.dat" ] || src="$root/$db.dat"
+ [ "$kind" != "$db" ] || src="$next"
+ ln -s "$src" "$tmp/check/$db.dat"
+done
+export XRAY_LOCATION_ASSET="$tmp/check"
+if [ -f "$next" ];then
+ printf '{"outbounds":[{"protocol":"freedom","tag":"ok"}],"routing":{"rules":[{"type":"field",%s,"outboundTag":"ok"}]}}' "$rule" | xray run -test -config stdin: >/dev/null 2>&1
+fi
+catalog=/etc/veyra/catalog.json
+stamp=$(sha256sum "$catalog")
+veyra check >/dev/null
+if [ -s /var/run/veyra/active.json ];then
+ xray run -test -config /var/run/veyra/active.json >/dev/null 2>&1
+fi
+mkdir -p "$root"
+for db in geoip geosite;do
+ if [ ! -e "$root/$db.dat" ] && [ ! -L "$root/$db.dat" ];then ln -s "/usr/share/xray/$db.dat" "$root/$db.dat";fi
+done
+if [ "$1" = rollback ];then ln "$next" "$root/.next";else cp "$next" "$root/.next";fi
+note busy
+exec 9</etc/veyra
+flock -n 9
+[ "$stamp" = "$(sha256sum "$catalog")" ]
+[ ! -e /var/run/veyra/trial.pending ]
+ln "$file" "$root/.old"
+mv -fT "$root/.old" "$file.old"
+mv -fT "$root/.next" "$file"
+if [ "$1" = rollback ];then rm -f "$root/daily";note restored;else note updated;fi
