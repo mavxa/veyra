@@ -1,0 +1,47 @@
+#!/bin/sh
+# procd owns this process. Closing LuCI must not cancel the health check.
+set -eu
+umask 077
+cd "${VEYRA_RUN:-/var/run/veyra}"
+if [ "$1" = prepare ]; then
+ exec 9<"${VEYRA_DIR:-/etc/veyra}"
+ flock -n 9 || exit 1
+ [ ! -e trial.pending ] && [ ! -e routing.pending ] || exit 1
+ mkdir trial.pending
+ trap 'rm -rf trial.pending' EXIT
+ cp active.json trial.pending/config
+ cp preferred.json trial.pending/preferred
+ trap - EXIT
+ exit
+fi
+if [ ! -d trial.pending ]; then
+ if [ -e trial.restored ];then exec veyra recover;fi
+ exec veyra run
+fi
+restore(){
+ mv trial.pending/config recovery.json
+ mv trial.pending/preferred recovery-preferred.json
+ touch trial.restored
+ rmdir trial.pending
+ exec veyra recover
+}
+# A supervisor respawn during probation means the candidate did not survive.
+if [ -e trial.pending/started ];then rm trial.pending/started; restore;fi
+touch trial.pending/started
+veyra run &
+core=$!
+trap 'kill "$core" 2>/dev/null || :; wait "$core" || :; exit 0' TERM INT
+for i in $(seq 1 45);do
+ sleep 1
+ kill -0 "$core" 2>/dev/null || break
+ if [ "$(cat health 2>/dev/null || :)" = active ] && [ "$(cat pid)" = "$core" ];then
+  rm -rf trial.pending
+  rm -f recovery.json recovery-preferred.json trial.restored
+  wait "$core"
+  exit
+ fi
+done
+kill "$core" 2>/dev/null || :
+wait "$core" || :
+rm trial.pending/started
+restore

@@ -216,6 +216,82 @@ fn reload_routing(
     let _ = fs::remove_file(dir.join("routing.reverted"));
     Ok(())
 }
+fn launch(action: &str, mut config: V, preferred: V, dir: &Path, lock: File) -> Result<V> {
+    let detect = env::var("VEYRA_DETECT").as_deref() == Ok("1")
+        && env::var_os("VEYRA_TPROXY_BIND").is_some();
+    let collect = env::var("VEYRA_USAGE").as_deref() == Ok("1");
+    if collect
+        || detect
+        || (config["routing"]["balancers"].is_array()
+            && env::var("VEYRA_STABLE").as_deref() == Ok("1"))
+    {
+        let mut services = vec!["RoutingService"];
+        if collect {
+            services.push("StatsService");
+            config["stats"] = json!({});
+            config["policy"] =
+                json!({"system":{"statsOutboundUplink":true,"statsOutboundDownlink":true}});
+        }
+        config["api"] = json!({"tag":"control","listen":"127.0.0.1:10990","services":services});
+    }
+    if detect {
+        config["log"] = json!({"loglevel":"info","access":"none"});
+    }
+    check(&config)?;
+    if action != "check" {
+        use std::os::unix::process::CommandExt;
+        let runtime =
+            PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
+        if !runtime.exists() {
+            DirBuilder::new()
+                .mode(0o700)
+                .create(&runtime)
+                .map_err(|_| "runtime")?
+        }
+        if runtime == dir
+            || fs::symlink_metadata(&runtime)
+                .map_err(|_| "runtime")?
+                .permissions()
+                .mode()
+                & 0o077
+                != 0
+        {
+            return Err("private runtime required");
+        }
+        save(
+            &runtime,
+            "active.json",
+            &serde_json::to_vec(&config).map_err(|_| "config")?,
+        )?;
+        for file in ["routing.pending", "routing.previous", "routing.reverted"] {
+            let _ = fs::remove_file(runtime.join(file));
+        }
+        if collect {
+            save(&runtime, "usage.enabled", b"1")?
+        } else {
+            let _ = fs::remove_file(runtime.join("usage.enabled"));
+            let _ = fs::remove_file(runtime.join("usage.json"));
+        }
+        save(
+            &runtime,
+            "preferred.json",
+            &serde_json::to_vec(&preferred).map_err(|_| "favorites")?,
+        )?;
+        save(&runtime, "pid", std::process::id().to_string().as_bytes())?;
+        drop(lock);
+        let mut command = xray();
+        if detect {
+            detect::attach(&mut command)?;
+        }
+        let _ = command
+            .args(["run", "-config"])
+            .arg(runtime.join("active.json"))
+            .exec();
+        return Err("runtime failed");
+    }
+
+    Ok(json!({"ok":true}))
+}
 fn execute(action: &str, r: &V) -> Result<V> {
     let dir = PathBuf::from(env::var_os("VEYRA_DIR").unwrap_or_else(|| "/etc/veyra".into()));
     if !dir.exists() {
@@ -236,6 +312,31 @@ fn execute(action: &str, r: &V) -> Result<V> {
         return Err("private directory required");
     }
     lock.try_lock().map_err(|_| "busy")?;
+    let runtime =
+        PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
+    if action == "recover" {
+        let load = |name: &str| -> Result<V> {
+            serde_json::from_slice(&read(
+                File::open(runtime.join(name)).map_err(|_| "snapshot")?,
+            )?)
+            .map_err(|_| "snapshot")
+        };
+        let mut cfg = load("recovery.json")?;
+        cfg["log"] = json!({"loglevel":"warning"});
+        for key in ["stats", "policy", "api"] {
+            cfg.as_object_mut().ok_or("snapshot")?.remove(key);
+        }
+        detect::overlay(&mut cfg, Default::default())?;
+        return launch(action, cfg, load("recovery-preferred.json")?, &dir, lock);
+    }
+    if runtime.join("trial.pending").exists()
+        && !matches!(
+            action,
+            "list" | "inspect" | "run" | "check" | "usage" | "probe-pool"
+        )
+    {
+        return Err("busy");
+    }
     if action == "forget-auto" {
         let runtime =
             PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
@@ -412,85 +513,17 @@ fn execute(action: &str, r: &V) -> Result<V> {
     if let Ok(ip) = env::var("VEYRA_TPROXY6") {
         engine::tproxy6(&mut config, ip.parse().map_err(|_| "invalid LAN IPv6")?)?;
     }
-    let detect = matches!(action, "run" | "check")
-        && env::var("VEYRA_DETECT").as_deref() == Ok("1")
-        && env::var_os("VEYRA_TPROXY_BIND").is_some();
-    let collect = env::var("VEYRA_USAGE").as_deref() == Ok("1");
-    if collect
-        || detect
-        || (config["routing"]["balancers"].is_array()
-            && env::var("VEYRA_STABLE").as_deref() == Ok("1"))
-    {
-        let mut services = vec!["RoutingService"];
-        if collect {
-            services.push("StatsService");
-            config["stats"] = json!({});
-            config["policy"] =
-                json!({"system":{"statsOutboundUplink":true,"statsOutboundDownlink":true}});
-        }
-        config["api"] = json!({"tag":"control","listen":"127.0.0.1:10990","services":services});
-    }
-    if detect {
-        config["log"] = json!({"loglevel":"info","access":"none"});
-    }
-    check(&config)?;
-    if action == "run" {
-        use std::os::unix::process::CommandExt;
-        let runtime =
-            PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
-        if !runtime.exists() {
-            DirBuilder::new()
-                .mode(0o700)
-                .create(&runtime)
-                .map_err(|_| "runtime")?
-        }
-        if runtime == dir
-            || fs::symlink_metadata(&runtime)
-                .map_err(|_| "runtime")?
-                .permissions()
-                .mode()
-                & 0o077
-                != 0
-        {
-            return Err("private runtime required");
-        }
-        save(
-            &runtime,
-            "active.json",
-            &serde_json::to_vec(&config).map_err(|_| "config")?,
-        )?;
-        for file in ["routing.pending", "routing.previous", "routing.reverted"] {
-            let _ = fs::remove_file(runtime.join(file));
-        }
-        if collect {
-            save(&runtime, "usage.enabled", b"1")?
-        } else {
-            let _ = fs::remove_file(runtime.join("usage.enabled"));
-            let _ = fs::remove_file(runtime.join("usage.json"));
-        }
+    if matches!(action, "run" | "check") {
         let preferred = if report["favoriteMode"] == "prefer" {
             report["favorites"].clone()
         } else {
             json!([])
         };
-        save(
-            &runtime,
-            "preferred.json",
-            &serde_json::to_vec(&preferred).map_err(|_| "favorites")?,
-        )?;
-        save(&runtime, "pid", std::process::id().to_string().as_bytes())?;
-        drop(lock);
-        let mut command = xray();
-        if detect {
-            detect::attach(&mut command)?;
-        }
-        let _ = command
-            .args(["run", "-config"])
-            .arg(runtime.join("active.json"))
-            .exec();
-        return Err("runtime failed");
+        launch(action, config, preferred, &dir, lock)?;
+        return Ok(report);
     }
-    if action != "check" && r["preview"] != true {
+    check(&config)?;
+    if r["preview"] != true {
         let bytes = serde_json::to_vec(&catalog).map_err(|_| "encode")?;
         if original.as_ref() != Some(&bytes) {
             if let Some(old) = original {
@@ -548,7 +581,7 @@ fn main() {
     }
     let result = if matches!(
         action.as_str(),
-        "usage" | "probe-pool" | "run" | "list" | "due" | "check" | "rollback"
+        "recover" | "usage" | "probe-pool" | "run" | "list" | "due" | "check" | "rollback"
     ) {
         execute(&action, &V::Null)
     } else {

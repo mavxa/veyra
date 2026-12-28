@@ -70,7 +70,14 @@ pub fn read(dir: &Path) -> Value {
     } else if !fresh && mode == "checking" {
         mode = "expired".into()
     }
-    json!({"reverted":dir.join("routing.reverted").exists(),"running":running,"sockets":sockets,"mode":mode,"packets":counters.map(|p|p.0),"bytes":counters.map(|p|p.1)})
+    let startup = if dir.join("trial.pending").exists() {
+        "checking"
+    } else if dir.join("trial.restored").exists() && running {
+        "restored"
+    } else {
+        "idle"
+    };
+    json!({"startup":startup,"reverted":dir.join("routing.reverted").exists(),"running":running,"sockets":sockets,"mode":mode,"packets":counters.map(|p|p.0),"bytes":counters.map(|p|p.1)})
 }
 #[test]
 fn dual_stack() {

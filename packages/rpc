@@ -1,6 +1,10 @@
 #!/bin/sh
 case "$1:$2" in
-  list:) echo '{"diagnostics":{},"autostart":{"enabled":false},"stop":{},"history":{},"exitinfo":{},"importlists":{},"settings":{},"configure":{"payload":"String"},"probe":{"ids":"String"},"usage":{},"metrics":{},"apply":{},"status":{},"update":{"payload":"String"}}';;
+  list:) echo '{"diagnostics":{},"autostart":{"enabled":false},"stop":{},"history":{},"exitinfo":{},"importlists":{},"settings":{},"configure":{"payload":"String"},"probe":{"ids":"String"},"usage":{},"metrics":{},"apply":{},"status":{},"update":{"payload":"String"}}'; exit 0;;
+  call:configure|call:apply)
+    if [ -d /var/run/veyra/trial.pending ];then echo '{"error":"busy","started":false}'; exit 0;fi;;
+esac
+case "$1:$2" in
   call:history) cat /var/run/veyra/history.json 2>/dev/null || echo "{}";;
   call:importlists) exec /usr/libexec/veyra/import-podkop;;
   call:exitinfo) curl -qfsS --noproxy "" --proxy socks5h://127.0.0.1:10808 --max-time 5 https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | jq -Rs 'split("\n") | map(split("=")|select(.[0]=="ip" or .[0]=="loc")|{key:.[0],value:.[1]})|from_entries';;
@@ -17,10 +21,18 @@ case "$1:$2" in
     esac
     if /etc/init.d/veyra enabled; then echo '{"boot":true}';else echo '{"boot":false}';fi;;
   call:stop)
-    if /etc/init.d/veyra stop >/dev/null 2>&1; then echo '{"stopped":true}'; else echo '{"stopped":false}'; fi;;
+    if /etc/init.d/veyra stop >/dev/null 2>&1; then rm -rf /var/run/veyra/trial.pending; echo '{"stopped":true}'; else echo '{"stopped":false}'; fi;;
   call:apply)
     if nft list table inet PodkopTable >/dev/null 2>&1;then echo '{"started":false,"conflict":true}'; exit 0;fi
-    if /usr/bin/veyra check >/dev/null && /etc/init.d/veyra restart >/dev/null 2>&1; then
+    fail_apply(){ echo '{"started":false}'; exit 0; }
+    /etc/init.d/veyra validate >/dev/null 2>&1 || fail_apply
+    trial=0
+    if /usr/bin/veyra metrics | jq -e '.running and .mode=="active"' >/dev/null &&
+       /usr/libexec/veyra/settings settings | jq -e .lan >/dev/null; then
+      /usr/libexec/veyra/trial prepare || fail_apply
+      trial=1
+    fi
+    if VEYRA_TRIAL="$trial" /etc/init.d/veyra restart >/dev/null 2>&1; then
       echo '{"started":true}'
     else
       echo '{"started":false}'
