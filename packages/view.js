@@ -17,7 +17,7 @@ return view.extend({
     const update=rpc.declare({object:'veyra',method:'update',params:['payload'],reject:true});
     const root=E('div',{id:'veyra'});
     window.veyraRequest=(action,args)=>action==='list'?status():update(JSON.stringify({...args,action}));
-    const script=E('script',{type:'module',src:base+'app.js?v=40'});
-    return E('div',{},[E('link',{rel:'stylesheet',href:base+'app.css?v=40'}),root,script]);
+    const script=E('script',{type:'module',src:base+'app.js?v=41'});
+    return E('div',{},[E('link',{rel:'stylesheet',href:base+'app.css?v=41'}),root,script]);
   }
 });
