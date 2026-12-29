@@ -494,9 +494,17 @@ try {
           if (action === "compare")
             return { comparison: { direct: "HTTP 403", proxy: "HTTP 200" } };
           if (action === "inspect" && args.dns) {
+            if (args.resolver === "google-dot")
+              return {
+                saved: { tag: "direct", rule: 1 },
+                aliases: null,
+                dnsError: "SERVFAIL",
+              };
+
             const result = await request(action, { ...args, dns: false });
             return {
               ...result,
+              dnsMs: 42,
               addressCount: 2,
               addresses: [
                 { name: "192.0.2.5", ttl: 120, saved: result.saved },
@@ -560,6 +568,13 @@ try {
       assert.doesNotMatch(entry, /example|192\.0\.2/);
       await button("Выключить и очистить").click();
       assert.equal(await history.locator("li").count(), 0);
+      const resolver = page.getByLabel("DNS для проверки");
+      assert.equal(await resolver.inputValue(), "router");
+      await resolver.selectOption("google-dot");
+      await page.getByText(/Выбор действует один раз/).waitFor();
+      await button("Проверить с DNS").click();
+      await page.locator("output", { hasText: "SERVFAIL" }).waitFor();
+      assert.equal(await resolver.inputValue(), "router");
       await page.getByText("Сравнить доступность HTTPS").click();
       await button("Сравнить HTTPS").click();
       await page

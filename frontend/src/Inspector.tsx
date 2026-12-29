@@ -15,7 +15,16 @@ type Match = {
   count?: number;
 };
 type Address = { name: string; ttl: number; saved: Match; active?: Match };
+const resolvers: Record<string, string> = {
+  router: t("DNS роутера", "Router DNS"),
+  "cloudflare-doh": "Cloudflare · DoH",
+  "cloudflare-dot": "Cloudflare · DoT",
+  "google-doh": "Google · DoH",
+  "google-dot": "Google · DoT",
+};
 export type Inspection = {
+  dnsError?: string;
+  dnsMs?: number;
   addresses?: Address[];
   addressCount?: number;
   aliases?: { name: string; saved: Match; active?: Match }[] | null;
@@ -44,6 +53,8 @@ export function Inspector({
     | { at: number; ms: number; ok: boolean; ips?: number; aliases: number }[]
     | null
   >(null);
+  const [resolver, choose] = useState("router");
+  const [checked, source] = useState("router");
   const [queried, mark] = useState("");
   useEffect(() => {
     if (!answers.length) return;
@@ -134,6 +145,8 @@ export function Inspector({
           "value",
         );
         const compare = mode === "compare";
+        if (mode === "dns") source(resolver);
+        choose("router");
         set(undefined);
         wait(true);
         const started = Date.now();
@@ -158,7 +171,11 @@ export function Inspector({
             compare ? "compare" : "inspect",
             compare
               ? { target: args.target }
-              : { ...args, dns: mode === "dns" },
+              : {
+                  ...args,
+                  dns: mode === "dns",
+                  resolver: mode === "dns" ? resolver : undefined,
+                },
           );
           if (mode === "dns") {
             const host = String(args.target)
@@ -199,6 +216,7 @@ export function Inspector({
         disabled={busy}
         ref={targetRef}
         name="target"
+        onChange={() => choose("router")}
         aria-label={t("Домен или IP", "Domain or IP")}
         placeholder="example.org"
       />
@@ -211,13 +229,33 @@ export function Inspector({
       <button disabled={busy} className="accent">
         {t("Проверить маршрут", "Check route")}
       </button>
+      <select
+        aria-label={t("DNS для проверки", "Test resolver")}
+        disabled={busy}
+        value={resolver}
+        onChange={(e) => choose(e.target.value)}
+      >
+        {Object.entries(resolvers).map(([id, label]) => (
+          <option key={id} value={id}>
+            {label}
+          </option>
+        ))}
+      </select>
+      {resolver !== "router" && (
+        <small role="status">
+          {t(
+            "Домен будет отправлен выбранному сервису напрямую, минуя DNS роутера. Выбор действует один раз.",
+            "The selected provider receives this hostname directly, bypassing router DNS for this check only.",
+          )}
+        </small>
+      )}
       <button value="dns" disabled={busy}>
         {t("Проверить с DNS", "Check with DNS")}
       </button>
       <small>
         {t(
-          "Запрос A через DNS роутера. Для IP и TTL требуется bind-dig. Совпадения проверяются только в открытом инспекторе.",
-          "Queries router DNS for A records. IP and TTL require bind-dig. Shared addresses are tracked only while the inspector is open.",
+          "Для DoH, DoT, IP и TTL нужен bind-dig. Проверка не меняет DNS сети.",
+          "DoH, DoT, IP and TTL require bind-dig. Checks leave network DNS unchanged.",
         )}
       </small>
       <details className="dnsHistory">
@@ -292,28 +330,44 @@ export function Inspector({
           {result.active ? decision(result.active, true) : "—"}
           {result.aliases !== undefined && (
             <>
-              <b>{t("Цепочка CNAME", "CNAME chain")}</b>
-              {result.aliases === null
-                ? t(
-                    "DNS недоступен или цепочка некорректна. Укажите публичный домен.",
-                    "DNS unavailable or invalid chain. Enter a public hostname.",
-                  )
-                : result.aliases.length === 0
-                  ? t(
-                      "В ответе DNS нет псевдонимов",
-                      "No aliases in DNS response",
-                    )
-                  : result.aliases.map((row, i) => (
-                      <section className="aliasRule" key={row.name}>
-                        <strong>
-                          {i + 1}. {row.name}
-                        </strong>
-                        <small>{t("Сохранено", "Saved")}</small>
-                        {decision(row.saved, false)}
-                        <small>{t("Запущено", "Running")}</small>
-                        {row.active ? decision(row.active, false) : "—"}
-                      </section>
-                    ))}
+              <b>
+                {resolvers[checked]}
+                {result.dnsMs !== undefined &&
+                  " · " + result.dnsMs + t(" мс", " ms")}
+              </b>
+              {result.dnsError === "missing dig" ? (
+                t("На роутере нужен bind-dig", "Install bind-dig on the router")
+              ) : result.dnsError === "NXDOMAIN" ||
+                result.dnsError === "SERVFAIL" ? (
+                result.dnsError
+              ) : (
+                <>
+                  {result.aliases !== null && (
+                    <b>{t("Цепочка CNAME", "CNAME chain")}</b>
+                  )}
+                  {result.aliases === null
+                    ? t(
+                        "DNS недоступен или цепочка некорректна. Укажите публичный домен.",
+                        "DNS unavailable or invalid chain. Enter a public hostname.",
+                      )
+                    : result.aliases.length === 0
+                      ? t(
+                          "В ответе DNS нет псевдонимов",
+                          "No aliases in DNS response",
+                        )
+                      : result.aliases.map((row, i) => (
+                          <section className="aliasRule" key={row.name}>
+                            <strong>
+                              {i + 1}. {row.name}
+                            </strong>
+                            <small>{t("Сохранено", "Saved")}</small>
+                            {decision(row.saved, false)}
+                            <small>{t("Запущено", "Running")}</small>
+                            {row.active ? decision(row.active, false) : "—"}
+                          </section>
+                        ))}
+                </>
+              )}
             </>
           )}
           {result.addresses && (

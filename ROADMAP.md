@@ -30,7 +30,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Show device traffic and test precedence against service policies.
 
 ## v0.5.0 — DNS
-- [ ] Configure DNS, DoH and DoT with bootstrap, cache and health checks.
+- [ ] Configure network DNS, DoH and DoT with bootstrap, cache and health checks. One-shot verified DoH and DoT probes are available in the inspector.
 - [ ] Assign resolvers to groups and integrate AdGuard Home.
 - [x] Verify HTTP Host, TLS and QUIC SNI selection for two domains sharing a WAN IP in netns.
 - [x] Match DNS answers to routes with TTL expiry and shared-address handling in the on-demand IPv4 inspector (bind-dig).
