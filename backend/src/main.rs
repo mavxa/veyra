@@ -1,5 +1,6 @@
 mod aliases;
 mod detect;
+mod devices;
 mod filter;
 mod metrics;
 mod pages;
@@ -288,6 +289,7 @@ fn launch(action: &str, mut config: V, preferred: V, dir: &Path, lock: File) -> 
         } else {
             let _ = fs::remove_file(runtime.join("usage.enabled"));
             let _ = fs::remove_file(runtime.join("usage.json"));
+            let _ = fs::remove_file(runtime.join("devices.json"));
         }
         save(
             &runtime,

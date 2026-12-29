@@ -46,6 +46,10 @@ clients='[]'
 if [ "$1" = settings ] && [ -r /tmp/dhcp.leases ];then
  flows=/proc/net/nf_conntrack
  [ -r "$flows" ] || flows=/dev/null
+ history='{}'
+ if [ -f /var/run/veyra/usage.enabled ] && [ -s /var/run/veyra/devices.json ];then
+  history=$(jq -ce 'select(.updated>=now-900)|{totals,updated,partial}' /var/run/veyra/devices.json) || history='{}'
+ fi
  clients=$({ ip neigh show dev "$(get interface br-lan)" 2>/dev/null || :; } |
  awk -v now="$(date +%s)" '
  FILENAME=="-" {if ($NF=="REACHABLE" || $NF=="DELAY" || $NF=="PROBE") active[$1,tolower($3)]=1;next}
@@ -60,7 +64,7 @@ if [ "$1" = settings ] && [ -r /tmp/dhcp.leases ];then
  }
  END{for(ip in leases)printf "%s %s %.0f\n",ip,leases[ip],(ip in bytes?bytes[ip]:-1)}
  ' - /tmp/dhcp.leases "$flows" |
- jq -Rn '[inputs|split(" ")|{ip:.[0],mac:.[1],name:.[2],recent:(.[3]=="1"),bytes:(.[4]|tonumber)}]|sort_by(.name,.ip)')
+ jq -Rn --argjson history "$history" '[inputs|split(" ")|{ip:.[0],mac:.[1],name:.[2],recent:(.[3]=="1"),bytes:(.[4]|tonumber),observed:$history.totals[.[1]],sampled:$history.updated,partial:$history.partial}]|sort_by(.name,.ip)')
 fi
 jq -n --arg probe_new "$(get probe_new 0)" --arg detect "$(get detect 0)" --arg hybrid "$(get hybrid 0)" --arg usage "$(get usage 0)" --arg auto_lists "$(get auto_lists 0)" --arg profile "$(get profile 0)" --arg jitter "$(get jitter 50)" --arg loss "$(get loss 600)" --argjson clients "$clients" --arg devices "$devices" --arg health "$(get health_minutes 3)" --arg sweep "$(get sweep_minutes 5)" --arg hold "$(get hold_minutes 5)" --arg timeout "$(get probe_timeout 4)" \
  --arg parallel "$(get parallel 5)" --arg stable "$(get stable 1)" --arg iface "$(get interface '')" --arg ip "$(get ipv4 '')" --arg lan "$(get lan_enabled 1)" --arg dns "$(get dns_redirect 0)" --arg quic "$(get block_quic 0)" --arg ntp "$(get direct_ntp 0)" --arg interval "$(get interval 10)" --arg failures "$(get failures 2)" '{probe_new:($probe_new=="1"),detect:($detect=="1"),hybrid:($hybrid=="1"),usage:($usage=="1"),auto_lists:($auto_lists=="1"),profile:($profile|tonumber),jitter:($jitter|tonumber),loss:($loss|tonumber),clients:$clients,devices:($devices|split("\n")|map(select(.!=$iface))),health_minutes:($health|tonumber),sweep_minutes:($sweep|tonumber),hold_minutes:($hold|tonumber),probe_timeout:($timeout|tonumber),parallel:($parallel|tonumber),stable:($stable=="1"),iface:$iface,ip:$ip,lan:($lan=="1" and $iface!=""),dns:($dns=="1"),quic:($quic=="1"),ntp:($ntp=="1"),interval:($interval|tonumber),failures:($failures|tonumber)}'

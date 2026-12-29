@@ -48,3 +48,11 @@ echo "$defaults" | jq -e '.probe_new==false' >/dev/null
 configure '.probe_new="yes"' | jq -e '.error' >/dev/null
 configure '.probe_new=true' >/dev/null
 grep -Fxq 'set veyra.main.probe_new=1' "$UCI_BATCH"
+# A closed flow disappears from conntrack but its measured bytes remain by MAC.
+sed "s|/tmp/dhcp.leases|$d/leases|g;s|/proc/net/nf_conntrack|$d/flows|g;s|/var/run/veyra/|$d/|g" packages/settings >"$d/test"
+echo '0 00:11:22:33:44:55 192.0.2.3 lab' >"$d/leases"
+touch "$d/flows" "$d/usage.enabled"
+jq -n '{updated:now,totals:{"00:11:22:33:44:55":1234}}' >"$d/devices.json"
+sh "$d/test" settings | jq -e '.clients[0]|.bytes==-1 and .observed==1234' >/dev/null
+rm "$d/usage.enabled"
+sh "$d/test" settings | jq -e '.clients[0].observed==null' >/dev/null

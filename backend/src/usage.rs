@@ -77,6 +77,8 @@ pub fn sample(now: u64) -> Result<V> {
     {
         return Err("inactive");
     }
+    // Conntrack accounting is optional and independent of Xray stats.
+    let _ = super::devices::sample(&dir, now);
     let output = xray()
         .args([
             "api",

@@ -2,6 +2,9 @@ import { t } from "./lang";
 import { useEffect, useState } from "react";
 export type Client = {
   bytes?: number;
+  observed?: number | null;
+  sampled?: number;
+  partial?: boolean;
   ip: string;
   mac: string;
   name: string;
