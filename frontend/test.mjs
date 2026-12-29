@@ -290,9 +290,11 @@ try {
       await page.getByLabel("Вес разброса, %").selectOption("150");
       const preflight = page.getByLabel("Проверять новые серверы подписок");
       await preflight.check();
+      await page.getByLabel("Домены Auto Detect").fill("750");
       await button("Сохранить настройки").click();
       await page.getByText(/Сохранено в UCI/).waitFor();
       assert(await preflight.isChecked());
+      assert.equal(await page.getByLabel("Домены Auto Detect").inputValue(), "750");
       assert.equal(
         await page.getByLabel("Удержание доступного сервера").inputValue(),
         "15",

@@ -133,6 +133,8 @@ const errors: Record<string, string> = {
     "Проверьте IP и длину префикса CIDR.",
     "Check IP addresses and CIDR prefixes.",
   ),
+  "configured limit": t("Достигнут лимит в настройках роутера.", "Router limit reached. Check Settings."),
+  "low memory": t("Для добавления правил нужно 32 МиБ свободной памяти.", "Adding rules requires 32 MiB of available RAM."),
   "route limit": t(
     "Не более 100 000 записей, 256 списков и 4 МиБ правил.",
     "Limit of 100,000 entries, 256 lists and 4 MiB of rules.",

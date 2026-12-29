@@ -166,6 +166,7 @@ export function Routes({
   const [search, find] = useState("");
   const [revision, bump] = useState(0);
   const [files, update] = useState<List[]>(routes.lists ?? []);
+  const [detectLimit, setDetectLimit] = useState(2000);
   const [clients, setClients] = useState<import("./Settings").Client[]>([]);
   const [devices, setDevices] = useState<string[]>([]);
   useEffect(() => {
@@ -173,6 +174,7 @@ export function Routes({
       .veyraSettings?.()
       .then((options) => {
         setDevices(options.devices ?? []);
+        setDetectLimit(options.detect_limit ?? 2000);
         setClients(options.clients ?? []);
       })
       .catch(() => setDevices([]));
@@ -303,7 +305,7 @@ export function Routes({
     <>
       {running && detected && (
         <section className="diag">
-          <h2>Auto Detect · {detected.length}/2000</h2>
+          <h2>Auto Detect · {detected.length}/{detectLimit}</h2>
           <p>
             {t(
               "Временные правила действуют только для точного имени. В черновике правило охватит и поддомены. Проверьте изменения и примените маршруты.",

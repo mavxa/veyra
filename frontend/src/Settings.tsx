@@ -19,6 +19,12 @@ export const profiles = [
   t("Свой профиль", "Custom"),
 ];
 type Options = {
+  list_limit?: number;
+  rule_limit?: number;
+  detect_limit?: number;
+  event_limit?: number;
+  probe_history?: number;
+  available?: number;
   auto_lists?: boolean;
   probe_new?: boolean;
   usage?: boolean;
@@ -85,6 +91,7 @@ export function Settings({
               ...options,
               clients: undefined,
               devices: undefined,
+              available: undefined,
             }),
           );
           if (response.error) throw Error();
@@ -363,11 +370,33 @@ export function Settings({
           "Xray checks groups for failover. Favorites are also checked when pinned. Timeout and hold apply to stable selection in the default pool. Two consecutive failures cancel the hold.",
         )}
       </span>
+      <h2>{t("Лимиты роутера", "Router limits")}</h2>
+      <span>
+        {t("Доступно памяти", "Available RAM")} · {options.available ?? "—"} MiB.{" "}
+        {t(
+          "При остатке менее 32 МиБ рост списков и Auto Detect приостанавливается. Снижение лимитов сохраняет существующие правила. История сокращается при следующей записи.",
+          "Below 32 MiB, new rules and detections are paused. Lower limits keep existing rules. History shrinks on the next write.",
+        )}
+      </span>
+      {([
+        ["list_limit", t("Количество списков", "Route lists"), 256],
+        ["rule_limit", t("Записи во всех списках и вручную", "List and manual entries"), 100000],
+        ["detect_limit", t("Домены Auto Detect", "Auto Detect domains"), 2000],
+        ["event_limit", t("События Auto Detect", "Auto Detect events"), 500],
+        ["probe_history", t("Замеры на сервер", "Samples per server"), 12],
+      ] as const).map(([key,title,max]) => (
+        <label key={key}>
+          {title}
+          <input type="number" required min={key === "probe_history" ? 5 : 1}
+            max={max} disabled={saving} value={options[key] ?? max}
+            onChange={(e) => set({ ...options, [key]: e.target.value === "" ? "" : Number(e.target.value) })} />
+        </label>
+      ))}
       {options.detect && (
         <span>
           {t(
-            "После перезапуска Veyra проверяет публичный домен при ошибке прямого TCP 443. Для сравнения отправляет HTTPS-запросы без cookies напрямую и через прокси. Для app.devin.ai также проверяется региональный отказ 403. В диагностике хранятся 500 последних изменений с именами доменов в ОЗУ. Правила для всей LAN сохраняются при перезапуске ядра до перезагрузки роутера или отключения Auto Detect.",
-            "After restart, Veyra tests public hosts after direct TCP 443 failures. It sends cookie-free HTTPS probes directly and via proxy. For app.devin.ai it also checks regional 403 responses. Diagnostics retain 500 rule changes with hostnames in RAM. LAN rules survive core restarts until router reboot or Auto Detect is disabled.",
+            "После перезапуска Veyra проверяет публичный домен при ошибке прямого TCP 443. Для сравнения отправляет HTTPS-запросы без cookies напрямую и через прокси. Для app.devin.ai также проверяется региональный отказ 403. События с именами доменов хранятся в ОЗУ. Правила для всей LAN сохраняются при перезапуске ядра до перезагрузки роутера или отключения Auto Detect.",
+            "After restart, Veyra tests public hosts after direct TCP 443 failures. It sends cookie-free HTTPS probes directly and via proxy. For app.devin.ai it also checks regional 403 responses. Events with hostnames are kept in RAM. LAN rules survive core restarts until router reboot or Auto Detect is disabled.",
           )}
         </span>
       )}

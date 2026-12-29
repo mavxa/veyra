@@ -592,6 +592,11 @@
     padding: 10px 0;
     border-bottom: 1px solid var(--line);
   }
+  & .settings input[type="number"] {
+    width: 7rem;
+    flex: 0 0 7rem;
+    text-align: right;
+  }
   & .settings {
     max-width: 760px;
   }
