@@ -226,6 +226,8 @@ fn reload_routing(
     Ok(())
 }
 fn launch(action: &str, mut config: V, preferred: V, dir: &Path, lock: File) -> Result<V> {
+    let runtime =
+        PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
     let detect = env::var("VEYRA_DETECT").as_deref() == Ok("1")
         && env::var_os("VEYRA_TPROXY_BIND").is_some();
     let collect = env::var("VEYRA_USAGE").as_deref() == Ok("1");
@@ -244,13 +246,18 @@ fn launch(action: &str, mut config: V, preferred: V, dir: &Path, lock: File) -> 
         config["api"] = json!({"tag":"control","listen":"127.0.0.1:10990","services":services});
     }
     if detect {
+        if action == "run"
+            && !runtime.join("routing.pending").exists()
+            && let Ok(previous) = detect::active(&runtime)
+            && previous["log"]["loglevel"] == "info"
+        {
+            detect::overlay(&mut config, detect::domains(&previous))?;
+        }
         config["log"] = json!({"loglevel":"info","access":"none"});
     }
     check(&config)?;
     if action != "check" {
         use std::os::unix::process::CommandExt;
-        let runtime =
-            PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
         if !runtime.exists() {
             DirBuilder::new()
                 .mode(0o700)

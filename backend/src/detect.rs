@@ -347,6 +347,14 @@ fn respect_manual_policy_and_host_boundaries() {
     )
     .unwrap();
     assert_eq!(domains(&cfg), BTreeSet::from(["failed.org".into()]));
+    let mut restarted = cfg.clone();
+    restarted["routing"]["rules"][0]["balancerTag"] = json!("new-pool");
+    overlay(&mut restarted, domains(&cfg)).unwrap();
+    assert_eq!(domains(&restarted), domains(&cfg));
+    assert_eq!(restarted["routing"]["rules"][3]["balancerTag"], "new-pool");
+    restarted["routing"]["rules"][1]["domain"] = json!(["domain:failed.org"]);
+    overlay(&mut restarted, domains(&cfg)).unwrap();
+    assert!(domains(&restarted).is_empty());
     assert!(eligible(&cfg, "sub.failed.org"));
     assert!(!eligible(&cfg, "failed.org"));
 }
