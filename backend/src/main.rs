@@ -523,7 +523,13 @@ fn execute(action: &str, r: &V) -> Result<V> {
             .and_then(|cfg| veyra::inspect::live(cfg, r).ok());
         let mut result = json!({"saved":saved,"active":active});
         if r["dns"] == true {
-            result["aliases"] = aliases::inspect(r, &config, running.as_ref()).unwrap_or(V::Null);
+            if let Ok(V::Object(dns)) = aliases::inspect(r, &config, running.as_ref()) {
+                for (key, value) in dns {
+                    result[key] = value;
+                }
+            } else {
+                result["aliases"] = V::Null;
+            }
         }
         return Ok(result);
     }

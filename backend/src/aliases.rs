@@ -27,6 +27,57 @@ fn chain(host: &str, answer: &str) -> Result<Vec<String>> {
     Ok(path)
 }
 
+// Keep only records owned by the terminal name. An alias can expire before its A record.
+fn records(host: &str, answer: &str) -> Result<(Vec<String>, BTreeMap<std::net::Ipv4Addr, u32>)> {
+    let mut links = String::new();
+    let mut ttls = BTreeMap::new();
+    let mut ips = Vec::new();
+    for line in answer.lines() {
+        let mut fields = line.split_whitespace();
+        let (Some(owner), Some(ttl), Some("IN"), Some(kind), Some(value)) = (
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+        ) else {
+            continue;
+        };
+        let Ok(ttl) = ttl.parse::<u32>() else {
+            continue;
+        };
+        let owner = owner.trim_end_matches('.').to_ascii_lowercase();
+        if kind == "CNAME" {
+            links.push_str(&format!("{owner} canonical name = {value}\n"));
+            ttls.entry(owner)
+                .and_modify(|t: &mut u32| *t = (*t).min(ttl))
+                .or_insert(ttl);
+        } else if kind == "A"
+            && let Ok(ip) = value.parse::<std::net::Ipv4Addr>()
+        {
+            ips.push((owner, ip, ttl));
+        }
+    }
+    let names = chain(host, &links)?;
+    let limit = names
+        .iter()
+        .filter_map(|n| ttls.get(n))
+        .copied()
+        .min()
+        .unwrap_or(u32::MAX);
+    let mut answers = BTreeMap::new();
+    for (owner, ip, ttl) in ips {
+        if names.last() == Some(&owner) {
+            let ttl = ttl.min(limit);
+            answers
+                .entry(ip)
+                .and_modify(|t: &mut u32| *t = (*t).min(ttl))
+                .or_insert(ttl);
+        }
+    }
+    Ok((names, answers))
+}
+
 pub fn inspect(input: &V, saved: &V, active: Option<&V>) -> Result<V> {
     let host = input["target"]
         .as_str()
@@ -37,23 +88,58 @@ pub fn inspect(input: &V, saved: &V, active: Option<&V>) -> Result<V> {
     if !detect::valid(&host) {
         return Err("host");
     }
-    let response = Command::new("nslookup")
-        .args(["-type=A", "-timeout=3", "-retry=1", &format!("{host}.")])
-        .output()
-        .map_err(|_| "DNS")?;
-    if !response.status.success() {
+    let fqdn = format!("{host}.");
+    let dig = std::path::Path::new("/usr/bin/dig").exists();
+    let response = if dig {
+        Command::new("/usr/bin/dig")
+            .args([
+                "-r",
+                "+time=3",
+                "+tries=1",
+                "+noall",
+                "+answer",
+                "+comments",
+                &fqdn,
+                "A",
+            ])
+            .output()
+    } else {
+        Command::new("nslookup")
+            .args(["-type=A", "-timeout=3", "-retry=1", &fqdn])
+            .output()
+    }
+    .map_err(|_| "DNS")?;
+    let text = String::from_utf8_lossy(&response.stdout);
+    if !response.status.success() || (dig && !text.contains("status: NOERROR,")) {
         return Err("DNS");
     }
-    let names = chain(&host, &String::from_utf8_lossy(&response.stdout))?;
-    let mut rows = Vec::new();
-    for name in names.into_iter().skip(1) {
+    let (names, ips) = if dig {
+        records(&host, &text)?
+    } else {
+        (chain(&host, &text)?, BTreeMap::new())
+    };
+    let row = |name: String| -> Result<V> {
         let query = json!({"target":name,"device":input["device"]});
         let lookup = |cfg: &V| veyra::inspect::inspect(cfg, &query);
-        rows.push(
-            json!({"name":name,"saved":lookup(saved)?,"active":active.map(lookup).transpose()?}),
-        );
+        Ok(json!({"name":name,"saved":lookup(saved)?,"active":active.map(lookup).transpose()?}))
+    };
+    let aliases = names
+        .into_iter()
+        .skip(1)
+        .map(row)
+        .collect::<Result<Vec<_>>>()?;
+    let mut out = json!({"aliases":aliases});
+    if dig {
+        let mut rows = Vec::new();
+        out["addressCount"] = json!(ips.len());
+        for (ip, ttl) in ips.into_iter().take(16) {
+            let mut item = row(ip.to_string())?;
+            item["ttl"] = json!(ttl);
+            rows.push(item);
+        }
+        out["addresses"] = json!(rows);
     }
-    Ok(json!(rows))
+    Ok(out)
 }
 
 #[test]
@@ -73,4 +159,14 @@ fn bounded_aliases() {
         .collect::<Vec<_>>();
     assert!(chain("0.org", &links.join("\n")).is_err());
     assert_eq!(chain("0.org", &links[..8].join("\n")).unwrap().len(), 9);
+}
+
+#[test]
+fn address_lifetime_and_owner() {
+    let (names,ips)=records("app.org","edge.org. 100 IN A 192.0.2.1\napp.org. 30 IN CNAME Edge.ORG.\nother.org. 1 IN A 192.0.2.2\nedge.org. 0 IN A 192.0.2.3").unwrap();
+    assert_eq!(names, ["app.org", "edge.org"]);
+    assert_eq!(ips.len(), 2);
+    assert_eq!(ips[&std::net::Ipv4Addr::new(192, 0, 2, 1)], 30);
+    assert_eq!(ips[&std::net::Ipv4Addr::new(192, 0, 2, 3)], 0);
+    assert!(records("a.org", "a.org. 1 IN CNAME a.org.").is_err());
 }
