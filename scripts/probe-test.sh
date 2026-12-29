@@ -17,3 +17,10 @@ check '000 0 6 28' '.error=="timeout"'
 check '000 0 1 35' '.error=="tls"'
 check '403 1 0.4 0' '.error=="http403"'
 check '000 0 0 60' '.error=="cert"'
+sed -n '/^keep=/,$p' packages/probe >"$dir/history-test"
+cd "$dir"
+echo '{"sample":{"ms":12}}' >report
+uci(){ echo 5; }
+jq -n '{sample:[range(10)|[now,50]]}' >history.json
+. "$dir/history-test" >/dev/null
+jq -e '(.sample|length)==5 and .sample[-1][1]==12' history.json >/dev/null

@@ -79,8 +79,10 @@ for job in $jobs;do wait "$job";done
 jq -n 'reduce inputs as $r ({}; .[input_filename|split("/")|last|split(".")[0]]=$r)' "$dir"/*.out >"$dir/report"
 if [ -n "$url" ];then cat "$dir/report";exit;fi
 [ -s history.json ] || echo '{}' >history.json
-jq --slurpfile batch "$dir/report" --argjson now "$(date +%s)" '
+keep=$(uci -q get veyra.main.probe_history || :)
+case "$keep" in 5|6|7|8|9|10|11|12) ;; *) keep=12;; esac
+jq --argjson keep "$keep" --slurpfile batch "$dir/report" --argjson now "$(date +%s)" '
  reduce ($batch[0]|to_entries[]) as $p (.;
- .[$p.key]=((.[$p.key]//[])+[([$now,($p.value.ms//null)]+[$p.value.error//empty])]|.[-12:])) |
+ .[$p.key]=((.[$p.key]//[])+[([$now,($p.value.ms//null)]+[$p.value.error//empty])]|.[-$keep:])) |
  with_entries(select(.value[-1][0]>$now-86400))' history.json >"$dir/history" && mv "$dir/history" history.json
 cat "$dir/report"

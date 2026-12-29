@@ -56,3 +56,11 @@ jq -n '{updated:now,totals:{"00:11:22:33:44:55":1234}}' >"$d/devices.json"
 sh "$d/test" settings | jq -e '.clients[0]|.bytes==-1 and .observed==1234' >/dev/null
 rm "$d/usage.enabled"
 sh "$d/test" settings | jq -e '.clients[0].observed==null' >/dev/null
+echo "$defaults" | jq -e '.list_limit==256 and .rule_limit==100000 and .detect_limit==2000 and .event_limit==500 and .probe_history==12' >/dev/null
+for bad in '.rule_limit=-1' '.event_limit=0' '.list_limit=257' '.detect_limit=2001' '.probe_history=4' '.rule_limit=1.5' '.detect_limit=false';do
+ configure "$bad" | jq -e '.error' >/dev/null
+done
+configure '.detect_limit=750 | .probe_history=7 | .event_limit=150 | .list_limit=12 | .rule_limit=4567' >/dev/null
+for setting in detect_limit=750 probe_history=7 event_limit=150 list_limit=12 rule_limit=4567;do
+ grep -Fxq "set veyra.main.$setting" "$UCI_BATCH"
+done

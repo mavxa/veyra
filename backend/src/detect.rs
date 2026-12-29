@@ -7,6 +7,7 @@ use std::{
     sync::mpsc,
     time::{Duration, Instant},
 };
+#[cfg(test)]
 const HOST_LIMIT: usize = 2000;
 const TAG: &str = "veyra-auto-detect";
 pub fn active(dir: &Path) -> Result<V> {
@@ -116,12 +117,14 @@ pub fn change(dir: &Path, r: &V) -> Result<V> {
     if dir.join("routing.pending").exists() || cfg["log"]["loglevel"] != "info" {
         return Err("busy");
     }
+    let limits = super::limits::load()?;
     if r["remove"] == true {
         if !hosts.remove(host) {
             return Err("unknown");
         }
     } else if !valid(host)
-        || hosts.len() >= HOST_LIMIT
+        || hosts.len() >= limits.detected
+        || !super::limits::memory_ok()
         || !eligible(&cfg, host)
         || !hosts.insert(host.to_owned())
     {
@@ -132,7 +135,7 @@ pub fn change(dir: &Path, r: &V) -> Result<V> {
     // Only successful changes, never request paths or raw Xray log lines.
     let path = dir.join("detect.events");
     let previous = std::fs::read_to_string(&path).unwrap_or_default();
-    let mut lines: Vec<_> = previous.lines().take(499).collect();
+    let mut lines: Vec<_> = previous.lines().take(limits.events - 1).collect();
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -233,7 +236,11 @@ fn comparison_rejects_non_hosts() {
 }
 fn check(dir: &Path, host: &str, remove: bool) -> Option<()> {
     let cfg = active(dir).ok()?;
-    if !remove && (!eligible(&cfg, host) || domains(&cfg).len() >= HOST_LIMIT) {
+    if !remove
+        && (!eligible(&cfg, host)
+            || domains(&cfg).len() >= super::limits::load().ok()?.detected
+            || !super::limits::memory_ok())
+    {
         return None;
     }
     let ip = resolve(host)?;

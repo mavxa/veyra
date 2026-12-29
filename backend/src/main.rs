@@ -3,6 +3,7 @@ mod detect;
 mod devices;
 mod filter;
 mod groups;
+mod limits;
 mod metrics;
 mod pages;
 mod usage;
@@ -480,7 +481,16 @@ fn execute(action: &str, r: &V) -> Result<V> {
                 }
                 before = Some(engine::config(nodes, &routes)?["routing"].take());
             }
+            let previous =
+                matches!(action, "routes" | "fetch-list").then(|| limits::counts(&catalog.routes));
             catalog.change(action, r, now)?;
+            if let Some(old) = previous {
+                let next = limits::counts(&catalog.routes);
+                limits::load()?.check(old, next)?;
+                if (next[0] > old[0] || next[1] > old[1]) && !limits::memory_ok() {
+                    return Err("low memory");
+                }
+            }
             if matches!(action, "subscribe" | "refresh" | "fetch-list") {
                 lock.try_lock().map_err(|_| "busy")?;
                 if current.exists() != original.is_some()
