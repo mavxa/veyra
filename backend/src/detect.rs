@@ -7,6 +7,7 @@ use std::{
     sync::mpsc,
     time::{Duration, Instant},
 };
+const HOST_LIMIT: usize = 2000;
 const TAG: &str = "veyra-auto-detect";
 pub fn active(dir: &Path) -> Result<V> {
     let f = File::open(dir.join("active.json")).map_err(|_| "inactive")?;
@@ -29,7 +30,31 @@ fn eligible(cfg: &V, host: &str) -> bool {
 pub fn overlay(cfg: &mut V, mut hosts: BTreeSet<String>) -> Result<()> {
     let rules = cfg["routing"]["rules"].as_array_mut().ok_or("rules")?;
     rules.retain(|r| r["ruleTag"] != TAG);
-    hosts.retain(|h| eligible(cfg, h));
+    // Match the generated domain rules once, not once per restored host.
+    if !hosts.is_empty() {
+        let mut suffixes = std::collections::HashSet::new();
+        for entry in rules
+            .iter()
+            .flat_map(|r| r["domain"].as_array().into_iter().flatten())
+            .filter_map(V::as_str)
+        {
+            if let Some(domain) = entry.strip_prefix("domain:") {
+                suffixes.insert(domain);
+            } else if let Some(host) = entry.strip_prefix("full:") {
+                hosts.remove(host);
+            } else {
+                // GeoSite and unknown matchers cannot be evaluated offline.
+                return Ok(());
+            }
+        }
+        hosts.retain(|h| {
+            valid(h)
+                && !suffixes.contains(h.as_str())
+                && !h
+                    .match_indices('.')
+                    .any(|(i, _)| suffixes.contains(&h[i + 1..]))
+        });
+    }
     if hosts.is_empty() {
         return Ok(());
     }
@@ -96,7 +121,7 @@ pub fn change(dir: &Path, r: &V) -> Result<V> {
             return Err("unknown");
         }
     } else if !valid(host)
-        || hosts.len() >= 64
+        || hosts.len() >= HOST_LIMIT
         || !eligible(&cfg, host)
         || !hosts.insert(host.to_owned())
     {
@@ -107,7 +132,7 @@ pub fn change(dir: &Path, r: &V) -> Result<V> {
     // Only successful changes, never request paths or raw Xray log lines.
     let path = dir.join("detect.events");
     let previous = std::fs::read_to_string(&path).unwrap_or_default();
-    let mut lines: Vec<_> = previous.lines().take(39).collect();
+    let mut lines: Vec<_> = previous.lines().take(499).collect();
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -208,7 +233,7 @@ fn comparison_rejects_non_hosts() {
 }
 fn check(dir: &Path, host: &str, remove: bool) -> Option<()> {
     let cfg = active(dir).ok()?;
-    if !remove && (!eligible(&cfg, host) || domains(&cfg).len() >= 64) {
+    if !remove && (!eligible(&cfg, host) || domains(&cfg).len() >= HOST_LIMIT) {
         return None;
     }
     let ip = resolve(host)?;
@@ -276,8 +301,9 @@ pub fn watch(dir: &Path) {
     let mut last = Instant::now();
     let mut sweep = last;
     let mut cursor = 0;
+    let mut interval = 10;
     loop {
-        match rx.recv_timeout(Duration::from_secs(10)) {
+        match rx.recv_timeout(Duration::from_secs(interval.min(10))) {
             Ok(h) => {
                 recent.retain(|_, t: &mut Instant| t.elapsed().as_secs() < 300);
                 if (recent.is_empty() || last.elapsed().as_secs() >= 10) && !recent.contains_key(&h)
@@ -290,10 +316,11 @@ pub fn watch(dir: &Path) {
             Err(mpsc::RecvTimeoutError::Disconnected) => return,
             Err(_) => {}
         }
-        if sweep.elapsed().as_secs() >= 60 {
+        if sweep.elapsed().as_secs() >= interval {
             sweep = Instant::now();
             if let Ok(cfg) = active(dir) {
                 let hosts = domains(&cfg);
+                interval = (3600 / hosts.len().max(1) as u64).clamp(5, 60);
                 if !hosts.is_empty() {
                     if let Some(h) = hosts.iter().nth(cursor % hosts.len()) {
                         check(dir, h, true);
@@ -379,4 +406,21 @@ fn failed_direct_only() {
         Some("news.example.org")
     );
     assert!(observe(failed, &mut seen).is_none());
+}
+
+#[test]
+fn large_overlay_respects_manual_suffixes() {
+    let mut cfg = json!({"routing":{"rules":[
+        {"inboundTag":["local"],"balancerTag":"auto"},
+        {"domain":["domain:direct.org"],"outboundTag":"direct"},
+        {"network":"tcp,udp","outboundTag":"direct"}
+    ]}});
+    let mut hosts: BTreeSet<_> = (0..HOST_LIMIT).map(|i| format!("site{i}.org")).collect();
+    hosts.insert("sub.direct.org".into());
+    overlay(&mut cfg, hosts).unwrap();
+    assert_eq!(domains(&cfg).len(), 2000);
+    cfg["routing"]["rules"][1]["domain"] = json!(["geosite:youtube"]);
+    let old = domains(&cfg);
+    overlay(&mut cfg, old).unwrap();
+    assert!(domains(&cfg).is_empty());
 }

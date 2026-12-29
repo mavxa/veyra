@@ -32,6 +32,8 @@ case "$bind" in ""|*[!0-9.]*) ;; *) lan_dns=$(check nslookup example.org "$bind"
 dns=$(check nslookup example.org)
 code=$(curl -qs --noproxy '' --proxy socks5h://127.0.0.1:10808 --max-time 5 -o /dev/null -w '%{http_code}' https://www.gstatic.com/generate_204 || :)
 cpu=$(printf '%s\n' "$start" "$(cpu_ticks)" | awk 'NR==1{total=$1;idle=$2;next} $1>total{print int(100*(1-($2-idle)/($1-total)))}')
+events=/var/run/veyra/detect.events
+[ -f "$events" ] || events=/dev/null
 # Only emit known service names and event categories. Raw logs may contain credentials.
 logread | awk '
  $7~/^(sing-box|xray|veyra|podkop)(\[[0-9]+\])?:$/ {
@@ -39,7 +41,7 @@ logread | awk '
   line=tolower($0)
   event=line~/timeout|timed out/?"timeout":line~/refused/?"refused":line~/fail|error|fatal|\.err/?"error":line~/stop|exit/?"stop":line~/start/?"start":line~/warn/?"warning":"info"
   print $2,$3,$4,service,event
- }' | tail -40 | jq -Rs --arg detect "$(cat /var/run/veyra/detect.events 2>/dev/null || :)" --arg history "$switches" --argjson counts "$dns_counts" --argjson adguard "$(check pidof AdGuardHome)" --argjson lan "$lan_dns" --arg cpu "$cpu" --arg load "$load" --arg ram "$ram" --argjson dns "$dns" --argjson https "$(check test "$code" = 204)" \
+ }' | tail -40 | jq -Rs --rawfile detect "$events" --arg history "$switches" --argjson counts "$dns_counts" --argjson adguard "$(check pidof AdGuardHome)" --argjson lan "$lan_dns" --arg cpu "$cpu" --arg load "$load" --arg ram "$ram" --argjson dns "$dns" --argjson https "$(check test "$code" = 204)" \
  --argjson sing "$(check pidof sing-box)" --argjson podkop "$(check nft list table inet PodkopTable)" \
  --argjson boot "$(check /etc/init.d/veyra enabled)" --argjson podboot "$(check /etc/init.d/podkop enabled)" \
  --argjson nft "$(check nft list table inet veyra)" --arg version "$(xray version|awk 'NR==1{print $2}')" \

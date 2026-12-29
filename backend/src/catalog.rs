@@ -189,7 +189,7 @@ impl Catalog {
         } else {
             if r["scheduled"] == true
                 || self.routes.lists.iter().any(|l| l.name == name)
-                || self.remote_lists.len() >= 16
+                || self.remote_lists.len() >= 64
             {
                 return Err("invalid list name");
             }
@@ -212,7 +212,7 @@ impl Catalog {
         Ok(())
     }
     fn replace_list(&mut self, name: &str, body: &str) -> Result<()> {
-        if body.len() > 131072 {
+        if body.len() > engine::ROUTE_BYTES {
             return Err("route limit");
         }
         let mut proxy = vec![];
@@ -221,6 +221,9 @@ impl Catalog {
             let entry = line.split('#').next().unwrap_or("").trim();
             if entry.is_empty() || entry.starts_with("//") {
                 continue;
+            }
+            if proxy.len() + networks.len() >= 100_000 {
+                return Err("route limit");
             }
             if entry.starts_with("geoip:") || entry.starts_with("geosite:") {
                 return Err("invalid domain");
@@ -257,9 +260,6 @@ impl Catalog {
         }
         routes.normalize_domains();
         routes.validate()?;
-        if serde_json::to_vec(&routes).map_err(|_| "routes")?.len() > 130000 {
-            return Err("route limit");
-        }
         self.routes = routes;
         Ok(())
     }

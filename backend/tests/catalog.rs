@@ -281,3 +281,29 @@ fn geo_categories_are_native_and_do_not_fake_a_match() {
         );
     }
 }
+
+#[test]
+fn route_capacity_and_boundaries() {
+    let mut routes = veyra::engine::Routes {
+        proxy: (0..100_000)
+            .map(|i| format!("service-{i}.example.org"))
+            .collect(),
+        ..Default::default()
+    };
+    routes.validate().unwrap();
+    routes.proxy.push("overflow.example.org".into());
+    assert_eq!(routes.validate(), Err("route limit"));
+    routes.proxy = vec![format!("{}.example.org", "a".repeat(55)); 70_000];
+    assert_eq!(routes.validate(), Err("route limit"));
+    let mut c = Catalog::default();
+    let mut lists: Vec<_> = (0..256)
+        .map(|i| json!({"name":format!("list-{i}"),"proxy":[],"networks":[]}))
+        .collect();
+    c.change("routes", &json!({"routes":{"lists":lists}}), 1)
+        .unwrap();
+    lists.push(json!({"name":"extra","proxy":[],"networks":[]}));
+    assert_eq!(
+        c.change("routes", &json!({"routes":{"lists":lists}}), 2),
+        Err("route limit")
+    );
+}

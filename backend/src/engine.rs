@@ -243,6 +243,7 @@ fn domain_rule(value: &str) -> String {
         )
     }
 }
+pub const ROUTE_BYTES: usize = 4 * 1024 * 1024;
 impl Routes {
     pub fn normalize_domains(&mut self) {
         for domains in [&mut self.proxy, &mut self.direct, &mut self.block]
@@ -266,7 +267,7 @@ impl Routes {
     fn expanded(&self) -> Result<Self> {
         let mut r = self.clone();
         let mut names = std::collections::BTreeSet::new();
-        if r.lists.len() > 128 {
+        if r.lists.len() > 256 {
             return Err("route limit");
         }
         for list in std::mem::take(&mut r.lists) {
@@ -357,6 +358,9 @@ impl Routes {
         Ok(r)
     }
     pub fn validate(&self) -> Result<()> {
+        if serde_json::to_vec(self).map_err(|_| "routes")?.len() > ROUTE_BYTES {
+            return Err("route limit");
+        }
         self.expanded().map(drop)
     }
     fn validate_flat(&self) -> Result<()> {
@@ -366,7 +370,7 @@ impl Routes {
             + self.networks.len()
             + self.bypass_devices.len()
             + self.proxy_devices.len()
-            > 20000
+            > 100_000
         {
             return Err("route limit");
         }
