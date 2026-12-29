@@ -79,5 +79,5 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 
 ## v1.0.0 — Stable release
 - [x] Verify package installation and downgrade, catalog backup and restore on OpenWrt x86_64, plus IPv4/IPv6 selective routing in netns.
-- [ ] Verify all upgrade and rollback paths on ARM64.
+- [ ] Verify remaining ARM64 rollback paths including interrupted installation and reboot. The isolated r43 ↔ r44 package cycle and incompatible catalog check passed on Cudy.
 - [x] Publish supported targets, install guides, limitations, checksums and release notes.

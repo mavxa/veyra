@@ -32,22 +32,30 @@ install_pair() {
     [ -x "$bin" ]
   )
 }
+mkdir "$lab/bundle"
+cp "$(dirname "$0")/rollback.sh" "$1"/veyra-*.aarch64_cortex-a53.apk "$1"/luci-app-veyra-*.noarch.apk "$lab/bundle/"
+grep -E '(aarch64_cortex-a53|noarch)\.apk$' "$1/SHA256SUMS" >"$lab/bundle/packages.sha"
 install_pair "$1"
 echo '{"links":"trojan://synthetic@example.org:443"}' | "$bin" add >/dev/null
 echo '{"routes":{"proxy":["test.example.org"]}}' | "$bin" routes >/dev/null
 "$bin" check >/dev/null
 cp "$VEYRA_DIR/catalog.json" "$lab/baseline"
 install_pair "$2"
+"$lab/bundle/rollback.sh" --check
 cmp "$VEYRA_DIR/catalog.json" "$lab/baseline"
 "$bin" check >/dev/null
 jq -cn '{routes:{lists:[range(129)|{name:("list-"+tostring),proxy:["test.example.org"],networks:[]}]}}' | "$bin" routes >/dev/null
 "$bin" check >/dev/null
 cp "$VEYRA_DIR/catalog.json" "$lab/expanded"
+if "$lab/bundle/rollback.sh" --check;then probe=compatible;else probe=incompatible;fi
+cmp "$VEYRA_DIR/catalog.json" "$lab/expanded"
 install_pair "$1"
 if "$bin" check >"$lab/result";then
+  [ "$probe" = compatible ]
   echo "Old build accepts expanded catalog"
 else
   jq -e '.error=="route limit"' "$lab/result" >/dev/null
+  [ "$probe" = incompatible ]
   echo "Old build requires the pre-upgrade catalog"
 fi
 cp "$lab/baseline" "$VEYRA_DIR/catalog.json"

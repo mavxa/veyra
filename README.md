@@ -147,7 +147,13 @@ In Routing, expand an uploaded list and choose a Linux network device under List
 
 Use Move up/down to resolve overlapping interface lists. Pins override server groups only. The inspector reports the configured binding, not observed packets. Missing devices retain their assignment. During active interception, a failed bind does not select another proxy. If the LAN guard disables interception, ordinary system routing applies. Test in isolation with `bash scripts/netns.sh` after a debug build and with Xray on PATH.
 
-## Preview r29
+## ARM64 rollback checks
+
+On an OpenWrt aarch64_cortex-a53 router with Veyra installed, run `sh scripts/arm64-upgrade-test.sh /tmp/r43 /tmp/r44` with a trusted package pair and SHA256SUMS in each directory. It uses a private tmpfs copy of APK metadata and synthetic catalogs. It exercises the package manager and Xray configuration validation without activating services. It does not simulate power loss, boot, or an interrupted flash write.
+
+For a real downgrade, keep one trusted pair in a private directory with `rollback.sh` and `packages.sha` containing only their two SHA256SUMS lines. Run `sh rollback.sh --check` there first. It verifies both files and checks the current catalog with the target binary. In particular, r43 rejects 129 lists allowed by r44. Preserve the current catalog and review any incompatible rules before proceeding. Running without `--check` repeats validation and installs the pair, preserving an optional `network.local` override. It does not restore an older catalog or restart Xray.
+
+## Preview packages
 
 CI produces the core APK for x86_64 or aarch64_cortex-a53 and a noarch LuCI APK. Download both matching packages and SHA256SUMS from the same trusted Actions run. Compare the hashes of both downloaded files with that manifest. A checksum detects corruption, it does not authenticate a publisher. The packages are unsigned. On an isolated OpenWrt 25.12.2 test router with Xray 26.11.9 or newer, place only the matching pair in an empty directory and run:
 
