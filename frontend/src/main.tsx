@@ -128,8 +128,8 @@ const errors: Record<string, string> = {
     "Check IP addresses and CIDR prefixes.",
   ),
   "route limit": t(
-    "Не более 20 000 правил и 128 списков.",
-    "Limit of 20,000 rules and 128 lists.",
+    "Не более 100 000 записей, 256 списков и 4 МиБ правил.",
+    "Limit of 100,000 entries, 256 lists and 4 MiB of rules.",
   ),
   "invalid interface": t(
     "Проверьте имя сетевого устройства.",

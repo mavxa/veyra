@@ -354,8 +354,8 @@ export function Settings({
       {options.detect && (
         <span>
           {t(
-            "После перезапуска Veyra проверяет публичный домен при ошибке прямого TCP 443. Для сравнения отправляет HTTPS-запросы без cookies напрямую и через прокси. Для app.devin.ai также проверяется региональный отказ 403. В диагностике хранятся 40 последних изменений с именами доменов в ОЗУ. Правила для всей LAN сохраняются при перезапуске ядра до перезагрузки роутера или отключения Auto Detect.",
-            "After restart, Veyra tests public hosts after direct TCP 443 failures. It sends cookie-free HTTPS probes directly and via proxy. For app.devin.ai it also checks regional 403 responses. Diagnostics retain 40 rule changes with hostnames in RAM. LAN rules survive core restarts until router reboot or Auto Detect is disabled.",
+            "После перезапуска Veyra проверяет публичный домен при ошибке прямого TCP 443. Для сравнения отправляет HTTPS-запросы без cookies напрямую и через прокси. Для app.devin.ai также проверяется региональный отказ 403. В диагностике хранятся 500 последних изменений с именами доменов в ОЗУ. Правила для всей LAN сохраняются при перезапуске ядра до перезагрузки роутера или отключения Auto Detect.",
+            "After restart, Veyra tests public hosts after direct TCP 443 failures. It sends cookie-free HTTPS probes directly and via proxy. For app.devin.ai it also checks regional 403 responses. Diagnostics retain 500 rule changes with hostnames in RAM. LAN rules survive core restarts until router reboot or Auto Detect is disabled.",
           )}
         </span>
       )}

@@ -185,7 +185,7 @@ export function Routes({
     set(true);
     note("");
     try {
-      if (file.size > 131072) throw Error();
+      if (file.size > 4194304) throw Error();
       const lines = (await file.text())
         .split(/\r?\n/)
         .map((s) => s.split("#")[0].trim())
@@ -288,16 +288,22 @@ export function Routes({
     }),
     [draft, files, groups, failOpen],
   );
+  const [hostQuery, setHostQuery] = useState("");
+  const [hostCount, showHosts] = useState(50);
+  const matches = (detected ?? []).filter((host) =>
+    host.includes(hostQuery.trim().toLowerCase()),
+  );
   const manual = new Map<string, string>();
-  for (const key of ["proxy", "direct", "block"] as const) {
-    for (const entry of parse(draft[key]))
-      manual.set(entry.toLowerCase().replace(/^\*\./, ""), fields[key]);
-  }
+  if (matches.length)
+    for (const key of ["proxy", "direct", "block"] as const) {
+      for (const entry of parse(draft[key]))
+        manual.set(entry.toLowerCase().replace(/^\*\./, ""), fields[key]);
+    }
   return (
     <>
       {running && detected && (
         <section className="diag">
-          <h2>Auto Detect · {detected.length}/64</h2>
+          <h2>Auto Detect · {detected.length}/2000</h2>
           <p>
             {t(
               "Временные правила действуют только для точного имени. В черновике правило охватит и поддомены. Проверьте изменения и примените маршруты.",
@@ -307,7 +313,19 @@ export function Routes({
           <button onClick={refreshDetected}>
             {t("Обновить список", "Refresh list")}
           </button>
-          {detected.map((host) => (
+          {(detected.length > 50 || hostQuery) && (
+            <input
+              type="search"
+              aria-label={t("Поиск Auto Detect", "Search Auto Detect")}
+              placeholder={t("Найти домен", "Find domain")}
+              value={hostQuery}
+              onChange={(e) => {
+                setHostQuery(e.target.value);
+                showHosts(50);
+              }}
+            />
+          )}
+          {matches.slice(0, hostCount).map((host) => (
             <div key={host}>
               <strong>{host}</strong>
               {manual.has(host) ? (
@@ -345,11 +363,19 @@ export function Routes({
               </button>
             </div>
           ))}
+          {matches.length > hostCount && (
+            <button onClick={() => showHosts(hostCount + 50)}>
+              {t("Показать ещё", "Show more")} · {hostCount}/{matches.length}
+            </button>
+          )}
+          {hostQuery && !matches.length && (
+            <p>{t("Нет совпадений", "No matches")}</p>
+          )}
         </section>
       )}
       <details className="routeFile">
         <summary>
-          {t("Списки по HTTPS", "HTTPS lists")} · {remote.length}/16
+          {t("Списки по HTTPS", "HTTPS lists")} · {remote.length}/64
         </summary>
         <p>
           {t(
@@ -393,7 +419,7 @@ export function Routes({
                 ))}
               </select>
             </label>
-            <button disabled={pending || remote.length >= 16}>
+            <button disabled={pending || remote.length >= 64}>
               {t("Загрузить и сохранить", "Download and save")}
             </button>
           </form>
@@ -425,14 +451,8 @@ export function Routes({
           const live =
             (e.nativeEvent as SubmitEvent).submitter?.getAttribute("name") ===
             "live";
-          if (
-            new TextEncoder().encode(
-              JSON.stringify({ action: "routes", routes: next, live }),
-            ).length > 130990
-          ) {
-            note(
-              t("Правила превышают лимит 128 КиБ.", "Rules exceed 128 KiB."),
-            );
+          if (new TextEncoder().encode(JSON.stringify(next)).length > 4194304) {
+            note(t("Правила превышают лимит 4 МиБ.", "Rules exceed 4 MiB."));
             return;
           }
           save(next, live);
@@ -600,8 +620,8 @@ export function Routes({
         <h2>{t("Списки маршрутизации", "Routing lists")}</h2>
         <span>
           {t(
-            "TXT · домены, IP и CIDR по одному на строку. Лимит всех правил 128 КиБ.",
-            "TXT · one domain, IP or CIDR per line. All rules combined up to 128 KiB.",
+            "TXT · домены, IP и CIDR по одному на строку. Лимит всех правил 4 МиБ.",
+            "TXT · one domain, IP or CIDR per line. All rules combined up to 4 MiB.",
           )}
         </span>
         <input

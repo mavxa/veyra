@@ -75,6 +75,8 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Profile catalog reads through 2000 nodes and reject oversized catalogs on ARM64.
 - [ ] Verify low-memory behavior and sustained use on real hardware.
 
+- [ ] Before stable, expose per-device list, history and detection limits in Settings with memory checks and safe handling of existing larger catalogs.
+
 ## v1.0.0 — Stable release
 - [x] Verify package installation and downgrade, catalog backup and restore on OpenWrt x86_64, plus IPv4/IPv6 selective routing in netns.
 - [ ] Verify all upgrade and rollback paths on ARM64.

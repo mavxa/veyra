@@ -128,7 +128,13 @@ try {
         const requestLive = window.veyraRequest;
         window.veyraRequest = async (action, args) => {
           const result = await requestLive(action, args);
-          result.detected = ["sample.example.org"];
+          result.detected = [
+            "sample.example.org",
+            ...Array.from(
+              { length: 50 },
+              (_, i) => "auto" + i + ".example.org",
+            ),
+          ];
           if (action === "list" && running)
             result.poolDelta = { loaded: 2, added: 1, removed: 1 };
           if (args.live && !result.error) {
@@ -275,6 +281,10 @@ try {
       assert.equal(cli("list").outbounds, 1);
       await button("Маршруты").click();
       await page.getByText("sample.example.org", { exact: true }).waitFor();
+      const autoSearch = page.getByLabel("Поиск Auto Detect");
+      await autoSearch.fill("AUTO49");
+      await page.getByText("auto49.example.org", { exact: true }).waitFor();
+      await autoSearch.fill("sample");
       const proxyDraft = page.getByLabel("Через прокси · домены и поддомены");
       const directDraft = page.getByLabel("Напрямую · домены");
       await proxyDraft.fill("existing.example.org");
