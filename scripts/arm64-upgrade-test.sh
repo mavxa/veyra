@@ -16,6 +16,7 @@ export VEYRA_DIR="$lab/state" VEYRA_RUN="$lab/run" TMPDIR="$lab"
 bin="$root/usr/bin/veyra"
 install_pair() {
   (
+    partial=${2:-full}
     cd "$1"
     set -- ./veyra-*.aarch64_cortex-a53.apk ./luci-app-veyra-*.noarch.apk
     [ "$#" -eq 2 ]
@@ -24,7 +25,9 @@ install_pair() {
       [ -s "$lab/hash" ]
       sha256sum -c "$lab/hash"
     done
+    if [ "$partial" = core ];then set -- "$1";fi
     apk --root "$root" add --no-scripts --no-commit-hooks --no-network --allow-untrusted --force-non-repository --force-reinstall "$@"
+    [ "$partial" != core ] || exit 0
     rev=${1##*-r}
     rev=${rev%%.*}
     case "$2" in *-r"$rev".noarch.apk) ;; *) exit 1;; esac
@@ -40,6 +43,17 @@ echo '{"links":"trojan://synthetic@example.org:443"}' | "$bin" add >/dev/null
 echo '{"routes":{"proxy":["test.example.org"]}}' | "$bin" routes >/dev/null
 "$bin" check >/dev/null
 cp "$VEYRA_DIR/catalog.json" "$lab/baseline"
+# Model an interruption after only the core was replaced. No service is started.
+view="$root/www/luci-static/resources/view/veyra.js"
+sha256sum "$bin" "$view" >"$lab/old.sha"
+install_pair "$2" core
+sha256sum "$view" | grep -Fxq "$(tail -1 "$lab/old.sha")"
+"$lab/bundle/rollback.sh" --check
+install_pair "$1"
+sha256sum -c "$lab/old.sha"
+cmp "$VEYRA_DIR/catalog.json" "$lab/baseline"
+"$bin" check >/dev/null
+echo "Mixed package rollback OK"
 install_pair "$2"
 "$lab/bundle/rollback.sh" --check
 cmp "$VEYRA_DIR/catalog.json" "$lab/baseline"
