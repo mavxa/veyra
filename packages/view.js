@@ -46,7 +46,7 @@ return view.extend({
       }
       return result;
     };
-    const script=E('script',{type:'module',src:base+'app.js?v=44'});
-    return E('div',{},[E('link',{rel:'stylesheet',href:base+'app.css?v=44'}),root,script]);
+    const script=E('script',{type:'module',src:base+'app.js?v=45'});
+    return E('div',{},[E('link',{rel:'stylesheet',href:base+'app.css?v=45'}),root,script]);
   }
 });
