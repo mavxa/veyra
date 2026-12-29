@@ -483,6 +483,7 @@ function App() {
           ),
         );
       } else if (result.live === false) {
+        if (action === "select") return "restart";
         note(
           t(
             "Каталог сохранён. Для активации нужен перезапуск Veyra. Он прервёт соединения.",
@@ -584,11 +585,15 @@ function App() {
         )
       )
         return;
-      await run("select", {
+      const outcome = await run("select", {
         id: node === "auto" ? "auto" : node.id,
         live: true,
       });
-      return;
+      if (outcome !== "restart") return;
+      note(t(
+        "Выбор сохранён. Для смены загруженных серверов нужен перезапуск.",
+        "Selection saved. Changing the loaded servers requires a restart.",
+      ));
     }
     const target = node === "auto" ? t("Автовыбор", "Automatic") : node?.name;
     if (
@@ -608,7 +613,7 @@ function App() {
     )
       return;
     if (
-      node &&
+      node && !metrics?.running &&
       !(await run("select", { id: node === "auto" ? "auto" : node.id }))
     )
       return;

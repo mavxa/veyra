@@ -146,14 +146,17 @@ try {
               addedIds: [result.nodes[1]?.id ?? "absent"],
               removedIds: ["000000000000000000000000"],
             };
-          if (args.live && !result.error) {
+          if (args.live && !result.error && args.id === "auto" && window.coldPin) {
+            result.live = false;
+          } else if (args.live && !result.error) {
             activeId = result.selected;
             result.live = true;
           }
           return result;
         };
         window.veyraApply = async () => {
-          if (running) throw Error("unexpected restart");
+          if (running && !window.coldPin) throw Error("unexpected restart");
+          window.coldPin = false;
           activeId = (await window.veyraRequest("list", {})).selected;
           running = true;
           return { started: true };
@@ -276,6 +279,7 @@ try {
       await page.getByLabel("Сервис проверки").selectOption("");
       assert.equal(cli("list").outbounds, 1);
       await page.getByText("Включить автовыбор").waitFor();
+      if (width === 390) await page.evaluate(() => { window.coldPin = true; });
       await button("Автовыбор").click();
       await page.getByText("Автовыбор включён").waitFor();
       await button("Закрепить DE Berlin").waitFor();
