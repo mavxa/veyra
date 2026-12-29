@@ -113,7 +113,12 @@ pub fn pool_delta(report: &Value, active: &Value) -> Option<Value> {
         .iter()
         .filter_map(|n| n["tag"].as_str()?.strip_prefix("node-"))
         .collect();
-    (wanted!=loaded).then(||json!({"loaded":loaded.len(),"added":wanted.difference(&loaded).count(),"removed":loaded.difference(&wanted).count()}))
+    (wanted != loaded).then(|| {
+        let added: Vec<_> = wanted.difference(&loaded).collect();
+        let removed: Vec<_> = loaded.difference(&wanted).collect();
+        json!({"loaded":loaded.len(),"added":added.len(),"removed":removed.len(),
+            "addedIds":added,"removedIds":removed})
+    })
 }
 #[test]
 fn pool_membership_not_just_size() {
@@ -121,7 +126,7 @@ fn pool_membership_not_just_size() {
     let active = json!({"outbounds":[{"tag":"direct"},{"tag":"node-c"}]});
     assert_eq!(
         pool_delta(&report, &active),
-        Some(json!({"loaded":1,"added":1,"removed":1}))
+        Some(json!({"loaded":1,"added":1,"removed":1,"addedIds":["a"],"removedIds":["c"]}))
     );
     report["favoriteMode"] = json!("all");
     assert_eq!(pool_delta(&report, &active).unwrap()["added"], 2);
