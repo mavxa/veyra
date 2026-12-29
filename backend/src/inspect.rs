@@ -165,7 +165,10 @@ fn precedence() {
 
 // Query only the matching balancer, never the entire pool on dashboard polls.
 pub fn live(cfg: &V, input: &V) -> Result<V> {
-    let mut result = inspect(cfg, input)?;
+    Ok(resolve_group(cfg, inspect(cfg, input)?))
+}
+
+pub fn resolve_group(cfg: &V, mut result: V) -> V {
     let mut tag = result["tag"].as_str().unwrap_or_default().to_owned();
     for _ in 0..2 {
         if let Some(index) = tag.strip_prefix("reserve-") {
@@ -215,7 +218,7 @@ pub fn live(cfg: &V, input: &V) -> Result<V> {
             break;
         }
     }
-    Ok(result)
+    result
 }
 
 fn selections(text: &str) -> Option<Vec<&str>> {

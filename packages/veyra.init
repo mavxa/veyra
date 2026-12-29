@@ -63,6 +63,10 @@ start_service() {
         procd_set_param respawn
         procd_close_instance
     fi
+    procd_open_instance groups
+    procd_set_param command /bin/sh -c 'while sleep 30; do grep -q group- /var/run/veyra/active.json 2>/dev/null && /usr/bin/veyra sample-groups >/dev/null; done'
+    procd_set_param respawn
+    procd_close_instance
     procd_open_instance refresh
     procd_set_param command /bin/sh -c 'while sleep 900; do VEYRA_AUTO_LISTS="$(uci -q get veyra.main.auto_lists)" /usr/bin/veyra due >/dev/null; done'
     procd_set_param respawn

@@ -2,6 +2,7 @@ mod aliases;
 mod detect;
 mod devices;
 mod filter;
+mod groups;
 mod metrics;
 mod pages;
 mod usage;
@@ -235,6 +236,9 @@ fn launch(action: &str, mut config: V, preferred: V, dir: &Path, lock: File) -> 
     let collect = env::var("VEYRA_USAGE").as_deref() == Ok("1");
     if collect
         || detect
+        || config["routing"]["balancers"]
+            .as_array()
+            .is_some_and(|bs| bs.len() > 1)
         || (config["routing"]["balancers"].is_array()
             && env::var("VEYRA_STABLE").as_deref() == Ok("1"))
     {
@@ -633,6 +637,15 @@ fn main() {
             Ok(batch) => print!("{batch}"),
             Err(_) => std::process::exit(1),
         }
+        return;
+    }
+    if action == "sample-groups" {
+        let dir =
+            PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
+        if groups::sample(&dir).is_err() {
+            std::process::exit(1)
+        }
+        println!("{}", json!({"ok":true}));
         return;
     }
     if action == "metrics" {

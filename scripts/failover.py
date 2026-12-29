@@ -142,6 +142,7 @@ with tempfile.TemporaryDirectory() as d:
         pathlib.Path("test.json").write_text(json.dumps(c))
         with run("xray", "run", "-config", "test.json") as client:
             pathlib.Path("run/pid").write_text(str(client.pid))
+            changes = []
             for outage, expected in [
                 ("none", ["18081"]),
                 ("primary", ["18082", "18083"]),
@@ -186,6 +187,20 @@ with tempfile.TemporaryDirectory() as d:
                     ), live
                 else:
                     assert live["resolved"] == ("direct" if direct else "block"), live
+                call("sample-groups")
+                log = pathlib.Path("run/group-events.json")
+                if groups[0]["strategy"] in ("random", "roundRobin"):
+                    assert not log.exists()
+                else:
+                    changes.append({"none":"primary", "primary":"reserve",
+                                    "all":"direct" if direct else "block"}[outage])
+                    entries = json.loads(log.read_text())
+                    assert [e["decision"]["state"] for e in reversed(entries)
+                            if e["group"] == "first"] == changes, entries
+                    assert ".example" not in log.read_text()
+                    if outage == "none":
+                        call("sample-groups")
+                        assert json.loads(log.read_text()) == entries
                 print("outage", outage, "via", r.stdout or "blocked")
 
             # Exercise the same classifier refresh as a live TProxy instance.
