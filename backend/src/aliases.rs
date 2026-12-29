@@ -78,6 +78,28 @@ fn records(host: &str, answer: &str) -> Result<(Vec<String>, BTreeMap<std::net::
     Ok((names, answers))
 }
 
+// Never pass a browser-supplied host, flag or path as a resolver.
+fn resolver(id: &V) -> Result<Vec<&'static str>> {
+    if id.is_null() || id == "router" {
+        return Ok(vec![]);
+    }
+    let (provider, transport) = id
+        .as_str()
+        .and_then(|id| id.split_once('-'))
+        .ok_or("resolver")?;
+    let (server, name) = match provider {
+        "cloudflare" => ("@1.1.1.1", "+tls-hostname=cloudflare-dns.com"),
+        "google" => ("@8.8.8.8", "+tls-hostname=dns.google"),
+        _ => return Err("resolver"),
+    };
+    let mode = match transport {
+        "doh" => "+https=/dns-query",
+        "dot" => "+tls",
+        _ => return Err("resolver"),
+    };
+    Ok(vec![server, mode, "+tls-ca", name])
+}
+
 pub fn inspect(input: &V, saved: &V, active: Option<&V>) -> Result<V> {
     let host = input["target"]
         .as_str()
@@ -90,10 +112,16 @@ pub fn inspect(input: &V, saved: &V, active: Option<&V>) -> Result<V> {
     }
     let fqdn = format!("{host}.");
     let dig = std::path::Path::new("/usr/bin/dig").exists();
+    let upstream = resolver(&input["resolver"])?;
+    if !dig && !upstream.is_empty() {
+        return Err("missing dig");
+    }
+    let start = std::time::Instant::now();
     let response = if dig {
         Command::new("/usr/bin/dig")
+            .arg("-r")
+            .args(upstream)
             .args([
-                "-r",
                 "+time=3",
                 "+tries=1",
                 "+noall",
@@ -109,7 +137,14 @@ pub fn inspect(input: &V, saved: &V, active: Option<&V>) -> Result<V> {
             .output()
     }
     .map_err(|_| "DNS")?;
+    let elapsed = start.elapsed().as_millis();
     let text = String::from_utf8_lossy(&response.stdout);
+    if dig && text.contains("status: NXDOMAIN,") {
+        return Err("NXDOMAIN");
+    }
+    if dig && text.contains("status: SERVFAIL,") {
+        return Err("SERVFAIL");
+    }
     if !response.status.success() || (dig && !text.contains("status: NOERROR,")) {
         return Err("DNS");
     }
@@ -128,7 +163,7 @@ pub fn inspect(input: &V, saved: &V, active: Option<&V>) -> Result<V> {
         .skip(1)
         .map(row)
         .collect::<Result<Vec<_>>>()?;
-    let mut out = json!({"aliases":aliases});
+    let mut out = json!({"aliases":aliases,"dnsMs":elapsed});
     if dig {
         let mut rows = Vec::new();
         out["addressCount"] = json!(ips.len());
@@ -169,4 +204,33 @@ fn address_lifetime_and_owner() {
     assert_eq!(ips[&std::net::Ipv4Addr::new(192, 0, 2, 1)], 30);
     assert_eq!(ips[&std::net::Ipv4Addr::new(192, 0, 2, 3)], 0);
     assert!(records("a.org", "a.org. 1 IN CNAME a.org.").is_err());
+}
+
+#[test]
+fn encrypted_resolvers_are_fixed_and_authenticated() {
+    assert!(resolver(&V::Null).unwrap().is_empty());
+    assert!(resolver(&json!("router")).unwrap().is_empty());
+    for name in ["google", "cloudflare"] {
+        for mode in ["dot", "doh"] {
+            let args = resolver(&json!(format!("{name}-{mode}"))).unwrap();
+            assert!(args.contains(&"+tls-ca"));
+            assert!(args[3].starts_with("+tls-hostname="));
+            assert_eq!(
+                args[1],
+                if mode == "dot" {
+                    "+tls"
+                } else {
+                    "+https=/dns-query"
+                }
+            );
+        }
+    }
+    for id in [
+        "@127.0.0.1",
+        "google-udp",
+        "google-doh +notls-ca",
+        "unknown-dot",
+    ] {
+        assert!(resolver(&json!(id)).is_err());
+    }
 }
