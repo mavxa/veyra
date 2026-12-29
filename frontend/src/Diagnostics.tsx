@@ -9,6 +9,11 @@ type Report = {
   adguardDns?: boolean | null;
   lanDns?: boolean | null;
   switches?: string[][];
+  groupEvents?: {
+    time: number;
+    group: string;
+    decision: { state: "primary" | "reserve" | "block" | "direct"; ids: string[] };
+  }[];
   ram?: string;
   load?: string;
   cpu?: string;
@@ -82,6 +87,12 @@ export function Diagnostics({
   const events = report?.switches ?? [];
   const label = (id: string) =>
     nodes.find((n) => n.id === id)?.name ?? id.slice(0, 8);
+  const destinations = {
+    primary: t("Основная группа", "Primary group"),
+    reserve: t("Резерв", "Reserve"),
+    block: t("Нет доступных серверов · блокировка", "No servers available · blocked"),
+    direct: t("Нет доступных серверов · напрямую", "No servers available · direct"),
+  };
   const reasons: Record<string, string> = {
     initial: t("Первый выбор", "Initial"),
     score: t("Лучший результат", "Better score"),
@@ -209,6 +220,25 @@ export function Diagnostics({
           ) : (
             <p>{t("Пока нет изменений", "No changes yet")}</p>
           )}
+          <h3>{t("Переключения групп", "Group failover")}</h3>
+          <small>
+            {t(
+              "Кандидаты leastPing и leastLoad каждые 30 с. Краткие изменения между проверками могут не попасть в журнал.",
+              "leastPing and leastLoad candidates sampled every 30 seconds. Brief changes between checks may be missed.",
+            )}
+          </small>
+          <pre>
+            {report.groupEvents
+              ?.map(({ time, group, decision }) =>
+                [
+                  new Date(time * 1000).toLocaleString(),
+                  group,
+                  destinations[decision.state],
+                  decision.ids.map(label).join(", "),
+                ].filter(Boolean).join(" · "),
+              )
+              .join("\n") || t("Нет событий", "No events")}
+          </pre>
           <h3>{t("История автовыбора", "Auto-selection history")}</h3>
           <small>
             {t(

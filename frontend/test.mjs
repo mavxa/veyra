@@ -173,6 +173,9 @@ try {
         });
         window.veyra_diagnostics = async () => ({
           counts: [141, 27, 3],
+          groupEvents: [
+            { time: 1700000000, group: "Media", decision: { state: "reserve", ids: ["abc12345"] } },
+          ],
           detectEvents: [["1700000000", "added", "office.example"]],
           adguard: true,
           adguardDns: false,
@@ -246,6 +249,7 @@ try {
       page.on("dialog", (dialog) => dialog.accept());
       await button("Диагностика").click();
       await page.getByText("sing-box stop").waitFor();
+      await page.getByText(/Media · Резерв · abc12345/).waitFor();
       await page
         .locator(".diag div")
         .filter({ hasText: "dnsmasq → AdGuard Home" })
