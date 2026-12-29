@@ -166,6 +166,7 @@ try {
           counts: [141, 27, 3],
           detectEvents: [["1700000000", "added", "office.example"]],
           adguard: true,
+          adguardDns: false,
           lanDns: true,
           version: "26",
           dns: true,
@@ -227,6 +228,11 @@ try {
       page.on("dialog", (dialog) => dialog.accept());
       await button("Диагностика").click();
       await page.getByText("sing-box stop").waitFor();
+      await page
+        .locator(".diag div")
+        .filter({ hasText: "dnsmasq → AdGuard Home" })
+        .locator('b[data-error="true"]')
+        .waitFor();
       await page.locator("pre").filter({ hasText: "· TLS" }).first().waitFor();
       await page.getByText("Счётчики DNS", { exact: false }).click();
       await page.getByText(/141 · 27 · 3/).waitFor();

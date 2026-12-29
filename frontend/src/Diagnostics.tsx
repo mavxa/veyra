@@ -6,6 +6,7 @@ import { read, save } from "./history";
 type Report = {
   counts?: [number, number, number] | null;
   adguard?: boolean;
+  adguardDns?: boolean | null;
   lanDns?: boolean | null;
   switches?: string[][];
   ram?: string;
@@ -114,6 +115,10 @@ export function Diagnostics({
             [
               "AdGuard Home",
               report.adguard == null ? "—" : report.adguard ? on : off,
+            ],
+            [
+              "dnsmasq → AdGuard Home · DNS",
+              report.adguardDns == null ? "—" : report.adguardDns ? ok : fail,
             ],
             [
               t("HTTPS через Xray", "HTTPS via Xray"),
