@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { t } from "./lang";
 type Match = {
   geoUnknown?: boolean;
@@ -14,7 +14,10 @@ type Match = {
   candidates?: string[];
   count?: number;
 };
+type Address = { name: string; ttl: number; saved: Match; active?: Match };
 export type Inspection = {
+  addresses?: Address[];
+  addressCount?: number;
   aliases?: { name: string; saved: Match; active?: Match }[] | null;
   comparison?: { direct: string; proxy: string };
   active?: Match;
@@ -33,6 +36,19 @@ export function Inspector({
 }) {
   const [result, set] = useState<Inspection | null>(),
     [busy, wait] = useState(false);
+  const [answers, remember] = useState<
+    { host: string; ip: string; until: number }[]
+  >([]);
+  const [queried, mark] = useState("");
+  useEffect(() => {
+    if (!answers.length) return;
+    const expiry = Math.min(...answers.map((a) => a.until));
+    const timer = setTimeout(
+      () => remember((current) => current.filter((a) => a.until > Date.now())),
+      Math.min(2147483647, Math.max(0, expiry - Date.now())),
+    );
+    return () => clearTimeout(timer);
+  }, [answers]);
   const describe = (m: Match, live: boolean) => {
     const tag = m.resolved ?? m.tag;
     const pool = m.candidates?.map(
@@ -116,12 +132,30 @@ export function Inspector({
         set(undefined);
         wait(true);
         try {
+          const started = Date.now();
           const r = await window.veyraRequest!(
             compare ? "compare" : "inspect",
             compare
               ? { target: args.target }
               : { ...args, dns: mode === "dns" },
           );
+          if (mode === "dns") {
+            const host = String(args.target)
+              .trim()
+              .toLowerCase()
+              .replace(/\.$/, "");
+            mark(host);
+            const fresh = (r.addresses ?? []).map((a) => ({
+              host,
+              ip: a.name,
+              until: started + a.ttl * 1000,
+            }));
+            remember((old) =>
+              [...old.filter((a) => a.host !== host), ...fresh]
+                .filter((a) => a.until > Date.now())
+                .slice(-256),
+            );
+          }
           set(r.saved || r.comparison ? r : null);
         } catch {
           set(null);
@@ -159,8 +193,8 @@ export function Inspector({
       </button>
       <small>
         {t(
-          "Запрашивает A-запись через DNS роутера. Правила псевдонимов показаны для справки и не меняют маршрут исходного домена.",
-          "Queries the router DNS for an A record. Alias matches are informational and do not change the original route.",
+          "Запрос A через DNS роутера. Для IP и TTL требуется bind-dig. Совпадения проверяются только в открытом инспекторе.",
+          "Queries router DNS for A records. IP and TTL require bind-dig. Shared addresses are tracked only while the inspector is open.",
         )}
       </small>
       <details>
@@ -223,6 +257,57 @@ export function Inspector({
                         {row.active ? decision(row.active, false) : "—"}
                       </section>
                     ))}
+            </>
+          )}
+          {result.addresses && (
+            <>
+              <b>
+                {t("Адреса IPv4", "IPv4 answers")} · {result.addresses.length}/
+                {result.addressCount}
+              </b>
+              <small>
+                {t(
+                  "Правила для IP показаны отдельно. Общий адрес не меняет маршрут домена.",
+                  "IP rules are shown separately. A shared IP does not change domain routing.",
+                )}
+              </small>
+              {result.addresses.map((row) => {
+                const valid = answers.some(
+                  (a) => a.host === queried && a.ip === row.name,
+                );
+                const shared = answers.some(
+                  (a) => a.host !== queried && a.ip === row.name,
+                );
+                return (
+                  <section className="aliasRule" key={row.name}>
+                    <strong>
+                      {row.name} ·{" "}
+                      {valid
+                        ? "TTL " + row.ttl + t(" с", " s")
+                        : t(
+                            "TTL истёк · повторите проверку",
+                            "TTL expired · check again",
+                          )}
+                    </strong>
+                    {valid && (
+                      <>
+                        {shared && (
+                          <small>
+                            {t(
+                              "Общий IP у нескольких проверенных доменов",
+                              "Shared IP across checked domains",
+                            )}
+                          </small>
+                        )}
+                        <small>{t("Сохранено", "Saved")}</small>
+                        {decision(row.saved, false)}
+                        <small>{t("Запущено", "Running")}</small>
+                        {row.active ? decision(row.active, false) : "—"}
+                      </>
+                    )}
+                  </section>
+                );
+              })}
             </>
           )}
           {!lan && (

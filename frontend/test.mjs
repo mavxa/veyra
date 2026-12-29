@@ -491,6 +491,11 @@ try {
             const result = await request(action, { ...args, dns: false });
             return {
               ...result,
+              addressCount: 2,
+              addresses: [
+                { name: "192.0.2.5", ttl: 120, saved: result.saved },
+                { name: "192.0.2.6", ttl: 0, saved: result.saved },
+              ],
               aliases: [
                 {
                   name: "edge.example.org",
@@ -535,6 +540,11 @@ try {
         .filter({ hasText: "edge.example.org" })
         .filter({ hasText: "Блокировка" })
         .waitFor();
+      await page.getByText(/192.0.2.6 · TTL истёк/).waitFor();
+      assert.equal(await page.getByText(/Общий IP у нескольких/).count(), 0);
+      await page.getByLabel("Домен или IP").fill("second.example.org");
+      await button("Проверить с DNS").click();
+      await page.getByText(/Общий IP у нескольких/).waitFor();
       await page.getByText("Сравнить доступность HTTPS").click();
       await button("Сравнить HTTPS").click();
       await page
