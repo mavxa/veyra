@@ -2,6 +2,7 @@ mod aliases;
 mod detect;
 mod filter;
 mod metrics;
+mod pages;
 mod usage;
 use serde_json::{Value as V, json};
 use std::{
@@ -587,6 +588,7 @@ fn rpc(input: &V) -> Result<V> {
         .ok_or("payload")?;
     let req: V = serde_json::from_str(raw).map_err(|_| "payload")?;
     match req["action"].as_str().ok_or("action")? {
+        "route-upload" => pages::upload(&req),
         "geo" => geo(&req),
         "compare" => detect::compare(&req),
         action @ ("forget-auto" | "backup" | "restore-backup" | "fetch-list"
@@ -598,7 +600,9 @@ fn rpc(input: &V) -> Result<V> {
     }
 }
 fn main() {
-    let action = env::args().nth(1).unwrap_or_default();
+    let command = env::args().nth(1).unwrap_or_default();
+    let ui = matches!(command.as_str(), "ui-list" | "ui-rpc");
+    let action = if ui { command[3..].to_owned() } else { command };
     if action == "due" && Path::new("/etc/veyra-geo/daily").exists() {
         let _ = Command::new(GEO).arg("due").output();
     }
@@ -624,7 +628,19 @@ fn main() {
         println!("{}", metrics::read(&dir));
         return;
     }
-    let result = if matches!(
+    let result = if ui && action == "list" {
+        read(std::io::stdin()).and_then(|bytes| {
+            if bytes.is_empty() {
+                return execute("list", &V::Null);
+            }
+            let req: V = serde_json::from_slice(&bytes).map_err(|_| "request")?;
+            if let Some(page) = req["page"].as_str() {
+                pages::page(&serde_json::from_str(page).map_err(|_| "request")?)
+            } else {
+                execute("list", &V::Null)
+            }
+        })
+    } else if matches!(
         action.as_str(),
         "recover" | "usage" | "probe-pool" | "run" | "list" | "due" | "check" | "rollback"
     ) {
@@ -657,6 +673,9 @@ fn main() {
                         v["detected"] = json!(detect::domains(&active));
                     }
                 }
+            }
+            if ui && let Err(error) = pages::snapshot(&mut v) {
+                v = json!({"error":error});
             }
             println!("{v}")
         }

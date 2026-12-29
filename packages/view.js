@@ -16,8 +16,37 @@ return view.extend({
     const status=rpc.declare({object:'veyra',method:'status',reject:true});
     const update=rpc.declare({object:'veyra',method:'update',params:['payload'],reject:true});
     const root=E('div',{id:'veyra'});
-    window.veyraRequest=(action,args)=>action==='list'?status():update(JSON.stringify({...args,action}));
-    const script=E('script',{type:'module',src:base+'app.js?v=43'});
-    return E('div',{},[E('link',{rel:'stylesheet',href:base+'app.css?v=43'}),root,script]);
+    const readPage=rpc.declare({object:"veyra",method:"status",params:["page"],reject:true});
+    const send = args => update(JSON.stringify(args));
+    window.veyraRequest = async (action, args = {}) => {
+      const page = 48 * 1024;
+      const bytes = action === 'routes' && new TextEncoder().encode(JSON.stringify(args.routes));
+      let result;
+      if (bytes && bytes.length > page) {
+        if (bytes.length > 4194304) return {error:'route limit'};
+        for (let offset=0; offset<bytes.length; offset+=page) {
+          const chunk=btoa(String.fromCharCode(...bytes.subarray(offset,offset+page)));
+          result=await send({action:'route-upload',chunk,offset,token:result?.token,
+            finish:offset+page>=bytes.length,live:args.live,routeVersion:args.routeVersion});
+          if (result.error) return result;
+        }
+      } else {
+        result=await (action==='list'?status():send({...args,action}));
+      }
+      if (result.routeBytes) {
+        const data = new Uint8Array(result.routeBytes);
+        for (let offset=0;offset<data.length;offset+=page) {
+          const part=await readPage(JSON.stringify({routeVersion:result.routeVersion,offset}));
+          if (part.error) return part;
+          const raw=atob(part.chunk);
+          if (raw.length!==Math.min(page,data.length-offset)) throw Error('Incomplete routes');
+          for(let i=0;i<raw.length;i++) data[offset+i]=raw.charCodeAt(i);
+        }
+        result.routes=JSON.parse(new TextDecoder().decode(data));
+      }
+      return result;
+    };
+    const script=E('script',{type:'module',src:base+'app.js?v=44'});
+    return E('div',{},[E('link',{rel:'stylesheet',href:base+'app.css?v=44'}),root,script]);
   }
 });

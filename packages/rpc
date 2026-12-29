@@ -1,6 +1,6 @@
 #!/bin/sh
 case "$1:$2" in
-  list:) echo '{"diagnostics":{},"autostart":{"enabled":false},"stop":{},"history":{},"exitinfo":{},"importlists":{},"settings":{},"configure":{"payload":"String"},"probe":{"ids":"String"},"usage":{},"metrics":{},"apply":{},"status":{},"update":{"payload":"String"}}'; exit 0;;
+  list:) echo '{"diagnostics":{},"autostart":{"enabled":false},"stop":{},"history":{},"exitinfo":{},"importlists":{},"settings":{},"configure":{"payload":"String"},"probe":{"ids":"String"},"usage":{},"metrics":{},"apply":{},"status":{"page":"String"},"update":{"payload":"String"}}'; exit 0;;
   call:configure|call:apply)
     if [ -d /var/run/veyra/trial.pending ];then echo '{"error":"busy","started":false}'; exit 0;fi;;
 esac
@@ -37,7 +37,7 @@ case "$1:$2" in
     else
       echo '{"started":false}'
     fi;;
-  call:status) /usr/bin/veyra list || exit 0;;
-  call:update) /usr/bin/veyra rpc || exit 0;;
+  call:status) /usr/bin/veyra ui-list || exit 0;;
+  call:update) /usr/bin/veyra ui-rpc || exit 0;;
   *) exit 1;;
 esac

@@ -46,6 +46,7 @@ jobs:
         run: |
           bun install --frozen-lockfile
           bun test audit.test.ts
+          PATH="$GITHUB_WORKSPACE:$PATH" bun pages.test.mjs
           bun run tsc --noEmit
           bun run vite build
           bun run playwright install --with-deps chromium
