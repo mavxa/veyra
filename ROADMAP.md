@@ -39,7 +39,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Offer opt-in redacted query history for manual DNS checks in the inspector.
 
 ## v0.6.0 — Recovery and monitoring
-- [ ] Test alternatives, switch to reserve groups, recover and log each decision.
+- [ ] Test alternatives, switch to reserve groups, recover and log each decision. Observed leastPing and leastLoad transitions are logged. Short-lived changes between samples and per-request random or roundRobin decisions remain unobserved.
 - [x] Supervise LuCI LAN restarts and restore the previous Xray runtime on startup failure.
 - [ ] Extend recovery to UCI changes and explicit LAN fail-open or fail-closed settings.
 - [x] Quarantine unstable nodes temporarily and periodically retest them.
@@ -75,7 +75,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Profile catalog reads through 2000 nodes and reject oversized catalogs on ARM64.
 - [x] Verify low-memory behavior and sustained use on real hardware. Cudy ARM64 CLI memory limits and 36 consecutive hourly traffic buckets. See README for scope.
 
-- [ ] Before stable, expose per-device list, history and detection limits in Settings with memory checks and safe handling of existing larger catalogs.
+- [x] Before stable, expose per-device list, history and detection limits in Settings with memory checks and safe handling of existing larger catalogs.
 
 ## v1.0.0 — Stable release
 - [x] Verify package installation and downgrade, catalog backup and restore on OpenWrt x86_64, plus IPv4/IPv6 selective routing in netns.
