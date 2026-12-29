@@ -101,6 +101,8 @@ If a previous version left missing stars, use **Servers → Restore favorites** 
 
 ### Route lists and stability
 
+In automatic mode, expand **Pool changes** to see additions and removals before applying the catalog. Test new servers runs batched HTTPS probes through the saved candidates, independently of server filters and the selected service test. Existing measurements stay visible until replaced. A warning identifies an active node due to leave the pool. Nodes no longer in the catalog are identified by an abbreviated ID. Probes do not apply the catalog.
+
 Connect, Auto-select and Save and apply without restart send the saved routing table to the running Xray RoutingService. Existing streams keep their original path. This requires a running automatic pool with stable selection enabled at startup and matching loaded outbounds. Changing the pool, adding interfaces or starting with a single pinned node can require a full restart. LuCI saves the selection and prompts for a separate restart when live reload is unavailable.
 
 Domain rules match the apex and subdomains. `example.org` and `*.example.org` are equivalent and stored once within each field. Rules do not create DNS records.

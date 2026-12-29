@@ -1101,3 +1101,20 @@
   font-variant-numeric: tabular-nums;
   line-height: 1.8;
 }
+#veyra .poolChanges ul {
+  max-height: 18rem;
+  overflow: auto;
+  padding: 0;
+}
+#veyra .poolChanges li {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+#veyra .poolChanges small {
+  display: block;
+  margin: 8px 0;
+}

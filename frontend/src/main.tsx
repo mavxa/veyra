@@ -47,7 +47,13 @@ type State = Inspection & {
   selected: string | null;
   outbounds: number;
   detected?: string[];
-  poolDelta?: { loaded: number; added: number; removed: number };
+  poolDelta?: {
+    loaded: number;
+    added: number;
+    removed: number;
+    addedIds?: string[];
+    removedIds?: string[];
+  };
   routeVersion?: string;
   remoteLists?: { name: string; hours: number; updated: number }[];
   routes: Rules;
@@ -269,6 +275,108 @@ function Stability({ rows }: { rows?: History[string] }) {
     </span>
   );
 }
+function PoolChanges({
+  data,
+  latency,
+  activeId,
+  label,
+}: {
+  data: State;
+  latency: ReturnType<typeof useLatency>;
+  activeId?: string | null;
+  label: (source: string) => string;
+}) {
+  const [expanded, expand] = useState(false);
+  const delta = data.poolDelta;
+  if (!delta) return null;
+  const added = delta.addedIds ?? [],
+    removed = delta.removedIds ?? [];
+  const nodes = new Map(
+    expanded ? data.nodes.map((n) => [n.id, n] as const) : [],
+  );
+  const losingActive = !!activeId && removed.includes(activeId);
+  const row = (id: string, adding: boolean) => {
+    const node = nodes.get(id);
+    const result = latency.results[id];
+    return (
+      <li key={id}>
+        <span>
+          {adding ? "+" : "−"}{" "}
+          {node
+            ? node.name + " · " + label(node.source)
+            : t("Вне каталога", "Outside catalog") + " · " + id.slice(0, 8)}
+        </span>
+        {adding && (
+          <b>
+            {latency.current.includes(id)
+              ? t("Замер…", "Testing…")
+              : typeof result === "number"
+                ? result + t(" мс", " ms")
+                : (result ?? "—")}
+          </b>
+        )}
+        {!adding && id === activeId && (
+          <b>{t("Сейчас активен", "Active now")}</b>
+        )}
+      </li>
+    );
+  };
+  return (
+    <section className="poolChanges">
+      <p role="status">
+        {t("В Xray", "In Xray")} {delta.loaded} ·{" "}
+        {t("в каталоге", "in catalog")} {data.outbounds} · +{delta.added} / −
+        {delta.removed}.{" "}
+        {t(
+          "Применение каталога прервёт соединения.",
+          "Applying the catalog interrupts connections.",
+        )}
+      </p>
+      {losingActive && (
+        <p role="alert">
+          {t(
+            "Текущий сервер выйдет из автоподбора после применения.",
+            "The active server will leave the automatic pool after applying.",
+          )}
+        </p>
+      )}
+      {!!(added.length || removed.length) && (
+        <details onToggle={(e) => expand(e.currentTarget.open)}>
+          <summary>{t("Изменения пула", "Pool changes")}</summary>
+          {!!added.length && (
+            <>
+              <small>
+                {t(
+                  "Последние замеры HTTPS. Проверка новых узлов не переключает сервер.",
+                  "Latest HTTPS measurements. Testing new nodes keeps the current server.",
+                )}
+              </small>
+              <button
+                type="button"
+                disabled={!window.veyraProbe || !!latency.current}
+                onClick={() => latency.check(added, "")}
+              >
+                {t("Проверить новые", "Test new servers")} · {added.length}
+              </button>
+              {latency.current && (
+                <button type="button" onClick={latency.cancel}>
+                  {t("Остановить проверку", "Stop checks")}
+                </button>
+              )}
+            </>
+          )}
+          {expanded && (
+            <ul>
+              {added.map((id) => row(id, true))}
+              {removed.map((id) => row(id, false))}
+            </ul>
+          )}
+        </details>
+      )}
+    </section>
+  );
+}
+
 function App() {
   const inspectTarget = useRef<HTMLInputElement>(null);
   const [data, set] = useState<State>({
@@ -852,16 +960,13 @@ function App() {
                           : t("Режим неизвестен", "Unknown mode")}
                 </span>
               </div>
-              {metrics?.running && data.poolDelta && (
-                <p role="status">
-                  {t("В Xray", "In Xray")} {data.poolDelta.loaded} ·{" "}
-                  {t("в каталоге", "in catalog")} {data.outbounds} · +
-                  {data.poolDelta.added} / −{data.poolDelta.removed}.{" "}
-                  {t(
-                    "Для смены состава примените каталог в удобный момент. Перезапуск прервёт соединения.",
-                    "Apply the catalog when convenient to change the pool. Restarting interrupts connections.",
-                  )}
-                </p>
+              {metrics?.running && (
+                <PoolChanges
+                  data={data}
+                  latency={latency}
+                  activeId={metrics.activeId}
+                  label={label}
+                />
               )}
               {metrics?.reverted && (
                 <p role="alert">

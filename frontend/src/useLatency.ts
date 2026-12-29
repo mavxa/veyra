@@ -103,7 +103,7 @@ export function useLatency() {
   const [current, show] = useState(""),
     [progress, report] = useState("");
   const stop = useRef(false);
-  async function check(ids: string[]) {
+  async function check(ids: string[], testService = service) {
     if (!window.veyraProbe || current) return;
     const unique = [...new Set(ids)];
     stop.current = false;
@@ -112,12 +112,12 @@ export function useLatency() {
     try {
       const limit = (await window.veyraSettings?.())?.parallel ?? 5;
       if (![0, 1, 3, 5, 10].includes(limit)) throw Error();
-      const size = service ? Math.min(limit || 5, 5) : limit || 5;
+      const size = testService ? Math.min(limit || 5, 5) : limit || 5;
       while (done < unique.length && !stop.current) {
         const batch = unique.slice(done, done + size);
         show(batch.join(","));
         report(done + " / " + unique.length);
-        let result = await window.veyraProbe(batch, service);
+        let result = await window.veyraProbe(batch, testService);
         for (
           let retry = 0;
           result.error === "busy" && retry < 8 && !stop.current;
@@ -127,13 +127,14 @@ export function useLatency() {
             t("Ожидание очереди ", "Queued ") + done + " / " + unique.length,
           );
           await new Promise((resolve) => setTimeout(resolve, 750));
-          if (!stop.current) result = await window.veyraProbe(batch, service);
+          if (!stop.current)
+            result = await window.veyraProbe(batch, testService);
         }
         if (result.error === "busy") {
           report(t("Измеритель занят", "Probe busy"));
           return;
         }
-        if (service) {
+        if (testService) {
           setCodes((previous) => ({
             ...previous,
             ...Object.fromEntries(

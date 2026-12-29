@@ -74,6 +74,7 @@ try {
           ],
         });
         window.veyraProbe = async (ids, service) => {
+          window.checkedIds = ids;
           if (service)
             return Object.fromEntries(ids.map((id) => [id, { code: "401" }]));
           if (first) {
@@ -136,7 +137,13 @@ try {
             ),
           ];
           if (action === "list" && running)
-            result.poolDelta = { loaded: 2, added: 1, removed: 1 };
+            result.poolDelta = {
+              loaded: 2,
+              added: 1,
+              removed: 1,
+              addedIds: [result.nodes[1]?.id ?? "absent"],
+              removedIds: ["000000000000000000000000"],
+            };
           if (args.live && !result.error) {
             activeId = result.selected;
             result.live = true;
@@ -183,6 +190,14 @@ try {
       await page.locator(".stability").first().hover();
       await page.getByRole("tooltip").waitFor();
       await page.getByText(/В Xray 2 .*\+1 \/ −1/).waitFor();
+      const changes = page.locator(".poolChanges");
+      await changes.locator("summary").click();
+      await button("Проверить новые · 1").click();
+      await changes.getByText("172 мс").waitFor();
+      assert.deepEqual(await page.evaluate(() => window.checkedIds), [
+        seed.nodes[1].id,
+      ]);
+      await changes.locator("summary").click();
       await button("Статистика").click();
       await page.locator(".trafficChart").waitFor();
       assert.equal(await page.locator(".trafficChart button").count(), 24);
