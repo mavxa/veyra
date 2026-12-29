@@ -274,6 +274,24 @@ try {
       assert.equal(cli("list").outbounds, 1);
       await button("Маршруты").click();
       await page.getByText("sample.example.org", { exact: true }).waitFor();
+      const proxyDraft = page.getByLabel("Через прокси · домены и поддомены");
+      const directDraft = page.getByLabel("Напрямую · домены");
+      await proxyDraft.fill("existing.example.org");
+      await button("Через прокси · sample.example.org").click();
+      assert.equal(
+        await proxyDraft.inputValue(),
+        "existing.example.org\nsample.example.org",
+      );
+      assert.equal(await button("Напрямую · sample.example.org").count(), 0);
+      await proxyDraft.fill("*.SAMPLE.example.org");
+      assert.equal(
+        await button("Через прокси · sample.example.org").count(),
+        0,
+      );
+      await proxyDraft.fill("");
+      await button("Напрямую · sample.example.org").click();
+      assert.equal(await directDraft.inputValue(), "sample.example.org");
+      await directDraft.fill("");
       await page.getByLabel("Добавить файл").setInputFiles({
         name: "mixed.txt",
         mimeType: "text/plain",

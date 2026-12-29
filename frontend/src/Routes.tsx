@@ -141,6 +141,9 @@ export function Routes({
   running,
   secure,
   remote,
+  detected,
+  refreshDetected,
+  forgetDetected,
   fetchList,
   save,
 }: {
@@ -149,6 +152,9 @@ export function Routes({
   pinned: boolean;
   running: boolean;
   secure: boolean;
+  detected?: string[];
+  refreshDetected: () => void;
+  forgetDetected: (host: string) => void;
   remote: { name: string; hours: number; updated: number }[];
   fetchList: (args: object) => void;
   save: (r: Rules, live: boolean) => void;
@@ -282,8 +288,65 @@ export function Routes({
     }),
     [draft, files, groups, failOpen],
   );
+  const manual = new Map<string, string>();
+  for (const key of ["proxy", "direct", "block"] as const) {
+    for (const entry of parse(draft[key]))
+      manual.set(entry.toLowerCase().replace(/^\*\./, ""), fields[key]);
+  }
   return (
     <>
+      {running && detected && (
+        <section className="diag">
+          <h2>Auto Detect · {detected.length}/64</h2>
+          <p>
+            {t(
+              "Временные правила действуют только для точного имени. В черновике правило охватит и поддомены. Проверьте изменения и примените маршруты.",
+              "Temporary rules match the exact host. Draft rules also cover subdomains. Review and apply routes to activate them.",
+            )}
+          </p>
+          <button onClick={refreshDetected}>
+            {t("Обновить список", "Refresh list")}
+          </button>
+          {detected.map((host) => (
+            <div key={host}>
+              <strong>{host}</strong>
+              {manual.has(host) ? (
+                <span aria-live="polite">
+                  {t("В правилах", "In rules")} · {manual.get(host)}
+                </span>
+              ) : (
+                (["proxy", "direct"] as const).map((key) => {
+                  const label =
+                    key === "proxy"
+                      ? t("Через прокси", "Proxy")
+                      : t("Напрямую", "Direct");
+                  return (
+                    <button
+                      key={key}
+                      disabled={pending}
+                      aria-label={label + " · " + host}
+                      onClick={() =>
+                        edit({
+                          ...draft,
+                          [key]: [draft[key], host].filter(Boolean).join("\n"),
+                        })
+                      }
+                    >
+                      {label}
+                    </button>
+                  );
+                })
+              )}
+              <button
+                aria-label={t("Убрать ", "Remove ") + host}
+                onClick={() => forgetDetected(host)}
+              >
+                {t("Убрать временное", "Remove temporary rule")}
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
       <details className="routeFile">
         <summary>
           {t("Списки по HTTPS", "HTTPS lists")} · {remote.length}/16

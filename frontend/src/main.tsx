@@ -1530,32 +1530,10 @@ function App() {
             />
           ) : (
             <>
-              {metrics?.running && data.detected && (
-                <section className="diag">
-                  <h2>Auto Detect · {data.detected.length}/64</h2>
-                  <p>
-                    {t(
-                      "Точные домены, доступные через прокси после двух прямых ошибок. Это не подтверждает блокировку. Для постоянного исключения добавьте домен в «Напрямую».",
-                      "Exact hosts reachable via proxy after two direct failures. This does not confirm blocking. Add a direct rule for a permanent exception.",
-                    )}
-                  </p>
-                  <button onClick={() => void run("list")}>
-                    {t("Обновить список", "Refresh list")}
-                  </button>
-                  {data.detected.map((host) => (
-                    <div key={host}>
-                      <span>{host}</span>
-                      <button
-                        aria-label={t("Убрать ", "Remove ") + host}
-                        onClick={() => void run("forget-auto", { host })}
-                      >
-                        {t("Убрать", "Remove")}
-                      </button>
-                    </div>
-                  ))}
-                </section>
-              )}
               <Routes
+                detected={data.detected}
+                refreshDetected={() => void run("list")}
+                forgetDetected={(host) => void run("forget-auto", { host })}
                 key={JSON.stringify(data.routes)}
                 servers={data.nodes.filter(
                   (n) => mode !== "only" || starred.has(n.id),
