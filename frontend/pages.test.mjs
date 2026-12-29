@@ -7,7 +7,7 @@ const dir = mkdtempSync(join(tmpdir(), "veyra-pages-"));
 try {
   function cli(action, r = {}) {
     const input = JSON.stringify(r);
-    assert(Buffer.byteLength(input) < 131072);
+    assert(Buffer.byteLength(input) < 65536);
     const p = spawnSync("../backend/target/debug/veyra", [action], {
       input,
       encoding: "utf8",
@@ -18,7 +18,7 @@ try {
         VEYRA_RUN: join(dir, "run"),
       },
     });
-    assert(p.stdout.length < 131072);
+    assert(p.stdout.length < 65536);
     return JSON.parse(p.stdout);
   }
   cli("add", { links: "trojan://synthetic@example.org:443" });

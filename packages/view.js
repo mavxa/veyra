@@ -19,7 +19,7 @@ return view.extend({
     const readPage=rpc.declare({object:"veyra",method:"status",params:["page"],reject:true});
     const send = args => update(JSON.stringify(args));
     window.veyraRequest = async (action, args = {}) => {
-      const page = 48 * 1024;
+      const page = 32 * 1024;
       const bytes = action === 'routes' && new TextEncoder().encode(JSON.stringify(args.routes));
       let result;
       if (bytes && bytes.length > page) {

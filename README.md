@@ -105,7 +105,7 @@ Connect, Auto-select and Save and apply without restart send the saved routing t
 
 Domain rules match the apex and subdomains. `example.org` and `*.example.org` are equivalent and stored once within each field. Rules do not create DNS records.
 
-Upload a plain text file in Routing. Use a domain, IP or CIDR per line. Blank lines and # comments are ignored. Uploaded lists and Podkop community snapshots are stored independently from manual entries. Removing a list preserves manual duplicates. Save the draft, then apply to restart Xray. The normalized routing JSON must fit in 4 MiB, including up to 256 lists and 100,000 routing entries. All limits apply together. LuCI transfers large rules in 48 KiB pages using a private RAM directory. Concurrent uploads can supersede each other. Incomplete or stale drafts never replace saved rules.
+Upload a plain text file in Routing. Use a domain, IP or CIDR per line. Blank lines and # comments are ignored. Uploaded lists and Podkop community snapshots are stored independently from manual entries. Removing a list preserves manual duplicates. Save the draft, then apply to restart Xray. The normalized routing JSON must fit in 4 MiB, including up to 256 lists and 100,000 routing entries. All limits apply together. LuCI transfers large rules in 32 KiB pages using a private RAM directory. Concurrent uploads can supersede each other. Incomplete or stale drafts never replace saved rules.
 
 Stability shows up to 12 recent HTTPS probes. Bar height represents latency relative to the slowest sample on that server. Red bars are failures. The percentage is successful requests, not network packet loss. Hover for timestamps.
 

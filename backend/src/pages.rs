@@ -9,7 +9,7 @@ use std::{
     path::PathBuf,
 };
 use veyra::engine::ROUTE_BYTES;
-const PAGE: usize = 48 * 1024;
+const PAGE: usize = 32 * 1024;
 
 fn store() -> Result<(PathBuf, File)> {
     let dir = std::env::temp_dir().join("veyra-pages");
