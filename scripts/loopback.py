@@ -197,6 +197,26 @@ with tempfile.TemporaryDirectory() as tmp:
         inbound["protocol"]="http" if mode=="http" else "socks"
         inbound["settings"]={"accounts":[{"user":"demo","pass":"test@pass"}],"auth":"password"}
         link=f"{mode}://demo:test%40pass@127.0.0.1:{port}#DE"
+    reality = os.getenv("VEYRA_TEST_REALITY") == "1"
+    if reality:
+        assert mode == "stream-up"
+        # A separate TLS listener acts as the REALITY origin.
+        import copy
+        origin = copy.deepcopy(inbound)
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            origin["port"] = sock.getsockname()[1]
+        assert origin["port"] != port
+        target = f"127.0.0.1:{origin['port']}"
+        server["inbounds"].append(origin)
+        pair = subprocess.check_output(["xray", "x25519"], text=True).splitlines()
+        private, public = [line.split(": ", 1)[1] for line in pair[:2]]
+        stream = inbound["streamSettings"]
+        del stream["tlsSettings"]
+        stream.update(security="reality", realitySettings=dict(
+            target=target, serverNames=["localhost"], privateKey=private, shortIds=["12345678"]
+        ))
+        link = link.replace("security=tls", f"security=reality&fp=chrome&pbk={public}&sid=12345678")
     pathlib.Path("server.json").write_text(json.dumps(server))
     one = request("add", links=link)
     if mode not in ("httpupgrade","hysteria","vmess","shadowsocks","http","socks5"):

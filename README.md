@@ -227,3 +227,9 @@ Recovery does not undo OS/firewall or UCI changes, protect a first start or rebo
 Enable traffic statistics and open Routing → DHCP clients. Alongside current conntrack bytes, the 24-hour estimate retains measurements after connections close. It counts both directions of observed IPv4 TCP and UDP sessions by DHCP MAC, including direct traffic. The first observation includes existing counters. Sampling runs every five minutes and on statistics requests at most once per 30 seconds. Short flows between samples and offloaded traffic can be missed. This is not a billing meter.
 
 Requires conntrack accounting and DHCP leases. Veyra keeps 24 hourly buckets, up to 256 devices per bucket and 4096 current flow fingerprints in RAM. It skips overloaded snapshots and flags partial data. No destination addresses or ports are written to the history. Turning off statistics and restarting the service clears this file.
+
+### XHTTP stream-up verification
+
+Run `VEYRA_TEST_MODE=stream-up VEYRA_TEST_REALITY=1 python3 scripts/loopback.py` with Xray on PATH for a synthetic REALITY server backed by a second local TLS listener. The expected HTTP 403 comes from the test server. No subscription is required.
+
+On 2026-12-29, Xray 26.12.22 returned the expected response on a remote fixture over SSH loopback forwarding with 1, 5 and 10 concurrent requests for both TLS and REALITY (32/32). This exercises the transport and excludes a public inbound path. The two enabled subscription profiles passed individually and together on Cudy. A separate local REALITY fixture timed out even with a single request using an OpenSSL origin. Replacing the origin with Xray TLS passed repeatedly. The earlier provider timeouts cannot be attributed to concurrency alone. The provider-side cause remains unknown.
