@@ -548,9 +548,18 @@ try {
         .waitFor();
       await page.getByText(/192.0.2.6 · TTL истёк/).waitFor();
       assert.equal(await page.getByText(/Общий IP у нескольких/).count(), 0);
+      const history = page.locator(".dnsHistory");
+      await history.locator("summary").click();
+      assert.equal(await history.locator("li").count(), 0);
+      await button("Включить историю").click();
       await page.getByLabel("Домен или IP").fill("second.example.org");
       await button("Проверить с DNS").click();
       await page.getByText(/Общий IP у нескольких/).waitFor();
+      const entry = await history.locator("li").innerText();
+      assert.match(entry, /A: 2 · CNAME: 1/);
+      assert.doesNotMatch(entry, /example|192\.0\.2/);
+      await button("Выключить и очистить").click();
+      assert.equal(await history.locator("li").count(), 0);
       await page.getByText("Сравнить доступность HTTPS").click();
       await button("Сравнить HTTPS").click();
       await page

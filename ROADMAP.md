@@ -36,7 +36,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Match DNS answers to routes with TTL expiry and shared-address handling in the on-demand IPv4 inspector (bind-dig).
 - [x] Show the matching CNAME chain in the inspector. Bound traversal, reject cycles, honor explicit direct and block rules, and avoid routing an entire shared CDN address for one alias.
 - [x] Inspect dnsmasq counters, LAN DNS and AdGuard Home process status on demand.
-- [ ] Offer opt-in redacted query history.
+- [x] Offer opt-in redacted query history for manual DNS checks in the inspector.
 
 ## v0.6.0 — Recovery and monitoring
 - [ ] Test alternatives, switch to reserve groups, recover and log each decision.

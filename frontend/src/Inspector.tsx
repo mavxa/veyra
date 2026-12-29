@@ -39,6 +39,11 @@ export function Inspector({
   const [answers, remember] = useState<
     { host: string; ip: string; until: number }[]
   >([]);
+  // Only numeric summaries live in this inspector. Never retain the RPC response in history.
+  const [history, record] = useState<
+    | { at: number; ms: number; ok: boolean; ips?: number; aliases: number }[]
+    | null
+  >(null);
   const [queried, mark] = useState("");
   useEffect(() => {
     if (!answers.length) return;
@@ -131,8 +136,24 @@ export function Inspector({
         const compare = mode === "compare";
         set(undefined);
         wait(true);
+        const started = Date.now();
+        const log = (response?: Inspection) => {
+          if (mode !== "dns" || history === null) return;
+          const at = Date.now();
+          record(
+            [
+              {
+                at,
+                ms: Math.max(0, at - started),
+                ok: Array.isArray(response?.aliases),
+                ips: response?.addressCount,
+                aliases: response?.aliases?.length ?? 0,
+              },
+              ...history,
+            ].slice(0, 50),
+          );
+        };
         try {
-          const started = Date.now();
           const r = await window.veyraRequest!(
             compare ? "compare" : "inspect",
             compare
@@ -156,8 +177,10 @@ export function Inspector({
                 .slice(-256),
             );
           }
+          log(r);
           set(r.saved || r.comparison ? r : null);
         } catch {
+          log();
           set(null);
         } finally {
           wait(false);
@@ -197,6 +220,40 @@ export function Inspector({
           "Queries router DNS for A records. IP and TTL require bind-dig. Shared addresses are tracked only while the inspector is open.",
         )}
       </small>
+      <details className="dnsHistory">
+        <summary>
+          {t("История проверок DNS", "DNS check history")} ·{" "}
+          {history === null ? t("выкл.", "off") : history.length + "/50"}
+        </summary>
+        <p>
+          {t(
+            "Только ручные проверки с DNS. Время включает обработку запроса в Veyra. Без имён и IP. Отключение или выход из диагностики очищает историю.",
+            "Only manual DNS checks. Duration includes Veyra processing. No names or IPs. Disabling history or leaving diagnostics clears it.",
+          )}
+        </p>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => record(history === null ? [] : null)}
+        >
+          {history === null
+            ? t("Включить историю", "Enable history")
+            : t("Выключить и очистить", "Disable and clear")}
+        </button>
+        {history !== null && history.length > 0 && (
+          <ol>
+            {history.map((item, i) => (
+              <li key={i}>
+                {new Date(item.at).toLocaleTimeString()} · {item.ms}
+                {t(" мс", " ms")} ·{" "}
+                {item.ok
+                  ? "A: " + (item.ips ?? "—") + " · CNAME: " + item.aliases
+                  : t("Ошибка проверки", "Check failed")}
+              </li>
+            ))}
+          </ol>
+        )}
+      </details>
       <details>
         <summary>
           {t("Сравнить доступность HTTPS", "Compare HTTPS reachability")}
