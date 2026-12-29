@@ -21,10 +21,12 @@ export type Inspection = {
   saved?: Match;
 };
 export function Inspector({
+  targetRef,
   nodes,
   active,
   lan,
 }: {
+  targetRef: React.Ref<HTMLInputElement>;
   nodes: { id: string; name: string }[];
   active?: string;
   lan: boolean;
@@ -138,6 +140,7 @@ export function Inspector({
       <input
         required
         disabled={busy}
+        ref={targetRef}
         name="target"
         aria-label={t("Домен или IP", "Domain or IP")}
         placeholder="example.org"

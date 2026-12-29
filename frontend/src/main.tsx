@@ -9,7 +9,7 @@ import { t } from "./lang";
 import { read, save } from "./history";
 import { Settings } from "./Settings";
 import { useLatency, type History } from "./useLatency";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
@@ -270,6 +270,7 @@ function Stability({ rows }: { rows?: History[string] }) {
   );
 }
 function App() {
+  const inspectTarget = useRef<HTMLInputElement>(null);
   const [data, set] = useState<State>({
     nodes: [],
     sources: [],
@@ -1469,6 +1470,7 @@ function App() {
           ) : page === 4 ? (
             <>
               <Inspector
+                targetRef={inspectTarget}
                 nodes={data.nodes}
                 active={active?.name}
                 lan={metrics?.mode === "active"}
@@ -1517,6 +1519,15 @@ function App() {
                 </button>
               </details>
               <Diagnostics
+                inspectHost={(host) => {
+                  const input = inspectTarget.current;
+                  if (!input) return;
+                  input.scrollIntoView({ block: "center" });
+                  if (input.disabled) return;
+                  input.value = host;
+                  input.focus();
+                  input.form?.requestSubmit();
+                }}
                 past={latency.past}
                 nodes={data.nodes}
                 running={metrics?.running}

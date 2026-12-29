@@ -1084,3 +1084,13 @@
   padding: 12px 0;
   border: none;
 }
+#veyra .detectLog {
+  max-height: 320px;
+  overflow: auto;
+}
+#veyra .detectLog button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  height: auto;
+}

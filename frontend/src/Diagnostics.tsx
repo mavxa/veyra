@@ -29,10 +29,12 @@ declare global {
   }
 }
 export function Diagnostics({
+  inspectHost,
   running,
   past,
   nodes,
 }: {
+  inspectHost: (host: string) => void;
   running?: boolean;
   past: History;
   nodes: { id: string; name: string }[];
@@ -177,20 +179,31 @@ export function Diagnostics({
               .join("\n") || t("Нет сбоев в истории", "No failures recorded")}
           </pre>
           <h3>Auto Detect · {t("Изменения маршрутов", "Route changes")}</h3>
-          <pre>
-            {report.detectEvents
-              ?.map(
-                ([ts, action, host]) =>
-                  new Date(+ts * 1000).toLocaleString() +
-                  " · " +
-                  (action === "added"
-                    ? t("Через прокси", "Proxy")
-                    : t("Правило снято", "Removed")) +
-                  " · " +
-                  host,
-              )
-              .join("\n") || t("Пока нет изменений", "No changes yet")}
-          </pre>
+          {report.detectEvents?.length ? (
+            <>
+              <small>
+                {t(
+                  "Выберите домен, чтобы проверить текущий маршрут. Учитывается IP устройства из формы проверки.",
+                  "Select a domain to check its current route using the device IP in the inspector.",
+                )}
+              </small>
+              <section className="detectLog">
+                {report.detectEvents.map(([ts, action, host], i) => (
+                  <div key={i}>
+                    <span>
+                      {new Date(+ts * 1000).toLocaleString()} ·{" "}
+                      {action === "added"
+                        ? t("Правило добавлено", "Rule added")
+                        : t("Правило снято", "Rule removed")}
+                    </span>
+                    <button onClick={() => inspectHost(host)}>{host}</button>
+                  </div>
+                ))}
+              </section>
+            </>
+          ) : (
+            <p>{t("Пока нет изменений", "No changes yet")}</p>
+          )}
           <h3>{t("История автовыбора", "Auto-selection history")}</h3>
           <small>
             {t(

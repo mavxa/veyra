@@ -158,6 +158,7 @@ try {
         });
         window.veyra_diagnostics = async () => ({
           counts: [141, 27, 3],
+          detectEvents: [["1700000000", "added", "office.example"]],
           adguard: true,
           lanDns: true,
           version: "26",
@@ -465,8 +466,11 @@ try {
       ]);
       assert.deepEqual(cli("list").routes.block, ["ads.example.org"]);
       await button("Диагностика").click();
-      await page.getByLabel("Домен или IP").fill("office.example");
-      await button("Проверить маршрут").click();
+      await button("office.example").click();
+      assert.equal(
+        await page.getByLabel("Домен или IP").inputValue(),
+        "office.example",
+      );
       await page.locator("output", { hasText: "Интерфейс · wg0" }).waitFor();
       await page.evaluate(() => {
         const request = window.veyraRequest;

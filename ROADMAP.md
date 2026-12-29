@@ -59,6 +59,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 ## v0.8.0 — Observability
 - [x] Show the latest router sample, inspect recent probe times, and check enabled favorites when pinned.
 - [x] Chart hourly traffic, show per-source and per-server shares and log temporary Auto Detect route changes.
+- [x] Promote detected hosts to routing drafts and inspect current routes from historical events.
 - [x] Compare public HTTPS responses directly and via Xray on demand, and retain categorized probe errors.
 - [ ] Investigate persistent XHTTP stream-up timeouts independently of batch size. Test against a controlled remote endpoint.
 - [x] Check individual services through each candidate and distinguish reachability from authentication.
