@@ -73,7 +73,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Check Bootstrap and mavxa palette inheritance in Chromium, Russian and English, 320–1440px widths and keyboard tab activation.
 - [ ] Verify on physical iOS Safari and audit screen reader navigation.
 - [x] Profile catalog reads through 2000 nodes and reject oversized catalogs on ARM64.
-- [ ] Verify low-memory behavior and sustained use on real hardware.
+- [x] Verify low-memory behavior and sustained use on real hardware. Cudy ARM64 CLI memory limits and 36 consecutive hourly traffic buckets. See README for scope.
 
 - [ ] Before stable, expose per-device list, history and detection limits in Settings with memory checks and safe handling of existing larger catalogs.
 

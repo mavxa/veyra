@@ -233,3 +233,9 @@ Requires conntrack accounting and DHCP leases. Veyra keeps 24 hourly buckets, up
 Run `VEYRA_TEST_MODE=stream-up VEYRA_TEST_REALITY=1 python3 scripts/loopback.py` with Xray on PATH for a synthetic REALITY server backed by a second local TLS listener. The expected HTTP 403 comes from the test server. No subscription is required.
 
 On 2026-12-29, Xray 26.12.22 returned the expected response on a remote fixture over SSH loopback forwarding with 1, 5 and 10 concurrent requests for both TLS and REALITY (32/32). This exercises the transport and excludes a public inbound path. The two enabled subscription profiles passed individually and together on Cudy. A separate local REALITY fixture timed out even with a single request using an OpenSSL origin. Replacing the origin with Xray TLS passed repeatedly. The earlier provider timeouts cannot be attributed to concurrency alone. The provider-side cause remains unknown.
+
+### ARM64 resource checks
+
+On Cudy running r49, `sh scripts/arm64-memory-test.sh` verified 100 reads of a synthetic 2000-node catalog with a 32 MiB address-space cap per CLI process. A forced 4 MiB limit aborted an import. The catalog hash remained intact and the same import succeeded without the cap. The test only uses temporary state and stops if available system RAM drops below 64 MiB. Do not apply these limits to Xray.
+
+On the same router there were 36 consecutive nonempty hourly traffic buckets across service versions. The current Xray instance had been running for over nine hours, with peak RSS around 167 MiB. Its PID and live configuration stayed unchanged through the stress test. LAN DNS and HTTPS passed afterwards. This does not establish a minimum RAM size or simulate a kernel OOM kill of the running service.
