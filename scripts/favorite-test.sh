@@ -16,3 +16,12 @@ stable:a
 favorite:c" ]
 [ "$(run 0)" = "favorite:b
 favorite:c" ]
+veyra(){ echo '{"poolDelta":{"addedIds":["m","b","c","d","e"]},"sources":[{"name":"sub","online":true}],"favorites":["b"],"nodes":[{"id":"m","source":"@manual"},{"id":"b","enabled":true,"source":"sub"},{"id":"c","source":"sub"},{"id":"d","source":"sub"},{"id":"e","source":"sub"}]}'; }
+jq -n '{c:[[now,null]],d:[[1,30]]}' >"$dir/history.json"
+[ "$(run 0)" = "favorite:b
+new:e" ]
+uci(){ case "$3" in veyra.main.probe_new) echo 0;; *) echo 1;; esac; }
+[ "$(run 0)" = "favorite:b" ]
+veyra(){ return 1; }
+[ "$(run 1)" = "stable:a
+stable:b" ]

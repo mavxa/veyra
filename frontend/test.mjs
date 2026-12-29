@@ -194,6 +194,7 @@ try {
       await changes.locator("summary").click();
       await button("Проверить новые · 1").click();
       await changes.getByText("172 мс").waitFor();
+      await changes.getByText(/ответили 1 · ошибки 0 · без замера 0/).waitFor();
       assert.deepEqual(await page.evaluate(() => window.checkedIds), [
         seed.nodes[1].id,
       ]);
@@ -281,8 +282,11 @@ try {
       await page.getByLabel("Удержание доступного сервера").selectOption("15");
       await page.getByLabel("Профиль автовыбора").selectOption("5");
       await page.getByLabel("Вес разброса, %").selectOption("150");
+      const preflight = page.getByLabel("Проверять новые серверы подписок");
+      await preflight.check();
       await button("Сохранить настройки").click();
       await page.getByText(/Сохранено в UCI/).waitFor();
+      assert(await preflight.isChecked());
       assert.equal(
         await page.getByLabel("Удержание доступного сервера").inputValue(),
         "15",

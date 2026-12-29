@@ -294,6 +294,8 @@ function PoolChanges({
   const nodes = new Map(
     expanded ? data.nodes.map((n) => [n.id, n] as const) : [],
   );
+  const answered = added.filter((id) => typeof latency.results[id] === "number").length;
+  const tested = added.filter((id) => latency.results[id] !== undefined).length;
   const losingActive = !!activeId && removed.includes(activeId);
   const row = (id: string, adding: boolean) => {
     const node = nodes.get(id);
@@ -346,10 +348,10 @@ function PoolChanges({
           {!!added.length && (
             <>
               <small>
-                {t(
-                  "Последние замеры HTTPS. Проверка новых узлов не переключает сервер.",
-                  "Latest HTTPS measurements. Testing new nodes keeps the current server.",
-                )}
+                {t("HTTPS · ответили ", "HTTPS · responded ")}{answered}
+                {t(" · ошибки ", " · failed ")}{tested - answered}
+                {t(" · без замера ", " · untested ")}{added.length - tested}
+                {" · "}{t("Без переключения сервера", "No server switch")}
               </small>
               <button
                 type="button"

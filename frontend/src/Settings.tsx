@@ -17,6 +17,7 @@ export const profiles = [
 ];
 type Options = {
   auto_lists?: boolean;
+  probe_new?: boolean;
   usage?: boolean;
   hybrid?: boolean;
   detect?: boolean;
@@ -155,6 +156,13 @@ export function Settings({
               "Traffic in RAM for up to 7 days (restart required)",
             ),
           ],
+          [
+            "probe_new",
+            t(
+              "Проверять новые серверы подписок в фоне без переключения",
+              "Test new subscription servers in the background without switching",
+            ),
+          ],
           ["stable", t("Стабильный автовыбор", "Stable automatic selection")],
           [
             "lan",
@@ -205,7 +213,8 @@ export function Settings({
             disabled={
               saving ||
               (key === "stable" && mode === "prefer" && options.stable) ||
-              (key !== "usage" &&
+              (key !== "probe_new" &&
+                key !== "usage" &&
                 key !== "lan" &&
                 key !== "stable" &&
                 !options.lan)

@@ -53,7 +53,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Add per-feed User-Agent and HWID, QR import, backups and preview of additions, changes and removals.
 - [x] Preserve favorites across credential rotation and recover missing stars from the previous snapshot.
 - [x] Opt in to guarded live application of validated scheduled HTTPS lists.
-- [ ] Auto-apply verified subscription pool changes without interrupting existing flows. Membership preview and on-demand probes for new nodes are available.
+- [ ] Auto-apply verified subscription pool changes without interrupting existing flows. Membership preview, on-demand and opt-in background probes are available. Staged TCP replacement tested on loopback. Live draining remains open.
 - [x] Restore previous live routing on failed guard checks after a hot switch.
 
 ## v0.8.0 — Observability

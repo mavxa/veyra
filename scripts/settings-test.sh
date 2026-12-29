@@ -44,3 +44,7 @@ grep -Fxq 'set veyra.main.hybrid=1' "$UCI_BATCH"
 configure '.detect="yes"' | jq -e '.error' >/dev/null
 configure '.detect=true' >/dev/null
 grep -Fxq 'set veyra.main.detect=1' "$UCI_BATCH"
+echo "$defaults" | jq -e '.probe_new==false' >/dev/null
+configure '.probe_new="yes"' | jq -e '.error' >/dev/null
+configure '.probe_new=true' >/dev/null
+grep -Fxq 'set veyra.main.probe_new=1' "$UCI_BATCH"

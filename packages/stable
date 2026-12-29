@@ -16,10 +16,22 @@ while :; do
   pool=$(jq -c 'if .api and .routing.balancers then [.outbounds[].tag|select(startswith("node-"))|.[5:]] else [] end' active.json) || continue
  fi
  # Probe enabled stars even with a manual pin. Never rank unapplied nodes.
- stars=$(veyra list | jq -c '(.favorites//[]) as $f | [.nodes[]|select(.enabled)|.id|select(. as $id|$f|index($id))]|unique') || stars='[]'
- jq -nr --argjson stars "${stars:-[]}" --argjson pool "$pool" --argjson n "$size" '
+ history=/dev/null
+ preflight=$(uci -q get veyra.main.probe_new || echo 0)
+ if [ "$preflight" = 1 ] && [ -s history.json ];then history=history.json;fi
+ veyra list | jq -nr --slurpfile history "$history" --arg check "$preflight" --argjson now "$(date +%s)" --argjson pool "$pool" --argjson n "$size" '
   def batches($mode): . as $ids | range(0;length;$n) as $i | $mode+" "+({ids:$ids[$i:$i+$n]}|tojson);
-  (($pool-($pool-$stars))+($pool-$stars)|batches("stable")), ($stars-$pool|batches("favorite"))' |
+  (try input catch {}) |
+  (.favorites//[]) as $f |
+  ([.nodes[]?|select(.enabled)|.id|select(. as $id|$f|index($id))]|unique) as $stars |
+  (($pool-($pool-$stars))+($pool-$stars)|batches("stable")), ($stars-$pool|batches("favorite")),
+  (if $check=="1" then
+    (.poolDelta.addedIds//[]) as $added |
+    [.sources[]?|select(.online)|.name] as $online |
+    INDEX(.nodes[]?|select(.source as $s|$online|index($s));.id) as $remote |
+    ($added-$stars)|map(select(. as $id|$remote[$id] and (($history[0][$id][-1][0]//0)<$now-3600))) |
+    sort_by($history[0][.][-1][0]//0)|.[:([$n,5]|min)]|batches("new")
+   else empty end)' |
  while read -r mode batch;do
   printf '%s' "$batch" | "$base/probe" "$mode" >/dev/null || :
   sleep 1

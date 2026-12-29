@@ -103,6 +103,10 @@ If a previous version left missing stars, use **Servers → Restore favorites** 
 
 In automatic mode, expand **Pool changes** to see additions and removals before applying the catalog. Test new servers runs batched HTTPS probes through the saved candidates, independently of server filters and the selected service test. Existing measurements stay visible until replaced. A warning identifies an active node due to leave the pool. Nodes no longer in the catalog are identified by an abbreviated ID. Probes do not apply the catalog.
 
+Settings → Test new subscription servers enables opt-in HTTPS checks of pending online subscription nodes. The background worker processes up to five per sweep within the configured parallel limit, prioritizes unmeasured nodes, and skips results younger than one hour. Favorites retain their separate schedule. The worker must be running the updated script (after upgrade, the old worker may continue until service restart). No automatic catalog activation.
+
+Run `python3 scripts/pool-test.py` with Xray on PATH to verify staged replacement on loopback. Keep the old outbound until existing streams have drained. Removing it immediately terminated established TCP on Xray 26.12.22. The lab enables HandlerService only on the test process.
+
 Connect, Auto-select and Save and apply without restart send the saved routing table to the running Xray RoutingService. Existing streams keep their original path. This requires a running automatic pool with stable selection enabled at startup and matching loaded outbounds. Changing the pool, adding interfaces or starting with a single pinned node can require a full restart. LuCI saves the selection and prompts for a separate restart when live reload is unavailable.
 
 Domain rules match the apex and subdomains. `example.org` and `*.example.org` are equivalent and stored once within each field. Rules do not create DNS records.
