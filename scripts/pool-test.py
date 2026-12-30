@@ -8,6 +8,8 @@ import time
 from contextlib import ExitStack
 
 
+import os
+
 with ExitStack() as stack:
     def listener():
         return stack.enter_context(socket.create_server(("127.0.0.1", 0)))
@@ -44,7 +46,7 @@ with ExitStack() as stack:
         api=dict(tag="control", listen=address, services=["RoutingService", "HandlerService"]),
         inbounds=[dict(listen="127.0.0.1", port=entry, protocol="dokodemo-door",
                        settings=dict(address="127.0.0.1", port=port(old)))],
-        outbounds=[dict(protocol="blackhole", tag="block"), outbound("node-old", old)],
+        outbounds=[dict(protocol="blackhole", tag="block"), outbound("node-aaaaaaaaaaaaaaaaaaaaaaaa", old)],
         routing=dict(balancers=[dict(tag="auto", selector=["node-"], strategy=dict(type="leastPing"))],
                      rules=[dict(type="field", network="tcp", balancerTag="auto")]),
         observatory=dict(subjectSelector=["node-"], probeURL="http://127.0.0.1:1/", probeInterval="1m"),
@@ -64,8 +66,23 @@ with ExitStack() as stack:
                 break
         except OSError:
             time.sleep(.05)
-    api("bo", "-b", "auto", "node-old")
+    api("bo", "-b", "auto", "node-aaaaaaaaaaaaaaaaaaaaaaaa")
     client, peer = connect(old)
+    # A domain-only reload recreates the auto balancer. Recover the stable
+    # decision only if it still belongs to this core and this outbound set.
+    helper = path / "restore"
+    helper.write_text(pathlib.Path("packages/restore-choice").read_text().replace("127.0.0.1:10990", address))
+    key = "a" * 24
+    (path / "choice").write_text(f"{key} 100\n")
+    (path / "selection.json").write_text(json.dumps(dict(id=key,pid=str(core.pid))))
+    def restore(pid):
+        (path / "pid").write_text(str(pid))
+        subprocess.run(["sh", helper], env=dict(os.environ,VEYRA_RUN=str(path)),check=True,timeout=6)
+        return subprocess.check_output(["xray","api","bi","-s",address,"auto"]).split(b"- Selects:")[0]
+    api("adrules", path / "active.json")
+    assert b"node-" not in restore(0)
+    assert ("node-" + key).encode() in restore(core.pid)
+    connect(old)
     api("ado", path / "add.json")
     def activate(tag):
         # Drop the previous override and restrict new requests to this generation.
@@ -87,7 +104,7 @@ with ExitStack() as stack:
     candidate = connect(new)
     exchange((client, peer))
     # Simulate failed health confirmation. Roll back without killing either stream.
-    activate("node-old")
+    activate("node-aaaaaaaaaaaaaaaaaaaaaaaa")
     previous = connect(old)
     exchange(candidate)
     exchange((client, peer))
@@ -99,7 +116,7 @@ with ExitStack() as stack:
     # Removing a live outbound closes its TCP connections in Xray 26.12.22.
     client.close()
     peer.close()
-    api("rmo", "node-old")
+    api("rmo", "node-aaaaaaaaaaaaaaaaaaaaaaaa")
     exchange(candidate)
     connect(new)
     print("New connections moved, existing TCP stream survived")

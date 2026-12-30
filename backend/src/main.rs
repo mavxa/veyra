@@ -119,6 +119,13 @@ fn reload_routing(
             Err("reload")
         }
     };
+    // Xray rebuilds the balancer even if only the domain list changed.
+    // The watchdog retries if the API was busy while applying the new rules.
+    let restore_choice = || {
+        if dir.join("choice").exists() {
+            let _ = Command::new("/usr/libexec/veyra/restore-choice").output();
+        }
+    };
     let apply = |routing: &V, old: &V| -> Result<()> {
         if !dir.join("hybrid").exists() {
             return update(routing);
@@ -128,6 +135,7 @@ fn reload_routing(
         update(routing)?;
         if next != prior && filter::apply(&next).is_err() {
             update(old)?;
+            restore_choice();
             return Err("filter");
         }
         Ok(())
@@ -154,6 +162,7 @@ fn reload_routing(
             apply(&active["routing"], &restored["routing"])?;
             return Err("rollback");
         }
+        restore_choice();
         fs::remove_file(pending).map_err(|_| "rollback")?;
         save(&dir, "routing.reverted", b"1")?;
         return Ok(());
@@ -226,8 +235,10 @@ fn reload_routing(
             "active.json",
             &serde_json::to_vec(&active).map_err(|_| "encode")?,
         )?;
+        restore_choice();
         return Err("reload");
     }
+    restore_choice();
     let _ = fs::remove_file(dir.join("routing.reverted"));
     Ok(())
 }

@@ -1,0 +1,22 @@
+#!/bin/sh
+# adrules recreates the auto balancer, losing its override even on a list-only edit.
+set -eu
+cd "${VEYRA_RUN:-/var/run/veyra}"
+[ -s selection.json ] && [ -s pid ] && [ -s choice ] || exit 0
+read -r id since <choice
+generation=$(cat pid)
+jq -e --arg pid "$generation" --arg id "$id" --slurpfile selection selection.json '
+ ($selection[0].pid==$pid and $selection[0].id==$id)
+ and ($id|test("^[0-9a-f]{24}$"))
+ and any(.routing.balancers[]?; .tag=="auto" and .selector==["node-"])
+ and any(.outbounds[]?; .tag==("node-"+$id))
+' active.json >/dev/null || exit 0
+# Never replace a newer decision or reapply an override to a restarted core.
+current=$(xray api bi -s 127.0.0.1:10990 -t 2 auto) || exit 1
+case "$current" in
+ *"Selecting Override:"*"Selects:"*) ;;
+ *) exit 1;;
+esac
+case "${current%%- Selects:*}" in *node-*) exit 0;; esac
+[ "$generation" = "$(cat pid)" ] && [ "$id $since" = "$(cat choice)" ] || exit 0
+xray api bo -s 127.0.0.1:10990 -t 2 -b auto "node-$id" >/dev/null

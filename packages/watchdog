@@ -13,7 +13,13 @@ probe() {
 cpu() { awk '/^cpu /{print $2+$3+$4+$5+$6+$7+$8+$9,$5+$6;exit}' /proc/stat; }
 prev=$(cpu)
 miss=0
+snapshot=
 while :; do
+ # Backstop for older cores and interrupted route updates. active.json is replaced atomically.
+ next=$(ls -i active.json 2>/dev/null || :)
+ if [ "$next" != "$snapshot" ]; then
+  if /usr/libexec/veyra/restore-choice; then snapshot=$next; fi
+ fi
  gw=$(ip -4 route show default | awk '$2=="via"{print $3;exit}')
  gateway=-
  if [ -n "$gw" ]; then gateway=$(probe ping -c1 -W2 "$gw"); fi
