@@ -21,7 +21,11 @@ pub fn domains(cfg: &V) -> BTreeSet<String> {
         .flatten()
         .filter(|r| r["ruleTag"] == TAG)
         .flat_map(|r| r["domain"].as_array().into_iter().flatten())
-        .filter_map(|s| s.as_str()?.strip_prefix("full:").map(String::from))
+        .filter_map(|s| {
+            s.as_str()
+                ?.strip_prefix("full:")
+                .map(|host| host.to_ascii_lowercase())
+        })
         .collect()
 }
 pub const LIST: &str = "auto-detect.json";
@@ -155,7 +159,7 @@ pub fn change(dir: &Path, r: &V) -> Result<V> {
     let mut cfg = active(dir)?;
     let old = cfg["routing"].clone();
     let mut hosts = domains(&cfg);
-    let host = r["host"].as_str().ok_or("host")?;
+    let host = r["host"].as_str().ok_or("host")?.trim().to_ascii_lowercase();
     if dir.join("routing.pending").exists() || !enabled(dir, &cfg) {
         return Err("busy");
     }
@@ -164,11 +168,11 @@ pub fn change(dir: &Path, r: &V) -> Result<V> {
         if !hosts.remove(host) {
             return Err("unknown");
         }
-    } else if !valid(host)
+    } else if !valid(&host)
         || hosts.len() >= limits.detected
         || !super::limits::memory_ok()
-        || !eligible(&cfg, host)
-        || !hosts.insert(host.to_owned())
+        || !eligible(&cfg, &host)
+        || !hosts.insert(host.clone())
     {
         return Err("excluded");
     }
@@ -587,6 +591,17 @@ fn respect_manual_policy_and_host_boundaries() {
     assert!(domains(&restarted).is_empty());
     assert!(eligible(&cfg, "sub.failed.org"));
     assert!(!eligible(&cfg, "failed.org"));
+}
+
+#[test]
+fn detected_domains_are_case_insensitive() {
+    let cfg = json!({"routing":{"rules":[
+        {"ruleTag":TAG,"domain":["full:Example.COM","full:sub.Example.com"]}
+    ]}});
+    assert_eq!(
+        domains(&cfg),
+        BTreeSet::from(["example.com".into(), "sub.example.com".into()])
+    );
 }
 #[test]
 fn failed_direct_only() {
