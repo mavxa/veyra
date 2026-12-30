@@ -4,6 +4,8 @@
 [.outbounds[].tag|select(startswith("node-"))|.[5:]] as $ids |
 [$ids[] as $id |
  ($history[0][$id]//[] | map(select(.[0]>$now-3600)) | .[-5:] | map(.[1])) as $samples |
+ # Only the incumbent may survive a missed final probe.
+ select($id==$current or $samples[-1]!=null) |
  ($samples|map(select(.!=null))) as $ok |
  # After a pair of failures wait for two successful probes before re-entry.
  select(($ok|length)>0 and ($ok|length)*2>=($samples|length) and

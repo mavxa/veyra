@@ -21,3 +21,9 @@ rank '{"a":[[995,20],[996,22],[997,null],[998,null],[999,20]],"b":[[999,90]]}' 3
 rank '{"a":[[995,20],[996,null],[997,null],[998,20],[999,20]],"b":[[999,90]]}' 30 a
 rank '{"a":[[999,200]],"b":[[999,200]]}' 500 b '["b"]' 300 4
 rank '{"a":[[998,10],[999,130]],"b":[[999,120]]}' 500 b '[]' 300 1
+# A failed challenger cannot replace a live node, even with a low average.
+rank '{"a":[[999,400]],"b":[[995,10],[996,10],[997,10],[998,10],[999,null]]}' 500 a
+# A single miss is tolerated on the incumbent during hold.
+rank '{"a":[[998,50],[999,null]],"b":[[999,60]]}' 30 a
+# No successful alternative after two failures: release the override.
+rank '{"a":[[998,null],[999,null]],"b":[[998,10],[999,null]]}' 30 ''
