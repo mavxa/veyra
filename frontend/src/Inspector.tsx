@@ -382,8 +382,8 @@ export function Inspector({
               <b>{t("Решения Xray за минуту", "Xray decisions in the last minute")}</b>
               <small>
                 {t(
-                  "До 8 совпадений по адресу для всех устройств на момент проверки. Выбор выхода не подтверждает доставку.",
-                  "Up to 8 matching decisions across devices at check time. A chosen outbound does not confirm delivery.",
+                  "До 8 совпадений. Укажите IP устройства, чтобы видеть только его соединения. Выбор выхода не подтверждает доставку.",
+                  "Up to 8 matches. Enter a device IP to filter connections. A chosen outbound does not confirm delivery.",
                 )}
               </small>
               {!result.observed.length && t("Совпадений нет", "No matches")}

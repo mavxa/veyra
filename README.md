@@ -155,7 +155,7 @@ Use Routing to search, edit or disable an uploaded list. Disabling a list preser
 
 ### Recent Xray decisions
 
-Enable **Show recent Xray decisions in the inspector** in Settings and restart. In Diagnostics, check the exact domain or IP using **Check route**. The rule simulation remains separate from the last eight matching Xray decisions in the previous minute. Recheck to refresh. The snapshot covers all clients, including local SOCKS connections. The device field scopes the simulation only.
+Enable **Show recent Xray decisions in the inspector** in Settings and restart. In Diagnostics, check the exact domain or IP using **Check route**. The rule simulation remains separate from the last eight matching Xray decisions in the previous minute. Recheck to refresh. The snapshot covers all clients, including local SOCKS connections. The device field also filters observed decisions by LAN source IP. Entries without an identified source are excluded from filtered results.
 
 The optional reader consumes Xray info output through a private pipe independently of Auto Detect. It holds at most 256 records in memory, keyed by randomized destination hashes. A private Unix socket serves exact matches. No raw lines, paths or client addresses are saved by this feature. A LuCI administrator can still check for a known destination. Traffic bypassing Xray is invisible. A selected server or bound interface does not establish that the connection succeeded or identify the physical WAN carrying the tunnel.
 

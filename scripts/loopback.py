@@ -372,6 +372,8 @@ table inet handshake {
             observed=request("inspect",target="work.example")["observed"]
             assert observed and observed[0]["tag"]=="iface-alternate", observed
             assert request("inspect",target="news.example")["observed"][0]["tag"]=="direct"
+            assert request("inspect",target="work.example",device="10.77.0.2")["observed"][0]["tag"]=="iface-alternate"
+            assert request("inspect",target="work.example",device="10.77.0.3")["observed"]==[]
             print("Interface routing, loss and recovery OK")
             code = subprocess.check_output(
                 [

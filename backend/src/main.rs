@@ -550,7 +550,7 @@ fn execute(action: &str, r: &V) -> Result<V> {
         if running.is_some()
             && r["dns"] != true
             && let Some(host) = r["target"].as_str()
-            && let Some(events) = trace::lookup(&runtime, host)
+            && let Some(events) = trace::lookup(&runtime, host, r["device"].as_str().unwrap_or(""))
         {
             result["observed"] = events;
         }
