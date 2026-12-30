@@ -793,6 +793,9 @@ function App() {
   return (
     <div className="shell">
       <div className="brand">
+        <a className="skipLink" href="#veyra-workspace">
+          {t("Перейти к содержимому", "Skip to content")}
+        </a>
         <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
           <rect width="36" height="36" rx="11" fill="var(--accent)" />
           <path d="M7 9h6l6 12 6-12h5L19 29h-2Z" fill="var(--bg)" />
@@ -875,12 +878,18 @@ function App() {
       </div>
       <nav aria-label={t("Разделы Veyra", "Veyra sections")}>
         {tabs.map((t, i) => (
-          <button key={t} aria-pressed={page === i} onClick={() => go(i)}>
+          <button
+            key={t}
+            type="button"
+            aria-current={page === i ? "page" : undefined}
+            aria-pressed={page === i}
+            onClick={() => go(i)}
+          >
             {t}
           </button>
         ))}
       </nav>
-      <div className="workspace">
+      <main className="workspace" id="veyra-workspace" tabIndex={-1}>
         <div className="tools">
           <h2>{tabs[page]}</h2>
           {page === 0 && (
@@ -1738,7 +1747,7 @@ function App() {
             </>
           )}
         </fieldset>
-      </div>
+      </main>
       <div className="undo">
         <span>
           {busy ? t("Проверка…", "Checking\u2026") : "Veyra · alpha 1"}
