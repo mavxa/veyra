@@ -3,7 +3,36 @@ import { useEffect, useState } from "react";
 import { t } from "./lang";
 import { profiles } from "./Settings";
 import { read, save } from "./history";
+function Watchdog({ rows }: { rows: string[][] }) {
+  const labels: Record<string, string> = {
+    ok: t("Связь есть", "Online"),
+    suspect: t("Повторная проверка", "Rechecking"),
+    offline: t("Сбой связи · автовыбор на паузе", "Outage · auto selection paused"),
+    partial: t("Доступен только прокси", "Only proxy reachable"),
+    dns: t("Сбой DNS", "DNS failed"),
+    proxy: t("Сбой прокси", "Proxy failed"),
+  };
+  const stale = Date.now() / 1000 - Number(rows[0][0]) >= 45;
+  return (
+    <details>
+      <summary>Network Watchdog · {stale ? t("Нет свежих данных", "Stale sample") : labels[rows[0][1]]}</summary>
+      <small>{t("Последний замер и изменения состояния до перезапуска роутера. Прочерк — тест не выполнялся.", "Latest sample and state changes until reboot. A dash means the test was skipped.")}</small>
+      {rows.map(([ts, state, gw, a, b, https, dns, proxy, cpu, ram, ct], i) => {
+        const mark = (v: string) => v === "1" ? "✓" : v === "0" ? "×" : "—";
+        return (
+          <p key={i}>
+            <b>{new Date(Number(ts) * 1000).toLocaleString()} · {labels[state]}</b><br />
+            {t("Шлюз", "Gateway")} {mark(gw)} · 1.1.1.1 {mark(a)} · 8.8.8.8 {mark(b)} · HTTPS {mark(https)} · DNS {mark(dns)} · Xray {mark(proxy)}<br />
+            <small>CPU {cpu}% · {t("Свободно", "Available")} {ram} MiB · Conntrack {ct}</small>
+          </p>
+        );
+      })}
+    </details>
+  );
+}
+
 type Report = {
+  watchdog?: string[][];
   counts?: [number, number, number] | null;
   adguard?: boolean;
   adguardDns?: boolean | null;
@@ -156,6 +185,7 @@ export function Diagnostics({
               <b data-error={value === fail}>{value}</b>
             </div>
           ))}
+          {!!report.watchdog?.length && <Watchdog rows={report.watchdog} />}
           {report.counts && (
             <details>
               <summary>{t("Счётчики DNS", "DNS counters")} · dnsmasq</summary>
