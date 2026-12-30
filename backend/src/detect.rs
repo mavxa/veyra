@@ -165,7 +165,7 @@ pub fn change(dir: &Path, r: &V) -> Result<V> {
     }
     let limits = super::limits::load()?;
     if r["remove"] == true {
-        if !hosts.remove(host) {
+        if !hosts.remove(&host) {
             return Err("unknown");
         }
     } else if !valid(&host)
