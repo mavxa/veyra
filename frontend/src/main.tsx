@@ -62,6 +62,7 @@ type State = Inspection & {
 declare global {
   interface Window {
     veyraMetrics?: () => Promise<{
+      settingsRecovery?: "restored" | "skipped" | "unchanged";
       startup?: "checking" | "restored" | "idle";
       reverted?: boolean;
       boot?: boolean;
@@ -933,10 +934,22 @@ function App() {
         {metrics?.startup === "restored" && (
           <p role="alert">
             {t(
-              "Новый запуск не прошёл проверку. Загружена предыдущая конфигурация Xray. Новые настройки и каталог сохранены. Проверьте диагностику.",
-              "Startup check failed. The previous Xray configuration was loaded. New settings and catalog remain saved. Check Diagnostics.",
+              "Новый запуск не прошёл проверку. Загружена предыдущая конфигурация Xray. Новый каталог сохранён.",
+              "Startup check failed. The previous Xray configuration was loaded. The new catalog remains saved.",
             )}
           </p>
+        )}
+        {metrics?.settingsRecovery === "restored" && (
+          <p role="status">{t(
+            "Настройки UCI возвращены к состоянию до сохранения. Для применения их ко всем службам потребуется перезапуск.",
+            "Previous UCI settings restored. Restart to apply them to all services.",
+          )}</p>
+        )}
+        {metrics?.settingsRecovery === "skipped" && (
+          <p role="alert">{t(
+            "Не удалось безопасно вернуть настройки UCI. Перед перезапуском проверьте настройки.",
+            "UCI rollback skipped. Review the current settings before restarting.",
+          )}</p>
         )}
         <fieldset
           disabled={busy || !request || metrics?.startup === "checking"}

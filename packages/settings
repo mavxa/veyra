@@ -20,8 +20,27 @@ if [ "$1" = configure ]; then
  map(if .==true then 1 elif .==false then 0 else . end)|@tsv') || fail
  set -- $values
  [ "$#" = 26 ] || fail
- [ -z "$(uci changes veyra)" ] || fail
+ run=${VEYRA_RUN:-/var/run/veyra}
+ config=${VEYRA_CONFIG:-/etc/config/veyra}
+ snapshot=
+ if [ -s "$run/pid" ];then
+  exec 9<"${VEYRA_DIR:-/etc/veyra}"
+  flock -n 9 || fail
+  [ ! -e "$run/trial.pending" ] || fail
+  snapshot=$run/settings
+ fi
+ changes=$(uci changes veyra) || fail
+ [ -z "$changes" ] || fail
  [ -n "$(get interface '')" ] && [ -n "$(get ipv4 '')" ] || fail
+ if [ -n "$snapshot" ];then
+  [ -f "$config" ] && [ ! -L "$config" ] || fail
+  # Multiple saves before Apply share the same baseline unless another writer intervened.
+  if ! cmp -s "$run/pid" "$snapshot.pid" || ! cmp -s "$config" "$snapshot.saved";then
+   rm -f "$snapshot.saved"
+   cp "$config" "$snapshot.before"
+   cp "$run/pid" "$snapshot.pid"
+  fi
+ fi
  uci batch >/dev/null <<UCI
 set veyra.main.lan_enabled=$1
 set veyra.main.dns_redirect=$2
@@ -51,6 +70,10 @@ set veyra.main.probe_history=${25}
 set veyra.main.switch_percent=${26}
 commit veyra
 UCI
+ if [ -n "$snapshot" ];then
+  cp "$config" "$snapshot.tmp"
+  mv "$snapshot.tmp" "$snapshot.saved"
+ fi
 fi
 devices=$(for path in /sys/class/net/*; do
  [ -d "$path" ] || continue

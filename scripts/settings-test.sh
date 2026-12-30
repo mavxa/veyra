@@ -65,3 +65,32 @@ configure '.detect_limit=750 | .probe_history=7 | .event_limit=150 | .list_limit
 for setting in detect_limit=750 probe_history=7 event_limit=150 list_limit=12 rule_limit=4567;do
  grep -Fxq "set veyra.main.$setting" "$UCI_BATCH"
 done
+
+# One rollback point across repeated LuCI saves. Never overwrite external edits.
+export VEYRA_DIR="$d" VEYRA_RUN="$d" VEYRA_CONFIG="$d/uci.config"
+cat >"$d/veyra" <<'STUB'
+#!/bin/sh
+[ "$1" = recover ]
+STUB
+chmod +x "$d/veyra"
+sed -i 's|batch) cat >"$UCI_BATCH";;|batch) cat >"$UCI_BATCH"; cp "$UCI_BATCH" "$VEYRA_CONFIG";;|' "$d/uci"
+echo '{}' >"$d/active.json"
+echo '[]' >"$d/preferred.json"
+echo 123 >"$d/pid"
+echo original >"$VEYRA_CONFIG"
+configure '.hold_minutes=10' >/dev/null
+configure '.hold_minutes=30' >/dev/null
+test "$(cat "$d/settings.before")" = original
+packages/trial prepare
+configure '.hold_minutes=1' | jq -e '.error' >/dev/null
+touch "$d/trial.pending/started"
+packages/trial start
+test -e "$d/settings.restored"
+test "$(cat "$VEYRA_CONFIG")" = original
+configure '.hold_minutes=15' >/dev/null
+packages/trial prepare
+echo external >"$VEYRA_CONFIG"
+touch "$d/trial.pending/started"
+packages/trial start
+test -e "$d/settings.skipped"
+test "$(cat "$VEYRA_CONFIG")" = external

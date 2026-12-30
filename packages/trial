@@ -11,6 +11,11 @@ if [ "$1" = prepare ]; then
  trap 'rm -rf trial.pending' EXIT
  cp active.json trial.pending/config
  cp preferred.json trial.pending/preferred
+ if [ -s settings.saved ] && cmp -s pid settings.pid;then
+  cp settings.before trial.pending/before
+  cp settings.saved trial.pending/saved
+ fi
+ rm -f settings.restored settings.skipped
  trap - EXIT
  exit
 fi
@@ -18,9 +23,25 @@ if [ ! -d trial.pending ]; then
  if [ -e trial.restored ];then exec veyra recover;fi
  exec veyra run
 fi
+restore_settings(){
+ config=${VEYRA_CONFIG:-/etc/config/veyra}
+ [ -f "$config" ] && [ ! -L "$config" ] || return 1
+ changes=$(uci changes veyra) || return 1
+ [ -z "$changes" ] && cmp -s "$config" trial.pending/saved || return 1
+ tmp=$(mktemp "$config.XXXXXX") || return 1
+ if cat trial.pending/before >"$tmp" && cmp -s "$config" trial.pending/saved && mv "$tmp" "$config";then
+  return 0
+ fi
+ rm -f "$tmp"
+ return 1
+}
 restore(){
  mv trial.pending/config recovery.json
  mv trial.pending/preferred recovery-preferred.json
+ if [ -s trial.pending/before ];then
+  if restore_settings;then touch settings.restored;else touch settings.skipped;fi
+  rm -f trial.pending/before trial.pending/saved
+ fi
  touch trial.restored
  rmdir trial.pending
  exec veyra recover
@@ -36,6 +57,7 @@ for i in $(seq 1 45);do
  kill -0 "$core" 2>/dev/null || break
  if [ "$(cat health 2>/dev/null || :)" = active ] && [ "$(cat pid)" = "$core" ];then
   rm -rf trial.pending
+  rm -f settings.before settings.saved settings.pid
   rm -f recovery.json recovery-preferred.json trial.restored
   wait "$core"
   exit

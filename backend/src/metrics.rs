@@ -77,7 +77,14 @@ pub fn read(dir: &Path) -> Value {
     } else {
         "idle"
     };
-    json!({"startup":startup,"reverted":dir.join("routing.reverted").exists(),"running":running,"sockets":sockets,"mode":mode,"packets":counters.map(|p|p.0),"bytes":counters.map(|p|p.1)})
+    let settings = if startup == "restored" && dir.join("settings.restored").exists() {
+        "restored"
+    } else if startup == "restored" && dir.join("settings.skipped").exists() {
+        "skipped"
+    } else {
+        "unchanged"
+    };
+    json!({"settingsRecovery":settings,"startup":startup,"reverted":dir.join("routing.reverted").exists(),"running":running,"sockets":sockets,"mode":mode,"packets":counters.map(|p|p.0),"bytes":counters.map(|p|p.1)})
 }
 #[test]
 fn dual_stack() {
