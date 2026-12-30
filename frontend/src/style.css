@@ -569,7 +569,8 @@
     padding: 16px 0;
   }
   & .workspace:focus {
-    outline: none;
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
   }
   & .brand {
     padding: 8px 0 12px;
