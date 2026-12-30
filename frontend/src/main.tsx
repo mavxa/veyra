@@ -66,6 +66,11 @@ declare global {
       reverted?: boolean;
       boot?: boolean;
       autoPool?: number | null;
+      selection?: {
+        why: "best" | "margin" | "confirm" | "hold" | "initial" | "score" | "failed";
+        pending?: string;
+        threshold: number;
+      } | null;
       activeId?: string | null;
       running: boolean;
       mode: string;
@@ -669,6 +674,19 @@ function App() {
     }
   }
   const automatic = (metrics?.autoPool ?? 0) > 1;
+  const decision = automatic && metrics?.running ? metrics.selection : null;
+  const challenger = decision?.pending
+    ? data.nodes.find((node) => node.id === decision.pending)?.name
+    : null;
+  const explanation = decision && {
+    initial: t("Первый выбор по результатам проверки", "Initial pick after probing"),
+    best: t("Лучшая оценка с учётом задержки, потерь и приоритета", "Best score for latency, loss and priority"),
+    margin: t("Преимущество ниже порога", "Below switch threshold") + ` · ${decision.threshold}% / 5 ` + t("мс", "ms"),
+    hold: t("Действует минимальное время удержания", "Minimum hold time is active"),
+    confirm: t("Ждём второй проверки", "Awaiting second check") + " · 1/2",
+    score: t("Преимущество подтверждено дважды", "Improvement confirmed twice"),
+    failed: t("Предыдущий узел недоступен или нестабилен", "Previous server unavailable or unstable"),
+  }[decision.why];
   const selected = data.nodes.find((n) => n.id === data.selected);
   const https =
     location.protocol === "https:" || location.hostname === "127.0.0.1";
@@ -968,6 +986,9 @@ function App() {
                               )
                           : t("Режим неизвестен", "Unknown mode")}
                 </span>
+                {explanation && (
+                  <span>{explanation}{challenger && ` · ${challenger}`}</span>
+                )}
               </div>
               {metrics?.running && (
                 <PoolChanges

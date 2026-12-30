@@ -48,6 +48,7 @@ type Options = {
   health_minutes: number;
   sweep_minutes: number;
   hold_minutes: number;
+  switch_percent: number;
   probe_timeout: number;
   error?: boolean;
 };
@@ -338,6 +339,11 @@ export function Settings({
             [2, 4, 6, 8],
           ],
           [
+            "switch_percent",
+            t("Порог смены сервера, %", "Switch threshold, %"),
+            [5, 10, 15, 20, 25, 30],
+          ],
+          [
             "hold_minutes",
             t("Удержание доступного сервера, мин", "Healthy server hold, min"),
             [1, 5, 10, 15, 30],
@@ -350,7 +356,7 @@ export function Settings({
             disabled={
               saving ||
               (["failures", "interval"].includes(key) && !options.lan) ||
-              (["probe_timeout", "hold_minutes"].includes(key) &&
+              (["probe_timeout", "hold_minutes", "switch_percent"].includes(key) &&
                 !options.stable)
             }
             value={options[key]}
@@ -366,8 +372,8 @@ export function Settings({
       ))}
       <span>
         {t(
-          "Xray проверяет группы для переключения на резерв. Избранное проверяется и при ручном выборе. Таймаут и удержание относятся к стабильному автовыбору общего пула. Две ошибки подряд отменяют удержание.",
-          "Xray checks groups for failover. Favorites are also checked when pinned. Timeout and hold apply to stable selection in the default pool. Two consecutive failures cancel the hold.",
+          "Xray проверяет группы для переключения на резерв. Избранное проверяется и при ручном выборе. Таймаут и удержание относятся к стабильному автовыбору общего пула. Для смены сервера один и тот же узел должен дважды подряд улучшить оценку на выбранный процент и минимум на 5 мс. Две ошибки подряд отменяют ожидание.",
+          "Xray checks groups for failover. Favorites are also checked when pinned. Timeout and hold apply to stable selection in the default pool. The same candidate must improve the score by the chosen percentage and at least 5 ms twice in a row. Two consecutive failures bypass the wait.",
         )}
       </span>
       <h2>{t("Лимиты роутера", "Router limits")}</h2>

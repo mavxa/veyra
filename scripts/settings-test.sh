@@ -18,15 +18,16 @@ STUB
 chmod +x "$d/uci"
 defaults=$(sh packages/settings settings)
 echo "$defaults" | jq -e '.devices | type=="array" and all(.[]; .!="lo" and .!="br-lan")' >/dev/null
-echo "$defaults" | jq -e '.health_minutes==3 and .sweep_minutes==5 and .hold_minutes==5 and .probe_timeout==4' >/dev/null
+echo "$defaults" | jq -e '.health_minutes==3 and .sweep_minutes==5 and .hold_minutes==5 and .switch_percent==15 and .probe_timeout==4' >/dev/null
 configure(){
  echo "$defaults" | jq "$1" | jq -c '{payload:tostring}' | sh packages/settings configure
 }
 configure '.health_minutes=2' | jq -e '.error' >/dev/null
 configure '.probe_timeout="4"' | jq -e '.error' >/dev/null
+configure '.switch_percent=0' | jq -e '.error' >/dev/null
 test ! -e "$UCI_BATCH"
-configure '.health_minutes=1 | .sweep_minutes=3 | .hold_minutes=30 | .probe_timeout=6' >/dev/null
-for setting in health_minutes=1 sweep_minutes=3 hold_minutes=30 probe_timeout=6; do
+configure '.health_minutes=1 | .sweep_minutes=3 | .hold_minutes=30 | .switch_percent=10 | .probe_timeout=6' >/dev/null
+for setting in health_minutes=1 sweep_minutes=3 hold_minutes=30 switch_percent=10 probe_timeout=6; do
  grep -Fxq "set veyra.main.$setting" "$UCI_BATCH"
 done
 configure '.profile=8' | jq -e '.error' >/dev/null

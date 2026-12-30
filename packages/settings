@@ -14,12 +14,12 @@ if [ "$1" = configure ]; then
  def valid($max): type=="number" and floor==. and .>=1 and .<=$max;
  .payload|fromjson|$caps + .|
  select((.list_limit|valid(256)) and (.rule_limit|valid(100000)) and (.detect_limit|valid(2000)) and (.event_limit|valid(500)) and (.probe_history|valid(12) and .>=5))|
- [.lan,.dns,.quic,.ntp,.interval,.failures,.parallel,.stable,.health_minutes,.sweep_minutes,.hold_minutes,.probe_timeout,(.profile//0),(.jitter//50),(.loss//600),(.auto_lists//false),(.usage//false),(.hybrid//false),(.detect//false),(.probe_new//false),.list_limit,.rule_limit,.detect_limit,.event_limit,.probe_history]|
+ [.lan,.dns,.quic,.ntp,.interval,.failures,.parallel,.stable,.health_minutes,.sweep_minutes,.hold_minutes,.probe_timeout,(.profile//0),(.jitter//50),(.loss//600),(.auto_lists//false),(.usage//false),(.hybrid//false),(.detect//false),(.probe_new//false),.list_limit,.rule_limit,.detect_limit,.event_limit,.probe_history,(.switch_percent//15)]|
  .[6] as $p | select(all(.[:4][];type=="boolean") and (.[4]==5 or .[4]==10 or .[4]==15) and (.[5]==2 or .[5]==3 or .[5]==4) and ([0,1,3,5,10]|index($p)!=null) and (.[7]|type=="boolean")
- and (.[8]|IN(1,3,5,10)) and (.[9]|IN(1,3,5,10)) and (.[10]|IN(1,5,10,15,30)) and (.[11]|IN(2,4,6,8)) and (.[12]|IN(0,1,2,3,4,5)) and (.[13]|IN(0,25,50,100,150,200)) and (.[14]|IN(300,600,1000,1800,3000)) and all(.[15:20][];type=="boolean"))|
+ and (.[8]|IN(1,3,5,10)) and (.[9]|IN(1,3,5,10)) and (.[10]|IN(1,5,10,15,30)) and (.[11]|IN(2,4,6,8)) and (.[12]|IN(0,1,2,3,4,5)) and (.[13]|IN(0,25,50,100,150,200)) and (.[14]|IN(300,600,1000,1800,3000)) and (.[25]|IN(5,10,15,20,25,30)) and all(.[15:20][];type=="boolean"))|
  map(if .==true then 1 elif .==false then 0 else . end)|@tsv') || fail
  set -- $values
- [ "$#" = 25 ] || fail
+ [ "$#" = 26 ] || fail
  [ -z "$(uci changes veyra)" ] || fail
  [ -n "$(get interface '')" ] && [ -n "$(get ipv4 '')" ] || fail
  uci batch >/dev/null <<UCI
@@ -48,6 +48,7 @@ set veyra.main.rule_limit=${22}
 set veyra.main.detect_limit=${23}
 set veyra.main.event_limit=${24}
 set veyra.main.probe_history=${25}
+set veyra.main.switch_percent=${26}
 commit veyra
 UCI
 fi
@@ -81,5 +82,5 @@ if [ "$1" = settings ] && [ -r /tmp/dhcp.leases ];then
  ' - /tmp/dhcp.leases "$flows" |
  jq -Rn --argjson history "$history" '[inputs|split(" ")|{ip:.[0],mac:.[1],name:.[2],recent:(.[3]=="1"),bytes:(.[4]|tonumber),observed:$history.totals[.[1]],sampled:$history.updated,partial:$history.partial}]|sort_by(.name,.ip)')
 fi
-jq -n --argjson caps "$(limits)" --argjson available "${available:-0}" --arg probe_new "$(get probe_new 0)" --arg detect "$(get detect 0)" --arg hybrid "$(get hybrid 0)" --arg usage "$(get usage 0)" --arg auto_lists "$(get auto_lists 0)" --arg profile "$(get profile 0)" --arg jitter "$(get jitter 50)" --arg loss "$(get loss 600)" --argjson clients "$clients" --arg devices "$devices" --arg health "$(get health_minutes 3)" --arg sweep "$(get sweep_minutes 5)" --arg hold "$(get hold_minutes 5)" --arg timeout "$(get probe_timeout 4)" \
- --arg parallel "$(get parallel 5)" --arg stable "$(get stable 1)" --arg iface "$(get interface '')" --arg ip "$(get ipv4 '')" --arg lan "$(get lan_enabled 1)" --arg dns "$(get dns_redirect 0)" --arg quic "$(get block_quic 0)" --arg ntp "$(get direct_ntp 0)" --arg interval "$(get interval 10)" --arg failures "$(get failures 2)" '$caps + {available:$available,probe_new:($probe_new=="1"),detect:($detect=="1"),hybrid:($hybrid=="1"),usage:($usage=="1"),auto_lists:($auto_lists=="1"),profile:($profile|tonumber),jitter:($jitter|tonumber),loss:($loss|tonumber),clients:$clients,devices:($devices|split("\n")|map(select(.!=$iface))),health_minutes:($health|tonumber),sweep_minutes:($sweep|tonumber),hold_minutes:($hold|tonumber),probe_timeout:($timeout|tonumber),parallel:($parallel|tonumber),stable:($stable=="1"),iface:$iface,ip:$ip,lan:($lan=="1" and $iface!=""),dns:($dns=="1"),quic:($quic=="1"),ntp:($ntp=="1"),interval:($interval|tonumber),failures:($failures|tonumber)}'
+jq -n --argjson caps "$(limits)" --argjson available "${available:-0}" --arg probe_new "$(get probe_new 0)" --arg detect "$(get detect 0)" --arg hybrid "$(get hybrid 0)" --arg usage "$(get usage 0)" --arg auto_lists "$(get auto_lists 0)" --arg profile "$(get profile 0)" --arg jitter "$(get jitter 50)" --arg loss "$(get loss 600)" --argjson clients "$clients" --arg devices "$devices" --arg health "$(get health_minutes 3)" --arg sweep "$(get sweep_minutes 5)" --arg threshold "$(get switch_percent 15)" --arg hold "$(get hold_minutes 5)" --arg timeout "$(get probe_timeout 4)" \
+ --arg parallel "$(get parallel 5)" --arg stable "$(get stable 1)" --arg iface "$(get interface '')" --arg ip "$(get ipv4 '')" --arg lan "$(get lan_enabled 1)" --arg dns "$(get dns_redirect 0)" --arg quic "$(get block_quic 0)" --arg ntp "$(get direct_ntp 0)" --arg interval "$(get interval 10)" --arg failures "$(get failures 2)" '$caps + {available:$available,probe_new:($probe_new=="1"),detect:($detect=="1"),hybrid:($hybrid=="1"),usage:($usage=="1"),auto_lists:($auto_lists=="1"),profile:($profile|tonumber),jitter:($jitter|tonumber),loss:($loss|tonumber),clients:$clients,devices:($devices|split("\n")|map(select(.!=$iface))),health_minutes:($health|tonumber),sweep_minutes:($sweep|tonumber),switch_percent:($threshold|tonumber),hold_minutes:($hold|tonumber),probe_timeout:($timeout|tonumber),parallel:($parallel|tonumber),stable:($stable=="1"),iface:$iface,ip:$ip,lan:($lan=="1" and $iface!=""),dns:($dns=="1"),quic:($quic=="1"),ntp:($ntp=="1"),interval:($interval|tonumber),failures:($failures|tonumber)}'

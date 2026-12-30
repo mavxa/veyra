@@ -111,12 +111,14 @@ try {
           health_minutes: 3,
           sweep_minutes: 5,
           hold_minutes: 5,
+          switch_percent: 15,
           probe_timeout: 4,
         });
         window.veyraConfigure = async (payload) => JSON.parse(payload);
         window.veyraMetrics = async () => ({
           running,
           boot: false,
+          selection: {why: "confirm", threshold: 15},
           autoPool: running ? (activeId ? 1 : 2) : null,
           activeId: running ? activeId : null,
           sockets: 18,
@@ -633,6 +635,7 @@ try {
       );
       await page.reload();
       await button("Servers").waitFor();
+      await page.getByText("Awaiting second check", {exact:false}).waitFor();
       await page.getByText("172 ms").first().waitFor();
       assert.equal(
         await page.getByLabel("Sort", { exact: true }).inputValue(),

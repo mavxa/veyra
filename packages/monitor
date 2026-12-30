@@ -16,7 +16,13 @@ if [ "$1" = metrics ]; then
   fi
  fi
  boot=false; /etc/init.d/veyra enabled && boot=true
- echo "$metrics" | jq --argjson pool "$pool" --argjson boot "$boot" --arg id "${active#node-}" '.+{autoPool:$pool,boot:$boot,activeId:($id|if length==24 then . else null end)}'
+ selection=null
+ if [ -n "$active" ] && [ -s /var/run/veyra/selection.json ];then
+  selection=$(jq -c --arg pid "$(cat /var/run/veyra/pid)" --arg id "${active#node-}" '
+   if .pid==$pid and .id==$id and now-.time<900 then {why,pending,threshold} else null end
+  ' /var/run/veyra/selection.json) || selection=null
+ fi
+ echo "$metrics" | jq --argjson selection "${selection:-null}" --argjson pool "$pool" --argjson boot "$boot" --arg id "${active#node-}" '.+{selection:$selection,autoPool:$pool,boot:$boot,activeId:($id|if length==24 then . else null end)}'
  exit
 fi
 check(){ if "$@" >/dev/null 2>&1;then echo true;else echo false;fi; }
