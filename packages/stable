@@ -11,6 +11,7 @@ pending=
 last_context=
 while :; do
  sleep 10
+ if "$base/watchdog" offline; then pending=; continue; fi
  size=$(uci -q get veyra.main.parallel || echo 5)
  case "$size" in 1|3|5|10) ;; *) size=5;; esac
  started=$(date +%s)
@@ -60,6 +61,7 @@ while :; do
  [ "$best" != skip ] || continue
  [ -n "$generation" ] && [ "$generation" = "$(cat pid 2>/dev/null || :)" ] || continue
  [ ! -e routing.pending ] || continue
+ if "$base/watchdog" offline; then pending=; continue; fi
  reason=$(echo "$decision" | jq -r '.why')
  pending=$(echo "$decision" | jq -r '.pending//empty')
  if [ -n "$best" ];then

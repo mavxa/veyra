@@ -1,0 +1,63 @@
+#!/bin/sh
+# Router-originated probes, independent of LAN interception. Keep only RAM samples.
+set -eu
+umask 077
+cd "${VEYRA_RUN:-/var/run/veyra}"
+if [ "${1:-}" = offline ]; then
+ awk -v now="$(date +%s)" 'END {exit !(NR && $2=="offline" && now>=$1 && now-$1<45)}' watchdog.log 2>/dev/null
+ exit
+fi
+probe() {
+ if "$@" >/dev/null 2>&1; then echo 1; else echo 0; fi
+}
+cpu() { awk '/^cpu /{print $2+$3+$4+$5+$6+$7+$8+$9,$5+$6;exit}' /proc/stat; }
+prev=$(cpu)
+miss=0
+while :; do
+ gw=$(ip -4 route show default | awk '$2=="via"{print $3;exit}')
+ gateway=-
+ if [ -n "$gw" ]; then gateway=$(probe ping -c1 -W2 "$gw"); fi
+ probe ping -c1 -W2 1.1.1.1 >watch.a &
+ a=$!
+ probe ping -c1 -W2 8.8.8.8 >watch.b &
+ b=$!
+ probe nslookup example.org >watch.d &
+ d=$!
+ proxy=$(probe curl -q -fsS --noproxy '' --proxy socks5h://127.0.0.1:10808 --max-time 5 https://www.gstatic.com/generate_204)
+ wait "$a" "$b" "$d"
+ one=$(cat watch.a)
+ two=$(cat watch.b)
+ dns=$(cat watch.d)
+ direct=-
+ state=ok
+ if [ "$one$two" = 00 ]; then
+  direct=$(probe curl -q -sS --noproxy '*' --max-time 4 -I https://1.1.1.1/)
+ fi
+ if [ "$direct$proxy" = 00 ]; then
+  miss=$((miss+1))
+  state=suspect
+  if [ "$miss" -ge 2 ]; then state=offline; fi
+ else
+  miss=0
+  if [ "$dns" = 0 ]; then state=dns
+  elif [ "$proxy" = 0 ]; then state=proxy
+  elif [ "$direct" = 0 ]; then state=partial
+  fi
+ fi
+ current=$(cpu)
+ usage=$(echo "$prev $current" | awk '{print ($3>$1) ? int(100-100*($4-$2)/($3-$1)) : 0}')
+ prev=$current
+ ram=$(awk '/^MemAvailable:/{print int($2/1024)}' /proc/meminfo)
+ ct=/proc/sys/net/netfilter/nf_conntrack
+ sockets=$(cat "${ct}_count" 2>/dev/null || echo -)
+ limit=$(cat "${ct}_max" 2>/dev/null || echo -)
+ row="$(date +%s) $state $gateway $one $two $direct $dns $proxy $usage $ram $sockets/$limit"
+ { tail -359 watchdog.log 2>/dev/null || :; echo "$row"; } >watch.tmp
+ mv watch.tmp watchdog.log
+ if [ "$state" != "${last:-ok}" ]; then
+  { tail -39 watchdog.events 2>/dev/null || :; echo "$row"; } >watch.tmp
+  mv watch.tmp watchdog.events
+ fi
+ last=$state
+ sleep 10
+done

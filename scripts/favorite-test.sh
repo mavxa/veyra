@@ -7,6 +7,7 @@ echo done >>"$dir/sweep"
 echo '{"api":{},"routing":{"balancers":[{}]},"outbounds":[{"tag":"node-a"},{"tag":"node-b"}]}' >"$dir/active.json"
 printf "%s\n" "#!/bin/sh" 'echo "$1:$(jq -r .ids[0])" >&3' >"$dir/probe"
 chmod +x "$dir/probe"
+ln -s /bin/false "$dir/watchdog"
 veyra(){ echo '{"favorites":["b","c","d"],"nodes":[{"id":"b","enabled":true},{"id":"c","enabled":true},{"id":"d","enabled":false}]}'; }
 uci(){ echo 1; }
 sleep(){ [ "$1" != 10 ] || { [ ! -e once ] || exit 0; touch once; }; }
