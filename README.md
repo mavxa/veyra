@@ -105,6 +105,8 @@ In automatic mode, expand **Pool changes** to see additions and removals before 
 
 Settings → Test new subscription servers enables opt-in HTTPS checks of pending online subscription nodes. The background worker processes up to five per sweep within the configured parallel limit, prioritizes unmeasured nodes, and skips results younger than one hour. Favorites retain their separate schedule. The worker must be running the updated script (after upgrade, the old worker may continue until service restart). No automatic catalog activation.
 
+Stable selection promotes a challenger only after a successful measurement in the current sweep. Skipped batches do not count as failures. A sweep with no new results leaves the current choice alone. If Xray restarted or a live routing change still awaits confirmation, the worker retries instead of changing the selection.
+
 Run `python3 scripts/pool-test.py` with Xray on PATH to verify staged replacement on loopback. The test replaces the selector, rolls back and retries while keeping both generations connected. Keep the old outbound until existing streams have drained. Removing it immediately terminated established TCP on Xray 26.12.22. The lab enables HandlerService only on the test process.
 
 Connect, Auto-select and Save and apply without restart send the saved routing table to the running Xray RoutingService. Existing streams keep their original path. This requires a running automatic pool with stable selection enabled at startup and matching loaded outbounds. Changing the pool, adding interfaces or starting with a single pinned node can require a full restart. LuCI saves the selection and prompts for a separate restart when live reload is unavailable.

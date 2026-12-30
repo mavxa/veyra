@@ -4,7 +4,7 @@ d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
 rank(){
  echo "$1" >"$d/history"
- result=$(echo '{"outbounds":[{"tag":"node-a"},{"tag":"node-b"}]}' | jq -r --argjson profile "${6:-0}" --argjson hold "${5:-300}" --argjson preferred "${4:-[]}" --slurpfile history "$d/history" --arg current a --argjson now 1000 --argjson age "$2" -f packages/rank.jq)
+ result=$(echo '{"outbounds":[{"tag":"node-a"},{"tag":"node-b"}]}' | jq -r --argjson started "${7:-0}" --argjson profile "${6:-0}" --argjson hold "${5:-300}" --argjson preferred "${4:-[]}" --slurpfile history "$d/history" --arg current a --argjson now 1000 --argjson age "$2" -f packages/rank.jq)
  test "$result" = "$3"
 }
 rank '{"a":[[999,100]],"b":[[999,92]]}' 500 a
@@ -27,3 +27,8 @@ rank '{"a":[[999,400]],"b":[[995,10],[996,10],[997,10],[998,10],[999,null]]}' 50
 rank '{"a":[[998,50],[999,null]],"b":[[999,60]]}' 30 a
 # No successful alternative after two failures: release the override.
 rank '{"a":[[998,null],[999,null]],"b":[[998,10],[999,null]]}' 30 ''
+
+# A skipped batch cannot displace the incumbent with an old success.
+rank '{"a":[[999,200]],"b":[[950,10]]}' 500 a '[]' 300 0 990
+rank '{"a":[[950,200]],"b":[[950,10]]}' 500 skip '[]' 300 0 990
+rank '{"a":[[999,200]],"b":[[990,10]]}' 500 b '[]' 300 0 990

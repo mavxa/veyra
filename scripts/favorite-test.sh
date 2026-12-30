@@ -25,3 +25,25 @@ uci(){ case "$3" in veyra.main.probe_new) echo 0;; *) echo 1;; esac; }
 veyra(){ return 1; }
 [ "$(run 1)" = "stable:a
 stable:b" ]
+
+# Run the selection phase too. A replaced core or pending route must not receive a pin.
+sed -e "s|^cd /var/run/veyra|cd $dir|" -e "s|^base=.*|base=$dir|" packages/stable >"$dir/sweep"
+cp packages/rank.jq "$dir/"
+cat >"$dir/probe" <<'PROBE'
+#!/bin/sh
+jq -n '{a:[[now,10]],b:[[now,200]]}' >history.json
+if [ -e restart ];then echo 2 >pid;fi
+PROBE
+xray(){ echo "$*" >>calls; }
+echo 1 >"$dir/pid"
+touch "$dir/restart"
+(run 1)
+test ! -e "$dir/calls"
+rm "$dir/restart"
+touch "$dir/routing.pending"
+(run 1)
+test ! -e "$dir/calls"
+rm "$dir/routing.pending"
+(run 1)
+grep -q 'auto node-a$' "$dir/calls"
+grep -q '^a ' "$dir/choice"
