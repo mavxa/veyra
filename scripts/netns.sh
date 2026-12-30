@@ -82,7 +82,7 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
 game=$!
 trap 'kill "$client" "$wan" "$http" "$second" "$http2" "$udp" "$game" 2>/dev/null || true' EXIT
 export PATH="$PWD/backend/target/debug:$VEYRA_RUN:$PATH"
-printf '%s\n' '#!/bin/sh' 'test "$3" = veyra.main.hybrid && echo 1' >"$VEYRA_RUN/uci"
+printf '%s\n' '#!/bin/sh' 'case "$3" in veyra.main.hybrid|veyra.main.fail_closed) echo 1;; esac' >"$VEYRA_RUN/uci"
 chmod +x "$VEYRA_RUN/uci"
 echo '{"routing":{"rules":[{"domain":["domain:video.example"]},{"ip":["192.0.2.1/32","2001:db8::1","198.51.100.4/30"]}]}}' >"$VEYRA_RUN/active.json"
 packages/network up
@@ -110,6 +110,12 @@ mount --bind "$VEYRA_RUN/nsswitch" /etc/nsswitch.conf
 mount --bind "$VEYRA_RUN/hosts" /etc/hosts
 echo DNS redirect OK
 VEYRA_TEST_NS=$(readlink /proc/self/ns/net) VEYRA_TEST_CLIENT="$client" python3 scripts/loopback.py
+packages/network block
+for target in '192.0.2.1' '[2001:db8::1]'; do
+ if peer curl -q --noproxy '*' -s --max-time 1 "http://$target/";then exit 1;fi
+done
+test "$(nft list chain inet veyra proxy |grep -Ec 'counter packets [1-9][0-9]* bytes [0-9]+ drop')" = 2
+echo 'Expired lease blocked IPv4 and IPv6 web packets'
 peer python3 -c '
 import socket
 s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)

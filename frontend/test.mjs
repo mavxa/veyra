@@ -665,6 +665,11 @@ try {
       await button("Favorite FR Paris").click();
       await page.locator("summary", { hasText: "Favorites" }).waitFor();
       await button("Settings").click();
+      const outage = page.getByRole("switch", {name: /Block intercepted traffic/});
+      assert.equal(await outage.isChecked(), false);
+      await outage.click();
+      await page.getByText(/Stopping Veyra or removing/).waitFor();
+      await outage.click();
       await page.getByRole("switch", { name: /Auto Detect/ }).click();
       await page.getByText(/cookie-free HTTPS/).waitFor();
       await page.getByRole("switch", { name: /Hybrid interception/ }).click();

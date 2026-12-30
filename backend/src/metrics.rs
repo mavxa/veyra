@@ -67,7 +67,7 @@ pub fn read(dir: &Path) -> Value {
         } else {
             mode = "unknown".into()
         }
-    } else if !fresh && mode == "checking" {
+    } else if !fresh && matches!(mode.as_str(), "checking" | "blocked") {
         mode = "expired".into()
     }
     let startup = if dir.join("trial.pending").exists() {

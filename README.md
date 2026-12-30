@@ -220,9 +220,9 @@ This is a reachability heuristic. Geographic restrictions, congestion and server
 
 ### Guarded restarts
 
-LuCI validates the configured Xray listeners before restarting. When restarting a healthy, intercepted LAN with LAN still enabled, Veyra keeps the last running Xray configuration and preferences in private RAM. A process under procd checks that the new core survives and the LAN guard reports active within 45 seconds. On failure it tries the previous engine configuration, including previous servers and routing rules, even if the browser closed. The new catalog and UCI settings stay saved. Temporary Auto Detect entries reset. Explicit Stop cancels the trial.
+LuCI validates the configured Xray listeners before restarting. When restarting a healthy, intercepted LAN with LAN still enabled, Veyra keeps the last running Xray configuration and preferences in private RAM. A process under procd checks that the new core survives and the LAN guard reports active within 45 seconds. On failure it tries the previous engine configuration, including previous servers and routing rules, even if the browser closed. The new catalog stays saved. The first LuCI settings save under the current Xray process keeps one private RAM snapshot of /etc/config/veyra. A failed trial restores that file only if it still matches the last LuCI save and there are no pending UCI edits. The dashboard reports a skipped restore. Restart after reviewing the catalog to reload startup-only options in all workers. Temporary Auto Detect entries reset. Explicit Stop cancels the trial.
 
-Recovery does not undo OS/firewall or UCI changes, protect a first start or reboot, or guarantee internet access during an upstream outage. When Xray cannot pass the health check, the existing LAN guard releases interception. Check the dashboard and Diagnostics after a rollback. A full restart interrupts intercepted connections. Run `sh scripts/trial-test.sh` for supervisor scenarios and `sh scripts/recovery-test.sh` with Xray on PATH and network namespaces available for a real failed process.
+Recovery does not undo unrelated OS or firewall changes, protect a first start or reboot, or guarantee internet access during an upstream outage. By default the LAN guard releases interception on repeated health failures. Check the dashboard and Diagnostics after a rollback. A full restart interrupts intercepted connections. Run `sh scripts/trial-test.sh` for supervisor scenarios and `sh scripts/recovery-test.sh` with Xray on PATH and network namespaces available for a real failed process.
 
 ### DHCP traffic history
 
@@ -261,3 +261,9 @@ Veyra consumes an existing adapter. It does not execute installation links from 
 - For other netifd tunnels use the same device binding. For local proxies use a manual SOCKS5 or HTTP entry. Keep credentials out of shared lists. HTTP CONNECT covers TCP only.
 
 The adapter boundary is tested by scripts/netns.sh (separate egress device) and scripts/loopback.py (authenticated SOCKS5 and HTTP). These tests do not exercise a remote Phobos deployment. No bundled transport daemon or service installer is planned.
+
+### LAN outage policy
+
+Settings → Block intercepted traffic on proxy failure is off by default. After Apply and a healthy startup, enabling it drops intercepted TCP/UDP on repeated check failures or expiration of the 60-second lease. A successful check renews the lease. Hybrid mode keeps unrelated direct traffic outside the block, but inspected web ports may also carry direct sites. Full interception can block most internet access.
+
+This policy requires the Veyra nftables table. It cannot cover early boot, service stops, firewall removal or unsupported address families. Local destinations and DNS exceptions remain outside the block. Test both policies in isolated namespaces with `bash scripts/guard-test.sh`, `CLOSED=1 bash scripts/guard-test.sh` and `bash scripts/netns.sh`.

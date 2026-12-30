@@ -63,13 +63,18 @@ while :; do
     status checking
     continue
    fi
-   "$network" down
-   active=0
+   if [ -f "$run/closed" ];then
+    # Keep the deny rules even when nft cannot flush the lease immediately.
+    if "$network" block;then status blocked;else status unknown;fi
+   else
+    "$network" down
+    active=0
+    status bypass
+   fi
    if [ -s "$run/choice" ];then
     xray api bo -s 127.0.0.1:10990 -b auto -r >/dev/null 2>&1 || :
     rm -f "$run/choice"
    fi
-   status bypass
   else
    status checking
   fi

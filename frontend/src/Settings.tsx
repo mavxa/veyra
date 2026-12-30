@@ -29,6 +29,7 @@ type Options = {
   probe_new?: boolean;
   usage?: boolean;
   hybrid?: boolean;
+  fail_closed?: boolean;
   detect?: boolean;
   profile: number;
   loss: number;
@@ -183,6 +184,13 @@ export function Settings({
             ),
           ],
           [
+            "fail_closed",
+            t(
+              "Блокировать перехватываемый трафик при сбое прокси",
+              "Block intercepted traffic on proxy failure",
+            ),
+          ],
+          [
             "detect",
             t(
               "Auto Detect · проверять сбои HTTPS (экспериментально)",
@@ -237,7 +245,10 @@ export function Settings({
       ))}
       <h2>{t("Контроль связи", "Health checks")}</h2>
       <span>
-        {t(
+        {options.lan && options.fail_closed ? t(
+          "После запуска правила блокируют перехватываемые TCP и UDP при потере связи. В гибридном режиме это затронет и прямые сайты на веб-портах. Остановка Veyra или удаление правил снимает блокировку.",
+          "After activation, intercepted TCP and UDP are blocked during outages. This includes direct websites on inspected ports in hybrid mode. Stopping Veyra or removing its rules releases the block.",
+        ) : t(
           "При сбое трафик пойдёт напрямую до восстановления прокси. Отключение LAN оставит только локальный SOCKS.",
           "Traffic goes direct during outages. Disabling LAN leaves only local SOCKS.",
         )}

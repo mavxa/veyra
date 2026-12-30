@@ -785,6 +785,8 @@ function App() {
   const lan: Record<string, string> = {
     active: t("включён", "active"),
     expired: t("таймаут", "expired"),
+    blocked: t("перехватываемый трафик заблокирован", "intercepted traffic blocked"),
+    bypass: t("напрямую до восстановления", "direct until recovery"),
     checking: t("проверка", "checking"),
     unknown: t("нет данных", "unknown"),
   };

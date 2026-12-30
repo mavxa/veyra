@@ -2,7 +2,7 @@
 set -eu
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
-export PATH="$d:$PATH" UCI_BATCH="$d/batch"
+export PATH="$d:$PATH" UCI_BATCH="$d/batch" VEYRA_RUN="$d" VEYRA_DIR="$d" VEYRA_CONFIG="$d/uci.config"
 cat >"$d/uci" <<'STUB'
 #!/bin/sh
 case "$1" in
@@ -30,6 +30,10 @@ configure '.health_minutes=1 | .sweep_minutes=3 | .hold_minutes=30 | .switch_per
 for setting in health_minutes=1 sweep_minutes=3 hold_minutes=30 switch_percent=10 probe_timeout=6; do
  grep -Fxq "set veyra.main.$setting" "$UCI_BATCH"
 done
+echo "$defaults" | jq -e '.fail_closed==false' >/dev/null
+configure '.fail_closed="1"' | jq -e '.error' >/dev/null
+configure '.fail_closed=true' >/dev/null
+grep -Fxq 'set veyra.main.fail_closed=1' "$UCI_BATCH"
 configure '.profile=8' | jq -e '.error' >/dev/null
 configure '.profile=5 | .jitter=150 | .loss=3000' >/dev/null
 grep -Fxq "set veyra.main.loss=3000" "$UCI_BATCH"
@@ -67,7 +71,6 @@ for setting in detect_limit=750 probe_history=7 event_limit=150 list_limit=12 ru
 done
 
 # One rollback point across repeated LuCI saves. Never overwrite external edits.
-export VEYRA_DIR="$d" VEYRA_RUN="$d" VEYRA_CONFIG="$d/uci.config"
 cat >"$d/veyra" <<'STUB'
 #!/bin/sh
 [ "$1" = recover ]

@@ -46,10 +46,26 @@ ip addr add 10.77.0.1/24 dev lan0
 cycle
 test "$(cat "$VEYRA_RUN/health")" = active
 nft list table inet veyra >/dev/null
+if [ "${CLOSED:-0}" = 1 ];then
+ printf '%s\n' '#!/bin/sh' 'test "$3" = veyra.main.fail_closed && echo 1' >"$VEYRA_RUN/uci"
+ nft delete table inet veyra
+ cycle
+fi
 touch "$VEYRA_RUN/fail"
 cycle
 test "$(cat "$VEYRA_RUN/health")" = checking
 cycle
+if [ "${CLOSED:-0}" = 1 ];then
+ test "$(cat "$VEYRA_RUN/health")" = blocked
+ nft list chain inet veyra proxy |grep -q drop
+ if nft list set inet veyra live |grep -q lan0;then exit 1;fi
+ rm "$VEYRA_RUN/fail"
+ cycle
+ test "$(cat "$VEYRA_RUN/health")" = active
+ nft list set inet veyra live |grep -q lan0
+ echo 'Closed policy blocked traffic and recovered'
+ exit
+fi
 test "$(cat "$VEYRA_RUN/health")" = bypass
 if nft list table inet veyra 2>/dev/null;then exit 1;fi
 if ip rule show |grep -q 22085;then exit 1;fi

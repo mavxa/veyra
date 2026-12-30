@@ -41,7 +41,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 ## v0.6.0 — Recovery and monitoring
 - [ ] Test alternatives, switch to reserve groups, recover and log each decision. Observed leastPing and leastLoad transitions are logged. Short-lived changes between samples and per-request random or roundRobin decisions remain unobserved.
 - [x] Supervise LuCI LAN restarts and restore the previous Xray runtime on startup failure.
-- [ ] Extend recovery to UCI changes and explicit LAN fail-open or fail-closed settings.
+- [x] Restore unchanged LuCI UCI snapshots after failed guarded restarts and offer explicit LAN fail-open or fail-closed behavior while interception rules are installed.
 - [x] Quarantine unstable nodes temporarily and periodically retest them.
 - [x] Add balanced, gaming, streaming, stability, favorites and custom ranking profiles.
 - [ ] Support selective connection resets and verify fw4 on hardware. Isolated guard tests cover nft table loss and LAN device recreation.

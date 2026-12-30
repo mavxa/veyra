@@ -1,5 +1,5 @@
 #!/bin/sh
-# Private nft table survives fw4 reloads. A timed set releases LAN on supervisor failure.
+# Private nft table survives fw4 reloads. The timed set gates interception after health checks.
 set -eu
 mark=0x5645
 table=22085
@@ -13,7 +13,7 @@ down(){
   ip "-$family" rule del pref "$table" fwmark "$mark" table "$table" 2>/dev/null || :
   ip "-$family" route del local default dev lo table "$table" 2>/dev/null || :
  done
- rm -f "$run/owned" "$run/hybrid"
+ rm -f "$run/owned" "$run/hybrid" "$run/closed"
 }
 renew(){
  nft -f - <<RULES
@@ -23,6 +23,10 @@ RULES
 }
 case "$1" in
  down) down;exit;;
+ block)
+  [ -f "$run/owned" ] && [ -f "$run/closed" ] || exit 1
+  nft flush set inet veyra live
+  exit;;
  up|renew) ;;
  *) exit 2;;
 esac
@@ -52,13 +56,23 @@ quic=""
 ntp=""
 if [ "$(uci -q get veyra.main.block_quic || :)" = 1 ];then quic="meta nfproto ipv4 udp dport 443 drop";fi
 if [ "$(uci -q get veyra.main.direct_ntp || :)" = 1 ];then ntp="udp dport 123 return";fi
+match='@live'
+deny4=''
+deny6=''
+if [ "$(uci -q get veyra.main.fail_closed || :)" = 1 ];then
+ match="\"$lan\""
+ deny4='iifname != @live meta nfproto ipv4 meta l4proto { tcp, udp } counter drop'
+ if [ -n "$v6" ];then
+  deny6='iifname != @live ip6 daddr 2000::/3 meta l4proto { tcp, udp } counter drop'
+ fi
+fi
 cat >"$run/rules.nft" <<RULES
 table inet veyra {
  set live { type ifname; flags timeout; }
  $dns
  chain lan {
   type filter hook prerouting priority mangle - 1; policy accept;
-  iifname @live jump proxy
+  iifname $match jump proxy
  }
  chain classify { }
  chain proxy {
@@ -69,6 +83,8 @@ table inet veyra {
   $ntp
   $quic
   jump classify
+  $deny4
+  $deny6
   meta nfproto ipv4 meta l4proto { tcp, udp } counter tproxy ip to $VEYRA_TPROXY_BIND:12345 meta mark set $mark accept
   $v6
  }
@@ -88,5 +104,6 @@ for family in $families; do
  ip "-$family" rule add pref "$table" fwmark "$mark" table "$table"
 done
 nft -f "$run/rules.nft"
+if [ -n "$deny4" ];then touch "$run/closed";fi
 renew
 trap - EXIT
