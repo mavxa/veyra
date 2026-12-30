@@ -1,7 +1,7 @@
 use super::{File, Path, Result, V, json, read};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
-    io::BufRead,
+    io::{BufRead, Read},
     net::{Ipv4Addr, ToSocketAddrs},
     process::{Command, Stdio},
     sync::mpsc,
@@ -174,7 +174,7 @@ fn resolve(host: &str) -> Option<Ipv4Addr> {
 }
 // Only verified regional endpoints. A generic 403 may simply require login.
 fn regional(host: &str) -> bool {
-    matches!(host, "app.devin.ai" | "octavius.ai")
+    matches!(host, "app.devin.ai" | "octavius.ai" | "sub.omniai.cc")
 }
 #[derive(Debug, PartialEq)]
 struct Response {
@@ -195,18 +195,81 @@ fn response(host: &str, raw: &str) -> Option<Response> {
         });
     Some(Response { code, unavailable })
 }
+fn regional_page(host: &str, text: &str) -> Option<Response> {
+    let (headers, body) = text.split_once("\r\n\r\n")?;
+    let status = headers
+        .lines()
+        .next()?
+        .strip_prefix("HTTP/")?
+        .split_whitespace()
+        .nth(1)?;
+    let mut result = response(host, status)?;
+    let mut html = false;
+    for line in headers.lines().skip(1) {
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
+        let value = value.trim();
+        if key.eq_ignore_ascii_case("location") {
+            let url = if value.starts_with('/') {
+                format!("https://{host}{value}")
+            } else {
+                value.to_string()
+            };
+            result.unavailable |= response(host, &format!("{status}\n{url}"))?.unavailable;
+        }
+        if key.eq_ignore_ascii_case("content-type") {
+            html = value.to_ascii_lowercase().starts_with("text/html");
+        }
+        if key.eq_ignore_ascii_case("x-error-code")
+            && matches!(
+                value.to_ascii_lowercase().as_str(),
+                "region_unavailable" | "unsupported_country" | "geo_blocked"
+            )
+        {
+            result.unavailable = true;
+        }
+    }
+    if html && matches!(result.code, 200 | 403 | 451) {
+        let lower = body.to_ascii_lowercase();
+        for tag in ["title", "h1"] {
+            let Some((_, rest)) = lower.split_once(&format!("<{tag}")) else {
+                continue;
+            };
+            if !rest.starts_with(['>', ' ', '\n', '\t']) {
+                continue;
+            }
+            let Some((_, heading)) = rest.split_once('>') else {
+                continue;
+            };
+            let heading = heading
+                .split('<')
+                .next()?
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            result.unavailable |= [
+                "unavailable in your region",
+                "not available in your region",
+                "unavailable in your country",
+                "not available in your country",
+                "недоступен в вашем регионе",
+                "недоступно в вашем регионе",
+            ]
+            .iter()
+            .any(|phrase| heading.contains(phrase));
+        }
+    }
+    Some(result)
+}
 fn request(host: &str, ip: Ipv4Addr, proxy: bool) -> Option<std::result::Result<Response, i32>> {
     let mut c = Command::new("curl");
     c.args([
         "-q",
         "-4",
-        "-sI",
+        "-s",
         "--max-time",
         "5",
-        "-o",
-        "/dev/null",
-        "-w",
-        "%{http_code}\n%{redirect_url}",
         "--resolve",
         &format!("{host}:443:{ip}"),
     ]);
@@ -215,11 +278,31 @@ fn request(host: &str, ip: Ipv4Addr, proxy: bool) -> Option<std::result::Result<
     } else {
         c.args(["--noproxy", "*"]);
     }
-    let out = c.arg(format!("https://{host}/")).output().ok()?;
-    Some(match out.status.code()? {
-        0 => Ok(response(host, std::str::from_utf8(&out.stdout).ok()?)?),
-        code => Err(code),
-    })
+    let path = if host == "sub.omniai.cc" {
+        "/register"
+    } else {
+        "/"
+    };
+    if regional(host) {
+        c.args(["-i", "--compressed"]);
+    } else {
+        c.arg("-I");
+    }
+    let mut child = c
+        .arg(format!("https://{host}{path}"))
+        .stdout(Stdio::piped())
+        .spawn()
+        .ok()?;
+    // Bound the decoded prefix, including headers. Closing the pipe can cause curl exit 23.
+    const LIMIT: u64 = 16 * 1024;
+    let mut bytes = Vec::new();
+    let read = child.stdout.take()?.take(LIMIT).read_to_end(&mut bytes);
+    let status = child.wait().ok()?;
+    read.ok()?;
+    if !(status.success() || status.code() == Some(23) && bytes.len() == LIMIT as usize) {
+        return Some(Err(status.code()?));
+    }
+    Some(Ok(regional_page(host, &String::from_utf8_lossy(&bytes))?))
 }
 fn probe(host: &str, ip: Ipv4Addr, proxy: bool) -> Option<bool> {
     match request(host, ip, proxy)? {
@@ -245,7 +328,7 @@ pub fn compare(input: &V) -> Result<V> {
         Some(Ok(Response {
             code,
             unavailable: true,
-        })) => format!("HTTP {code} → /unavailable"),
+        })) => format!("HTTP {code} · region"),
         Some(Ok(Response { code, .. })) => format!("HTTP {code}"),
         Some(Err(code)) => format!("curl {code}"),
         None => "—".into(),
@@ -539,4 +622,48 @@ fn regional_redirect_is_exact() {
     ] {
         assert!(!response("octavius.ai", raw).unwrap().unavailable);
     }
+}
+
+#[test]
+fn distinguishes_regional_denial_from_generic_errors() {
+    let check = |code, body| {
+        regional_page(
+            "sub.omniai.cc",
+            &format!("HTTP/2 {code}\r\nContent-Type: text/html; charset=utf-8\r\n\r\n{body}"),
+        )
+        .unwrap()
+        .unavailable
+    };
+    assert!(check(
+        403,
+        "<title>Service Unavailable in Your Region</title>"
+    ));
+    assert!(check(
+        200,
+        "<H1 class='warning'>Not available in your country</H1>"
+    ));
+    assert!(!check(
+        403,
+        "<title>Attention Required! | Cloudflare</title>"
+    ));
+    assert!(!check(
+        200,
+        "<title>Sign in</title><script>not available in your region</script>"
+    ));
+    assert!(
+        regional_page(
+            "octavius.ai",
+            "HTTP/2 307\r\nLocation: /unavailable\r\n\r\n"
+        )
+        .unwrap()
+        .unavailable
+    );
+    assert!(
+        regional_page(
+            "app.devin.ai",
+            "HTTP/2 403\r\nX-Error-Code: REGION_UNAVAILABLE\r\n\r\n"
+        )
+        .unwrap()
+        .unavailable
+    );
 }

@@ -256,7 +256,7 @@ with tempfile.TemporaryDirectory() as tmp:
             pathlib.Path("curl").write_text("""#!/bin/sh
 echo "$*" >>probes
 case "$*" in
- *--socks5*) printf 204;;
+ *--socks5*) printf 'HTTP/1.1 204 No Content\\r\\n\\r\\n';;
  *) exit 28;;
 esac
 """)
