@@ -34,6 +34,10 @@ echo "$defaults" | jq -e '.fail_closed==false' >/dev/null
 configure '.fail_closed="1"' | jq -e '.error' >/dev/null
 configure '.fail_closed=true' >/dev/null
 grep -Fxq 'set veyra.main.fail_closed=1' "$UCI_BATCH"
+echo "$defaults" | jq -e '.trace==false' >/dev/null
+configure '.trace="1"' | jq -e '.error' >/dev/null
+configure '.trace=true' >/dev/null
+grep -Fxq 'set veyra.main.trace=1' "$UCI_BATCH"
 configure '.profile=8' | jq -e '.error' >/dev/null
 configure '.profile=5 | .jitter=150 | .loss=3000' >/dev/null
 grep -Fxq "set veyra.main.loss=3000" "$UCI_BATCH"

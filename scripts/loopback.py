@@ -25,6 +25,7 @@ with tempfile.TemporaryDirectory() as tmp:
     os.chdir(tmp)
     os.environ.update(
         VEYRA_USAGE="1",
+        VEYRA_TRACE="1",
         VEYRA_DIR=tmp + "/state",
         VEYRA_RUN=tmp + "/runtime",
         SSL_CERT_FILE=tmp + "/ca.pem",
@@ -297,6 +298,11 @@ esac
             ]
         )
         assert result == b"403", result
+        traced=request("inspect",target="veyra.invalid")
+        assert traced["observed"][0]["tag"]=="node-"+one["nodes"][0]["id"], traced
+        assert request("inspect",target="unrelated.invalid")["observed"]==[]
+        if not env.get("VEYRA_TEST_CLIENT"):
+            assert "detected" not in request("list")
         usage=request("usage")["periods"]
         assert sum(usage[0][one["nodes"][0]["id"]]) > 0
         assert sum(request("usage")["periods"][1][one["nodes"][0]["id"]]) >= sum(usage[1][one["nodes"][0]["id"]])
@@ -355,12 +361,17 @@ table inet handshake {
                 return subprocess.run(["nsenter","-t",client,"-n","--","curl","-qs","--noproxy","*","--max-time","2","-o","/dev/null","-w","%{http_code}","--resolve",f"{host}:8081:198.51.100.2",f"http://{host}:8081/bound"], capture_output=True).stdout
             assert bound("news.example")==b"404"
             assert bound("work.example")==b"200"
+            observed=request("inspect",target="work.example")["observed"]
+            assert observed and observed[0]["tag"]=="iface-alternate", observed
             assert os.readlink("/proc/self/ns/net") == os.environ["VEYRA_TEST_NS"]
             subprocess.run(["ip","link","set","alternate","down"],check=True)
             assert bound("work.example")==b"000"
             assert bound("news.example")==b"404"
             subprocess.run(["ip","link","set","alternate","up"],check=True)
             assert bound("work.example")==b"200"
+            observed=request("inspect",target="work.example")["observed"]
+            assert observed and observed[0]["tag"]=="iface-alternate", observed
+            assert request("inspect",target="news.example")["observed"][0]["tag"]=="direct"
             print("Interface routing, loss and recovery OK")
             code = subprocess.check_output(
                 [

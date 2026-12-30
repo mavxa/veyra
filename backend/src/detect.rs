@@ -104,6 +104,9 @@ pub(super) fn valid(host: &str) -> bool {
                 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
         })
 }
+pub fn enabled(dir: &Path, cfg: &V) -> bool {
+    cfg["log"]["loglevel"] == "info" && !dir.join("trace-only").exists()
+}
 pub fn change(dir: &Path, r: &V) -> Result<V> {
     if let Ok(pid) = std::env::var("VEYRA_OBSERVER_PID")
         && std::fs::read_to_string(dir.join("pid")).ok() != Some(pid)
@@ -114,7 +117,7 @@ pub fn change(dir: &Path, r: &V) -> Result<V> {
     let old = cfg["routing"].clone();
     let mut hosts = domains(&cfg);
     let host = r["host"].as_str().ok_or("host")?;
-    if dir.join("routing.pending").exists() || cfg["log"]["loglevel"] != "info" {
+    if dir.join("routing.pending").exists() || !enabled(dir, &cfg) {
         return Err("busy");
     }
     let limits = super::limits::load()?;
@@ -291,6 +294,12 @@ fn observe(line: &str, seen: &mut BTreeMap<u32, (String, Instant)>) -> Option<St
     None
 }
 pub fn watch(dir: &Path) {
+    let detect = std::env::var("VEYRA_DETECT").as_deref() == Ok("1");
+    let trace = if std::env::var("VEYRA_TRACE").as_deref() == Ok("1") {
+        super::trace::start(dir)
+    } else {
+        None
+    };
     let (tx, rx) = mpsc::sync_channel(4);
     std::thread::spawn(move || {
         let mut seen = BTreeMap::new();
@@ -299,7 +308,10 @@ pub fn watch(dir: &Path) {
             .lines()
             .map_while(std::result::Result::ok)
         {
-            if let Some(h) = observe(&line, &mut seen) {
+            if let Some(recent) = &trace {
+                recent.record(&line);
+            }
+            if detect && let Some(h) = observe(&line, &mut seen) {
                 let _ = tx.try_send(h);
             }
         }
@@ -323,7 +335,7 @@ pub fn watch(dir: &Path) {
             Err(mpsc::RecvTimeoutError::Disconnected) => return,
             Err(_) => {}
         }
-        if sweep.elapsed().as_secs() >= interval {
+        if detect && sweep.elapsed().as_secs() >= interval {
             sweep = Instant::now();
             if let Ok(cfg) = active(dir) {
                 let hosts = domains(&cfg);
@@ -338,9 +350,10 @@ pub fn watch(dir: &Path) {
         }
     }
 }
-pub fn attach(cmd: &mut Command) -> Result<()> {
+pub fn attach(cmd: &mut Command, detect: bool) -> Result<()> {
     let mut reader = Command::new(std::env::current_exe().map_err(|_| "exe")?)
         .arg("watch")
+        .env("VEYRA_DETECT", if detect { "1" } else { "0" })
         .env("VEYRA_OBSERVER_PID", std::process::id().to_string())
         .stdin(Stdio::piped())
         .stdout(Stdio::null())

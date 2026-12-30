@@ -6,6 +6,7 @@ mod groups;
 mod limits;
 mod metrics;
 mod pages;
+mod trace;
 mod usage;
 use serde_json::{Value as V, json};
 use std::{
@@ -234,6 +235,7 @@ fn launch(action: &str, mut config: V, preferred: V, dir: &Path, lock: File) -> 
         PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
     let detect = env::var("VEYRA_DETECT").as_deref() == Ok("1")
         && env::var_os("VEYRA_TPROXY_BIND").is_some();
+    let trace = env::var("VEYRA_TRACE").as_deref() == Ok("1");
     let collect = env::var("VEYRA_USAGE").as_deref() == Ok("1");
     if collect
         || detect
@@ -252,11 +254,12 @@ fn launch(action: &str, mut config: V, preferred: V, dir: &Path, lock: File) -> 
         }
         config["api"] = json!({"tag":"control","listen":"127.0.0.1:10990","services":services});
     }
-    if detect {
-        if action == "run"
+    if detect || trace {
+        if detect
+            && action == "run"
             && !runtime.join("routing.pending").exists()
             && let Ok(previous) = detect::active(&runtime)
-            && previous["log"]["loglevel"] == "info"
+            && detect::enabled(&runtime, &previous)
         {
             detect::overlay(&mut config, detect::domains(&previous))?;
         }
@@ -302,10 +305,16 @@ fn launch(action: &str, mut config: V, preferred: V, dir: &Path, lock: File) -> 
             &serde_json::to_vec(&preferred).map_err(|_| "favorites")?,
         )?;
         save(&runtime, "pid", std::process::id().to_string().as_bytes())?;
-        drop(lock);
         let mut command = xray();
-        if detect {
-            detect::attach(&mut command)?;
+        let _ = fs::remove_file(runtime.join("trace.sock"));
+        if trace && !detect {
+            save(&runtime, "trace-only", b"1")?;
+        } else {
+            let _ = fs::remove_file(runtime.join("trace-only"));
+        }
+        drop(lock);
+        if detect || trace {
+            detect::attach(&mut command, detect)?;
         }
         let _ = command
             .args(["run", "-config"])
@@ -538,6 +547,13 @@ fn execute(action: &str, r: &V) -> Result<V> {
             .as_ref()
             .and_then(|cfg| veyra::inspect::live(cfg, r).ok());
         let mut result = json!({"saved":saved,"active":active});
+        if running.is_some()
+            && r["dns"] != true
+            && let Some(host) = r["target"].as_str()
+            && let Some(events) = trace::lookup(&runtime, host)
+        {
+            result["observed"] = events;
+        }
         if r["dns"] == true {
             match aliases::inspect(r, &config, running.as_ref()) {
                 Ok(V::Object(dns)) => {
@@ -705,7 +721,7 @@ fn main() {
                     if let Some(delta) = metrics::pool_delta(&v, &active) {
                         v["poolDelta"] = delta;
                     }
-                    if active["log"]["loglevel"] == "info" {
+                    if detect::enabled(&runtime, &active) {
                         v["detected"] = json!(detect::domains(&active));
                     }
                 }
