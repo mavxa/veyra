@@ -273,3 +273,24 @@ The adapter boundary is tested by scripts/netns.sh (separate egress device) and 
 Settings → Block intercepted traffic on proxy failure is off by default. After Apply and a healthy startup, enabling it drops intercepted TCP/UDP on repeated check failures or expiration of the 60-second lease. A successful check renews the lease. Hybrid mode keeps unrelated direct traffic outside the block, but inspected web ports may also carry direct sites. Full interception can block most internet access.
 
 This policy requires the Veyra nftables table. It cannot cover early boot, service stops, firewall removal or unsupported address families. Local destinations and DNS exceptions remain outside the block. Test both policies in isolated namespaces with `bash scripts/guard-test.sh`, `CLOSED=1 bash scripts/guard-test.sh` and `bash scripts/netns.sh`.
+
+### Optional USB statistics archive
+
+Available from r63. Enable traffic statistics first. Mount a dedicated Linux filesystem
+(ext2/3/4, Btrfs or F2FS from a /dev device) at `/mnt/veyra-stats`.
+The mounted root must belong to root and have mode 0700. Use a trusted volume.
+Set `veyra.main.usage_usb=1` in UCI and commit it. The next Veyra start
+picks it up. Restarting Veyra interrupts active proxy sessions.
+
+With the option off (default) or no suitable mount, sampling continues in RAM.
+At most once per 15 minutes per file, the service saves hourly counters in
+`veyra-nodes.json` (168 hours, 16,384 node-hour entries) and
+`veyra-clients.json` (24 hours, 256 devices per hour). Each file is limited
+to 2 MiB. These plaintext snapshots include node identifiers and device MACs.
+No live flow hashes, proxy keys or URLs are archived. Disabling collection does
+not erase existing USB files. Remove both files separately to clear them.
+
+On first available snapshot after boot, RAM wins for overlapping hours.
+Mount before collection starts to avoid losing the partial hour. Missing,
+unreadable or invalid archives are skipped. Writes are best effort and may
+replace invalid files. Unplugging or losing power can lose recent samples.

@@ -66,7 +66,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Add server selection history with reasons, failure events and switch counts.
 - [x] Show hourly, daily and weekly proxy traffic by server and source, CPU and RAM.
 - [x] Keep historical device counters beyond active connections. Sampled DHCP IPv4 TCP and UDP totals by MAC for 24 hourly buckets in RAM.
-- [ ] Bound RAM usage and offer optional USB persistence.
+- [x] Bound RAM usage and offer optional USB persistence for hourly node and device counters.
 
 ## v0.9.0 — LuCI redesign and testing
 - [ ] Organize Overview, Servers, Subscriptions, Groups, Routing, Lists, Devices, DNS, Statistics, Diagnostics, Logs and Settings.

@@ -1,4 +1,5 @@
 mod aliases;
+mod archive;
 mod detect;
 mod devices;
 mod filter;
@@ -293,7 +294,8 @@ fn launch(action: &str, mut config: V, preferred: V, dir: &Path, lock: File) -> 
             let _ = fs::remove_file(runtime.join(file));
         }
         if collect {
-            save(&runtime, "usage.enabled", b"1")?
+            let usb = env::var("VEYRA_USAGE_USB").as_deref() == Ok("1");
+            save(&runtime, "usage.enabled", if usb { b"usb" } else { b"1" })?
         } else {
             let _ = fs::remove_file(runtime.join("usage.enabled"));
             let _ = fs::remove_file(runtime.join("usage.json"));

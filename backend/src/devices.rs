@@ -110,7 +110,7 @@ impl History {
     }
 }
 
-pub fn sample(dir: &Path, now: u64) -> Result<()> {
+pub fn sample(dir: &Path, now: u64, archive: Option<&super::archive::Archive>) -> Result<()> {
     let path = dir.join("devices.json");
     let mut state: History = match fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| "devices")?,
@@ -122,12 +122,33 @@ pub fn sample(dir: &Path, now: u64) -> Result<()> {
     }
     let leases = fs::read_to_string("/tmp/dhcp.leases").map_err(|_| "leases")?;
     let flows = fs::File::open("/proc/net/nf_conntrack").map_err(|_| "conntrack")?;
+    if let Some(usb) = archive {
+        usb.merge(
+            dir,
+            "veyra-clients.json",
+            &mut state.hours,
+            now / 3600,
+            (24, 256),
+            |s| {
+                s.len() == 17
+                    && s.split(':').count() == 6
+                    && s.split(':')
+                        .all(|part| part.len() == 2 && part.bytes().all(|c| c.is_ascii_hexdigit()))
+            },
+        );
+    }
     state.record(now, &leases, BufReader::new(flows))?;
     save(
         dir,
         "devices.json",
         &serde_json::to_vec(&state).map_err(|_| "encode")?,
-    )
+    )?;
+    if let Some(usb) = archive {
+        usb.store("veyra-clients.json", now, || {
+            serde_json::to_vec(&state.hours)
+        });
+    }
+    Ok(())
 }
 
 #[test]

@@ -78,7 +78,13 @@ pub fn sample(now: u64) -> Result<V> {
         return Err("inactive");
     }
     // Conntrack accounting is optional and independent of Xray stats.
-    let _ = super::devices::sample(&dir, now);
+    let archive =
+        if now >= 1_700_000_000 && fs::read(dir.join("usage.enabled")).is_ok_and(|v| v == b"usb") {
+            super::archive::Archive::open()
+        } else {
+            None
+        };
+    let _ = super::devices::sample(&dir, now, archive.as_ref());
     let output = xray()
         .args([
             "api",
@@ -126,12 +132,25 @@ pub fn sample(now: u64) -> Result<V> {
         Err(_) => return Err("stats"),
     };
     let hour = now / 3600;
+    if let Some(usb) = &archive {
+        usb.merge(
+            &dir,
+            "veyra-nodes.json",
+            &mut state.hours,
+            hour,
+            (168, 16384),
+            |s| s.len() == 24 && s.bytes().all(|c| c.is_ascii_hexdigit()),
+        );
+    }
     state.record(hour, pid, counters);
     save(
         &dir,
         "usage.json",
         &serde_json::to_vec(&state).map_err(|_| "encode")?,
     )?;
+    if let Some(usb) = archive {
+        usb.store("veyra-nodes.json", now, || serde_json::to_vec(&state.hours));
+    }
     Ok(
         json!({"hourly":state.hourly(),"periods":[state.totals(hour,1),state.totals(hour,24),state.totals(hour,168)],"truncated":state.truncated,"updated":now}),
     )

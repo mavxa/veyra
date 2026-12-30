@@ -8,10 +8,11 @@ validate() {
 }
 
 start_service() {
-    local trace detect usage stable health enabled lan bind bind6 dns
+    local usage_usb trace detect usage stable health enabled lan bind bind6 dns
     config_load veyra
     config_get_bool trace main trace 0
     config_get_bool detect main detect 0
+    config_get_bool usage_usb main usage_usb 0
     config_get_bool usage main usage 0
     config_get_bool stable main stable 1
     config_get health main health_minutes 3
@@ -40,7 +41,7 @@ start_service() {
         rm -f "$run/trial.restored" "$run/recovery.json" "$run/recovery-preferred.json"
         procd_set_param command /usr/bin/veyra run
     fi
-    procd_set_param env VEYRA_TRACE="$trace" VEYRA_DETECT="$detect" VEYRA_USAGE="$usage" VEYRA_STABLE="$stable" VEYRA_HEALTH_MINUTES="$health"
+    procd_set_param env VEYRA_USAGE_USB="$usage_usb" VEYRA_TRACE="$trace" VEYRA_DETECT="$detect" VEYRA_USAGE="$usage" VEYRA_STABLE="$stable" VEYRA_HEALTH_MINUTES="$health"
     if [ -n "$lan" ];then
         procd_append_param env VEYRA_TPROXY_BIND="$bind"
         [ -z "$bind6" ] || procd_append_param env VEYRA_TPROXY6="$bind6"
