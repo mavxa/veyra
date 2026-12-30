@@ -79,6 +79,31 @@ fn records(host: &str, answer: &str) -> Result<(Vec<String>, BTreeMap<std::net::
 }
 
 // Never pass a browser-supplied host, flag or path as a resolver.
+// Only query a loopback AdGuard Home listener already used by dnsmasq.
+fn adguard(listeners: &str, servers: &str) -> Option<String> {
+    listeners.lines().find_map(|line| {
+        let fields: Vec<_> = line.split_whitespace().collect();
+        if fields.first() != Some(&"udp") || !fields.last()?.ends_with("/AdGuardHome") {
+            return None;
+        }
+        let addr = fields.get(3)?.parse::<std::net::SocketAddrV4>().ok()?;
+        let ip = addr.ip().to_string();
+        (addr.ip().is_loopback()
+            && addr.port() == 53
+            && servers.split_whitespace().any(|s| s == ip))
+        .then(|| format!("@{ip}"))
+    })
+}
+
+#[test]
+fn adguard_requires_private_forwarder() {
+    let line = "udp 0 0 127.0.0.10:53 0.0.0.0:* 2/AdGuardHome";
+    assert_eq!(adguard(line, "127.0.0.10").as_deref(), Some("@127.0.0.10"));
+    assert!(adguard(line, "127.0.0.11").is_none());
+    assert!(adguard(&line.replace("127.0.0.10", "192.168.1.1"), "192.168.1.1").is_none());
+    assert!(adguard(&line.replace("AdGuardHome", "dnsmasq"), "127.0.0.10").is_none());
+}
+
 fn resolver(id: &V) -> Result<Vec<&'static str>> {
     if id == "local" {
         return Ok(vec!["@127.0.0.1", "-p", "10553"]);
@@ -115,7 +140,25 @@ pub fn inspect(input: &V, saved: &V, active: Option<&V>) -> Result<V> {
     }
     let fqdn = format!("{host}.");
     let dig = std::path::Path::new("/usr/bin/dig").exists();
-    let upstream = resolver(&input["resolver"])?;
+    let server;
+    let upstream = if input["resolver"] == "adguard" {
+        let sockets = Command::new("netstat")
+            .arg("-lnup")
+            .output()
+            .map_err(|_| "AdGuard Home")?;
+        let config = Command::new("uci")
+            .args(["-q", "get", "dhcp.@dnsmasq[0].server"])
+            .output()
+            .map_err(|_| "AdGuard Home")?;
+        server = adguard(
+            &String::from_utf8_lossy(&sockets.stdout),
+            &String::from_utf8_lossy(&config.stdout),
+        )
+        .ok_or("AdGuard Home unavailable")?;
+        vec![server.as_str()]
+    } else {
+        resolver(&input["resolver"])?
+    };
     if !dig && !upstream.is_empty() {
         return Err("missing dig");
     }

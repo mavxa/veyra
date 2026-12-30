@@ -17,6 +17,7 @@ type Match = {
 type Address = { name: string; ttl: number; saved: Match; active?: Match };
 const resolvers: Record<string, string> = {
   router: t("DNS роутера", "Router DNS"),
+  adguard: "AdGuard Home",
   local: "Veyra · 127.0.0.1:10553",
   "cloudflare-doh": "Cloudflare · DoH",
   "cloudflare-dot": "Cloudflare · DoT",
@@ -66,8 +67,8 @@ function ResolverHealth({ disabled }: { disabled: boolean }) {
     <details className="resolverHealth">
       <summary>{t("Доступность DNS-серверов", "DNS resolver health")}</summary>
       <p>{t(
-        "Проверка example.org через роутер и локальный DNS Veyra (если включён), затем напрямую через Cloudflare и Google по DoH и DoT. Домен из поля выше не отправляется.",
-        "Checks example.org via the router and local Veyra DNS (if enabled), then directly via Cloudflare and Google over DoH and DoT. The domain entered above stays out of this test.",
+        "Проверка example.org через роутер, AdGuard Home и локальный DNS Veyra (если включён), затем напрямую через Cloudflare и Google по DoH и DoT. Домен из поля выше не отправляется.",
+        "Checks example.org via the router, AdGuard Home and local Veyra DNS (if enabled), then directly via Cloudflare and Google over DoH and DoT. The domain entered above stays out of this test.",
       )}</p>
       <button type="button" disabled={disabled && !running}
         onClick={() => { if (running) stop.current = true; else void run(); }}>

@@ -417,6 +417,7 @@ try {
       await direct.check();
       await page.getByText(/Сайты увидят/).waitFor();
       const media = page.locator(".groups details").first();
+      await media.getByLabel("DNS для доменов группы").selectOption("google-doh");
       await media.getByLabel("Поиск в группе").fill("Paris");
       await media.getByText("↓ Снизить приоритет").click();
       assert.equal(
@@ -492,6 +493,7 @@ try {
       await domains.fill("manual.example\ncdn.example.org");
       assert.deepEqual(cli("list").routes.bypass_devices, ["192.168.1.9"]);
       assert.equal(cli("list").routes.group_fail_open, true);
+      assert.equal(cli("list").routes.groups[0].resolver, "google-doh");
       assert.equal(cli("list").routes.groups[0].reserve, "Backup");
       assert.deepEqual(cli("list").routes.groups[1].lists, []);
       assert.equal(cli("list").routes.groups[1].strategy, "leastLoad");
@@ -614,7 +616,7 @@ try {
       await page.getByText("Доступность DNS-серверов").click();
       await button("Проверить DNS-серверы").click();
       await page.locator(".resolverHealth").getByText("Google · DoT · SERVFAIL").waitFor();
-      assert.equal(await page.locator(".resolverHealth [aria-live] > div").count(), 6);
+      assert.equal(await page.locator(".resolverHealth [aria-live] > div").count(), 7);
       await page.getByText("Сравнить доступность HTTPS").click();
       await button("Сравнить HTTPS").click();
       await page
