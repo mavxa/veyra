@@ -44,7 +44,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [ ] Extend recovery to UCI changes and explicit LAN fail-open or fail-closed settings.
 - [x] Quarantine unstable nodes temporarily and periodically retest them.
 - [x] Add balanced, gaming, streaming, stability, favorites and custom ranking profiles.
-- [ ] Verify firewall reloads and interface changes, support selective connection resets.
+- [ ] Support selective connection resets and verify fw4 on hardware. Isolated guard tests cover nft table loss and LAN device recreation.
 
 ## v0.7.0 — Connections and subscriptions
 - [ ] Add external SOCKS5 and HTTP proxies, extend Shadowsocks, Hysteria2, XHTTP and chain support.

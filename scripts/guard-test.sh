@@ -7,24 +7,51 @@ ip link add lan0 type dummy
 ip link set lan0 up
 ip addr add 10.77.0.1/24 dev lan0
 export PATH="$VEYRA_RUN:$PATH"
+printf "#!/bin/sh\nexit 1\n" >"$VEYRA_RUN/uci"
+chmod +x "$VEYRA_RUN/uci"
 cat >"$VEYRA_RUN/curl" <<'PROBE'
 #!/bin/sh
 case "$*" in *socks5h://127.0.0.1:10808*) ;; *) exit 1;;esac
 if [ -e "$VEYRA_RUN/fail" ];then exit 1;fi
-touch "$VEYRA_RUN/fail"
 echo 204
 PROBE
 chmod +x "$VEYRA_RUN/curl"
+# Advance exactly one guard cycle per signal, without wall-clock sleeps.
+mkfifo "$VEYRA_RUN/tick" "$VEYRA_RUN/ready"
+cat >"$VEYRA_RUN/sleep" <<'CLOCK'
+#!/bin/sh
+echo ready >"$VEYRA_RUN/ready"
+read -r tick <"$VEYRA_RUN/tick"
+CLOCK
+chmod +x "$VEYRA_RUN/sleep"
+exec 3<>"$VEYRA_RUN/ready" 4<>"$VEYRA_RUN/tick"
 packages/guard &
 pid=$!
-sleep 1
+trap 'kill "$pid" 2>/dev/null || :; echo stop >&4; wait "$pid" || :; rm -rf "$VEYRA_RUN"' EXIT
+cycle(){ echo go >&4; read -rt 4 <&3; }
+read -rt 4 <&3
 test "$(cat "$VEYRA_RUN/health")" = active
 nft list table inet veyra >/dev/null
-sleep 21
+nft delete table inet veyra
+cycle
+nft list table inet veyra >/dev/null
+test "$(ip rule show | grep -c 22085)" = 1
+ip link del lan0
+cycle
+test "$(cat "$VEYRA_RUN/health")" = bypass
+if nft list table inet veyra 2>/dev/null;then exit 1;fi
+ip link add lan0 type dummy
+ip link set lan0 up
+ip addr add 10.77.0.1/24 dev lan0
+cycle
+test "$(cat "$VEYRA_RUN/health")" = active
+nft list table inet veyra >/dev/null
+touch "$VEYRA_RUN/fail"
+cycle
+test "$(cat "$VEYRA_RUN/health")" = checking
+cycle
 test "$(cat "$VEYRA_RUN/health")" = bypass
 if nft list table inet veyra 2>/dev/null;then exit 1;fi
 if ip rule show |grep -q 22085;then exit 1;fi
-kill "$pid"
-wait "$pid"
-echo 'Guard restored routing after two failed probes'
+echo 'Guard recovered nft and LAN, then released routing after two failed probes'
 LAB

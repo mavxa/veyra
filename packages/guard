@@ -38,14 +38,21 @@ while :; do
  # A switch during curl invalidates both successful and failed results.
  [ "$token" = "$(cat "$run/routing.pending" 2>/dev/null || :)" ] || continue
  if [ "$code" = 204 ];then
-  guard_result true || :
-  failures=0
+  action=renew
   if [ "$active" = 0 ] || ! nft list table inet veyra >/dev/null 2>&1;then
-   "$network" up
-   active=1
-  else
-   "$network" renew
+   action=up
   fi
+  # A healthy SOCKS request alone cannot confirm LAN interception.
+  if ! "$network" "$action";then
+   "$network" down
+   active=0
+   status bypass
+   sleep "$interval"
+   continue
+  fi
+  active=1
+  failures=0
+  guard_result true || :
   status active
  else
   failures=$((failures+1))
