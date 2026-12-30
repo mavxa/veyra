@@ -67,15 +67,39 @@ with ExitStack() as stack:
     api("bo", "-b", "auto", "node-old")
     client, peer = connect(old)
     api("ado", path / "add.json")
-    api("bo", "-b", "auto", "node-new")
-    connect(new)
-    peer.sendall(b"b")
-    assert client.recv(1) == b"b"
-    client.sendall(b"c")
-    assert peer.recv(1) == b"c"
+    def activate(tag):
+        # Drop the previous override and restrict new requests to this generation.
+        route = dict(balancers=[dict(tag="auto", selector=[tag], strategy=dict(type="random"))],
+                     rules=config["routing"]["rules"])
+        update = path / "route.json"
+        update.write_text(json.dumps(dict(routing=route)))
+        api("adrules", update)
+        api("bo", "-b", "auto", "-r")
+
+    def exchange(stream):
+        client, peer = stream
+        peer.sendall(b"b")
+        assert client.recv(1) == b"b"
+        client.sendall(b"c")
+        assert peer.recv(1) == b"c"
+
+    activate("node-new")
+    candidate = connect(new)
+    exchange((client, peer))
+    # Simulate failed health confirmation. Roll back without killing either stream.
+    activate("node-old")
+    previous = connect(old)
+    exchange(candidate)
+    exchange((client, peer))
+    activate("node-new")
+    exchange(connect(new))
+    exchange(previous)
+    for sock in previous:
+        sock.close()
     # Removing a live outbound closes its TCP connections in Xray 26.12.22.
     client.close()
     peer.close()
     api("rmo", "node-old")
+    exchange(candidate)
     connect(new)
     print("New connections moved, existing TCP stream survived")
