@@ -1,6 +1,6 @@
 use super::{File, Path, Result, V, json, read};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     io::BufRead,
     net::{Ipv4Addr, ToSocketAddrs},
     process::{Command, Stdio},
@@ -321,6 +321,59 @@ fn observe(line: &str, seen: &mut BTreeMap<u32, (String, Instant)>) -> Option<St
     }
     None
 }
+#[derive(Default)]
+struct Candidates {
+    queued: VecDeque<String>,
+    recent: BTreeMap<String, Instant>,
+    last: Option<Instant>,
+}
+impl Candidates {
+    fn push(&mut self, host: String, now: Instant) {
+        self.recent
+            .retain(|_, t| now.duration_since(*t) < Duration::from_secs(300));
+        if self.queued.len() < 8 && !self.recent.contains_key(&host) && !self.queued.contains(&host)
+        {
+            self.queued.push_back(host);
+        }
+    }
+    fn delay(&self, now: Instant) -> Duration {
+        self.last.map_or(Duration::ZERO, |last| {
+            Duration::from_secs(10).saturating_sub(now.duration_since(last))
+        })
+    }
+    fn pop(&mut self, now: Instant) -> Option<String> {
+        if !self.delay(now).is_zero() {
+            return None;
+        }
+        let host = self.queued.pop_front()?;
+        self.last = Some(now);
+        self.recent.insert(host.clone(), now);
+        Some(host)
+    }
+}
+#[test]
+fn burst_probes_are_spaced_and_deduplicated() {
+    let mut queue = Candidates::default();
+    let t = Instant::now();
+    queue.push("first.test".into(), t);
+    assert_eq!(queue.pop(t).as_deref(), Some("first.test"));
+    for host in ["first.test", "next.test", "next.test", "last.test"] {
+        queue.push(host.into(), t);
+    }
+    assert_eq!(queue.pop(t + Duration::from_secs(9)), None);
+    assert_eq!(
+        queue.pop(t + Duration::from_secs(10)).as_deref(),
+        Some("next.test")
+    );
+    assert_eq!(
+        queue.pop(t + Duration::from_secs(20)).as_deref(),
+        Some("last.test")
+    );
+    for i in 0..15 {
+        queue.push(format!("host{i}.test"), t + Duration::from_secs(21));
+    }
+    assert_eq!(queue.queued.len(), 8);
+}
 pub fn watch(dir: &Path) {
     let detect = std::env::var("VEYRA_DETECT").as_deref() == Ok("1");
     let trace = if std::env::var("VEYRA_TRACE").as_deref() == Ok("1") {
@@ -344,24 +397,22 @@ pub fn watch(dir: &Path) {
             }
         }
     });
-    let mut recent = BTreeMap::new();
-    let mut last = Instant::now();
-    let mut sweep = last;
+    let mut candidates = Candidates::default();
+    let mut sweep = Instant::now();
     let mut cursor = 0;
     let mut interval = 10;
     loop {
-        match rx.recv_timeout(Duration::from_secs(interval.min(10))) {
-            Ok(h) => {
-                recent.retain(|_, t: &mut Instant| t.elapsed().as_secs() < 300);
-                if (recent.is_empty() || last.elapsed().as_secs() >= 10) && !recent.contains_key(&h)
-                {
-                    last = Instant::now();
-                    recent.insert(h.clone(), last);
-                    check(dir, &h, false);
-                }
-            }
+        let mut wait = Duration::from_secs(interval.min(10));
+        if !candidates.queued.is_empty() {
+            wait = wait.min(candidates.delay(Instant::now()));
+        }
+        match rx.recv_timeout(wait) {
+            Ok(h) => candidates.push(h, Instant::now()),
             Err(mpsc::RecvTimeoutError::Disconnected) => return,
-            Err(_) => {}
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+        if let Some(h) = candidates.pop(Instant::now()) {
+            check(dir, &h, false);
         }
         if detect && sweep.elapsed().as_secs() >= interval {
             sweep = Instant::now();
