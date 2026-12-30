@@ -80,6 +80,9 @@ fn records(host: &str, answer: &str) -> Result<(Vec<String>, BTreeMap<std::net::
 
 // Never pass a browser-supplied host, flag or path as a resolver.
 fn resolver(id: &V) -> Result<Vec<&'static str>> {
+    if id == "local" {
+        return Ok(vec!["@127.0.0.1", "-p", "10553"]);
+    }
     if id.is_null() || id == "router" {
         return Ok(vec![]);
     }
@@ -209,6 +212,10 @@ fn address_lifetime_and_owner() {
 #[test]
 fn encrypted_resolvers_are_fixed_and_authenticated() {
     assert!(resolver(&V::Null).unwrap().is_empty());
+    assert_eq!(
+        resolver(&json!("local")).unwrap(),
+        ["@127.0.0.1", "-p", "10553"]
+    );
     assert!(resolver(&json!("router")).unwrap().is_empty());
     for name in ["google", "cloudflare"] {
         for mode in ["dot", "doh"] {

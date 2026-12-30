@@ -28,6 +28,9 @@ type Options = {
   auto_lists?: boolean;
   probe_new?: boolean;
   usage?: boolean;
+  usage_usb?: boolean;
+  resolver?: string;
+  dnsproxy?: boolean;
   trace?: boolean;
   hybrid?: boolean;
   fail_closed?: boolean;
@@ -177,6 +180,10 @@ export function Settings({
             ),
           ],
           [
+            "usage_usb",
+            t("Архив статистики на USB · /mnt/veyra-stats (включает MAC-адреса)", "USB statistics · /mnt/veyra-stats (includes MAC addresses)"),
+          ],
+          [
             "probe_new",
             t(
               "Проверять новые серверы подписок в фоне без переключения",
@@ -239,9 +246,11 @@ export function Settings({
             role="switch"
             disabled={
               saving ||
+              (key === "usage_usb" && !options.usage) ||
               (key === "stable" && mode === "prefer" && options.stable) ||
               (key !== "probe_new" &&
                 key !== "usage" &&
+                key !== "usage_usb" &&
                 key !== "trace" &&
                 key !== "lan" &&
                 key !== "stable" &&
@@ -252,6 +261,21 @@ export function Settings({
           />
         </label>
       ))}
+      <label>
+        {t("Локальный DNS · 127.0.0.1:10553", "Local DNS · 127.0.0.1:10553")}
+        <select value={options.resolver ?? "off"} disabled={saving}
+          onChange={(e) => set({ ...options, resolver: e.target.value })}>
+          <option value="off">{t("Выключен", "Off")}</option>
+          {["cloudflare", "google"].flatMap(provider => ["doh", "dot"].map(protocol => (
+            <option key={provider + protocol} value={provider + "-" + protocol} disabled={!options.dnsproxy}>
+              {provider === "google" ? "Google" : "Cloudflare"} · {protocol === "doh" ? "DoH" : "DoT"}
+            </option>
+          )))}
+        </select>
+      </label>
+      <small>{options.dnsproxy
+        ? t("После перезапуска проверьте DNS в инспекторе. Подключение к AdGuard Home или dnsmasq вручную. Кэш 1 МиБ.", "After restart, test in the inspector. Connect to AdGuard Home or dnsmasq manually. 1 MiB cache.")
+        : t("Для локального DNS нужен пакет dnsproxy.", "Local DNS requires dnsproxy.")}</small>
       <h2>{t("Контроль связи", "Health checks")}</h2>
       <span>
         {options.lan && options.fail_closed ? t(

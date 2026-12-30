@@ -101,3 +101,13 @@ touch "$d/trial.pending/started"
 packages/trial start
 test -e "$d/settings.skipped"
 test "$(cat "$VEYRA_CONFIG")" = external
+configure '.resolver="google-dot;bad"' | jq -e '.error' >/dev/null
+configure '.usage_usb="true"' | jq -e '.error' >/dev/null
+configure '.usage_usb=true|.resolver="cloudflare-doh"' >/dev/null
+grep -Fxq 'set veyra.main.usage_usb=1' "$UCI_BATCH"
+grep -Fxq 'set veyra.main.resolver=cloudflare-doh' "$UCI_BATCH"
+printf '%s\n' '#!/bin/sh' 'echo "$@"' >"$d/dnsproxy"
+chmod +x "$d/dnsproxy"
+sh packages/resolver cloudflare-doh | grep -Fxq -- '-l 127.0.0.1 -p 10553 -u https://cloudflare-dns.com/dns-query -b 1.1.1.1:53 --cache --cache-size=1048576'
+sh packages/resolver google-dot | grep -Fq -- '-u tls://dns.google -b 8.8.8.8:53'
+if sh packages/resolver arbitrary; then exit 1; fi

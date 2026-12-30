@@ -1,0 +1,13 @@
+#!/bin/sh
+# A loopback-only upstream. Never replace the router's DNS configuration.
+set -eu
+case "$1" in
+ cloudflare-doh|cloudflare-dot) host=cloudflare-dns.com; bootstrap=1.1.1.1;;
+ google-doh|google-dot) host=dns.google; bootstrap=8.8.8.8;;
+ *) exit 2;;
+esac
+case "$1" in
+ *-dot) upstream=tls://$host;;
+ *-doh) upstream=https://$host/dns-query;;
+esac
+exec dnsproxy -l 127.0.0.1 -p 10553 -u "$upstream" -b "$bootstrap:53" --cache --cache-size=1048576

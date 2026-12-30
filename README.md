@@ -294,3 +294,26 @@ On first available snapshot after boot, RAM wins for overlapping hours.
 Mount before collection starts to avoid losing the partial hour. Missing,
 unreadable or invalid archives are skipped. Writes are best effort and may
 replace invalid files. Unplugging or losing power can lose recent samples.
+
+### Local encrypted DNS upstream (r64)
+
+Optional, off by default. Install a compatible AdGuardTeam dnsproxy binary
+(tested with v0.75.0) on the router PATH and bind-dig for inspector checks.
+Choose Cloudflare or Google with DoH or DoT under Settings → Local DNS.
+Save and restart Veyra. The supervised process listens on 127.0.0.1:10553
+over TCP and UDP, with a 1 MiB cache. Initial provider hostname resolution
+uses ordinary DNS to 1.1.1.1 or 8.8.8.8 respectively. Queries then use the
+chosen encrypted transport. There is no plaintext retry for client queries.
+
+First check Veyra in the inspector or run
+`dig @127.0.0.1 -p 10553 example.org A`. A failed local check is expected
+when the service is off. Confirm a working A answer before changing any
+forwarder. For an isolated Linux test with dnsproxy, dnsmasq and dig, run
+`sh scripts/resolver-smoke.sh google-doh` from the repository root.
+
+To use this for LAN clients, add 127.0.0.1#10553 as upstream in dnsmasq,
+or 127.0.0.1:10553 in AdGuard Home if it already handles LAN DNS.
+Veyra does not edit either service. Retain the previous settings for recovery.
+Other upstreams may receive queries while enabled. If Veyra is the only
+upstream, stopping it interrupts DNS. Restore the previous upstream before
+disabling Veyra. The port 53 redirect setting remains independent.
