@@ -47,3 +47,16 @@ rm "$dir/routing.pending"
 (run 1)
 grep -q 'auto node-a$' "$dir/calls"
 grep -q '^a ' "$dir/choice"
+
+# A faster challenger must win two real sweeps before replacing a healthy pin.
+echo 'b 1' >"$dir/choice"
+: >"$dir/calls"
+sleep(){
+ if [ "$1" = 10 ] && [ -s calls ];then
+  if [ "$(wc -l <calls)" = 2 ];then exit 0;fi
+  jq -e '.why=="confirm" and .pending=="a" and .id=="b"' selection.json >/dev/null
+ fi
+}
+(run 1)
+grep -q '^a ' "$dir/choice"
+jq -e '.why=="score" and .id=="a"' "$dir/selection.json" >/dev/null

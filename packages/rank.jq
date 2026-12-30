@@ -16,5 +16,14 @@ if any($ids[]; . as $id | ($history[0][$id][-1][0]//0)>=$start) then
     (($samples|index([null,null]))==null or ($samples[-2:]|all(.!=null)))) |
  {id:$id, score:(($ok|add)/($ok|length) * (if (($ARGS.named.preferred//[])|index($id))!=null then $weights[2] else 1 end) + $weights[1]*(1-($ok|length)/($samples|length)) + (($ok|max)-($ok|min))*$weights[0]/100)}]
  |sort_by(.score) | .[0] as $best | map(select(.id==$current))[0] as $old |
- if $old and ($age<($ARGS.named.hold//300) or $best.score+25>=$old.score*0.8) then $old.id else ($best.id//"") end
-else "skip" end
+ ($ARGS.named.threshold//15) as $pct |
+ if $old==null then {id:($best.id//""),why:(if $current=="" then "initial" else "failed" end)}
+ elif $best.id==$current then {id:$current,why:"best"}
+ elif $old.score-$best.score<5 or $best.score*100>$old.score*(100-$pct)
+ then {id:$current,why:"margin"}
+ elif $age<($ARGS.named.hold//300) then {id:$current,why:"hold",pending:$best.id}
+ elif $best.id!=$ARGS.named.confirm then {id:$current,why:"confirm",pending:$best.id}
+ else {id:$best.id,why:"score"} end
+else {id:"skip"} end |
+# A running pre-upgrade worker expects a bare tag until its next restart.
+if $ARGS.named.details==true then . else .id end

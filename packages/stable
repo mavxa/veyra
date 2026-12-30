@@ -7,6 +7,8 @@ sweep=$(uci -q get veyra.main.sweep_minutes || :)
 case "$sweep" in 1|3|5|10) ;; *) sweep=5;; esac
 hold=$(uci -q get veyra.main.hold_minutes || :)
 case "$hold" in 1|5|10|15|30) ;; *) hold=5;; esac
+pending=
+last_context=
 while :; do
  sleep 10
  size=$(uci -q get veyra.main.parallel || echo 5)
@@ -38,7 +40,7 @@ while :; do
   printf '%s' "$batch" | "$base/probe" "$mode" >/dev/null || :
   sleep 1
  done
- if [ "$pool" = '[]' ];then sleep "$((sweep*60-10))";continue;fi
+ if [ "$pool" = '[]' ];then pending=; sleep "$((sweep*60-10))";continue;fi
  now=$(date +%s)
  old='';since=0
  if [ -s choice ];then read -r old since <choice || continue;fi
@@ -46,27 +48,35 @@ while :; do
  profile=$(uci -q get veyra.main.profile || echo 0)
  jitter=$(uci -q get veyra.main.jitter || echo 50)
  loss=$(uci -q get veyra.main.loss || echo 600)
- best=$(jq -r --argjson started "$started" --argjson profile "$profile" --argjson jitter "$jitter" --argjson loss "$loss" --argjson hold "$((hold*60))" --argjson preferred "$preferred" --slurpfile history history.json --arg current "$old" --argjson now "$now" --argjson age "$((now-since))" -f "$base/rank.jq" active.json) || continue
- # Ignore incomplete sweeps, core restarts and in-flight routing changes.
+ threshold=$(uci -q get veyra.main.switch_percent || :)
+ case "$threshold" in 5|10|15|20|25|30) ;; *) threshold=15;; esac
+ context="$generation:$old:$since:$profile:$jitter:$loss:$threshold"
+ confirm=
+ if [ "$last_context" = "$context" ];then confirm=$pending;fi
+ pending=
+ last_context=$context
+ decision=$(jq -c --argjson details true --arg confirm "$confirm" --argjson threshold "$threshold" --argjson started "$started" --argjson profile "$profile" --argjson jitter "$jitter" --argjson loss "$loss" --argjson hold "$((hold*60))" --argjson preferred "$preferred" --slurpfile history history.json --arg current "$old" --argjson now "$now" --argjson age "$((now-since))" -f "$base/rank.jq" active.json) || continue
+ best=$(echo "$decision" | jq -er '.id') || continue
  [ "$best" != skip ] || continue
  [ -n "$generation" ] && [ "$generation" = "$(cat pid 2>/dev/null || :)" ] || continue
  [ ! -e routing.pending ] || continue
- reason=initial
- if [ -n "$old" ];then
-  if jq -e --arg old "$old" '.[ $old ][-2:]|all(.[1]==null)' history.json >/dev/null;then reason=failed;else reason=score;fi
- fi
+ reason=$(echo "$decision" | jq -r '.why')
+ pending=$(echo "$decision" | jq -r '.pending//empty')
  if [ -n "$best" ];then
   if xray api bo -s 127.0.0.1:10990 -b auto "node-$best" >/dev/null;then
+   echo "$decision" | jq -c --arg pid "$generation" --argjson threshold "$threshold" --argjson time "$now" '.+{pid:$pid,threshold:$threshold,time:$time}' >selection.tmp
+   mv selection.tmp selection.json
    if [ "$old" != "$best" ];then
     echo "$best $now" >choice.tmp
     mv choice.tmp choice
    fi
   else
+   pending=
    reason=error
   fi
  else
   xray api bo -s 127.0.0.1:10990 -b auto -r >/dev/null || :
-  rm -f choice
+  rm -f choice selection.json
  fi
  if [ "$old" != "$best" ];then
   [ -n "$best" ] || reason=empty
