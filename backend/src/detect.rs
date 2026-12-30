@@ -174,9 +174,28 @@ fn resolve(host: &str) -> Option<Ipv4Addr> {
 }
 // Only verified regional endpoints. A generic 403 may simply require login.
 fn regional(host: &str) -> bool {
-    host == "app.devin.ai"
+    matches!(host, "app.devin.ai" | "octavius.ai")
 }
-fn request(host: &str, ip: Ipv4Addr, proxy: bool) -> Option<std::result::Result<u16, i32>> {
+#[derive(Debug, PartialEq)]
+struct Response {
+    code: u16,
+    unavailable: bool,
+}
+fn response(host: &str, raw: &str) -> Option<Response> {
+    let (status, location) = raw.split_once('\n').unwrap_or((raw, ""));
+    let code = status.parse().ok()?;
+    // curl resolves relative Location headers. Do not retain paths, query strings or tokens.
+    let unavailable = host == "octavius.ai"
+        && matches!(code, 301 | 302 | 303 | 307 | 308)
+        && location.split(['?', '#']).next().is_some_and(|url| {
+            matches!(
+                url,
+                "https://octavius.ai/unavailable" | "https://octavius.ai/unavailable/"
+            )
+        });
+    Some(Response { code, unavailable })
+}
+fn request(host: &str, ip: Ipv4Addr, proxy: bool) -> Option<std::result::Result<Response, i32>> {
     let mut c = Command::new("curl");
     c.args([
         "-q",
@@ -187,7 +206,7 @@ fn request(host: &str, ip: Ipv4Addr, proxy: bool) -> Option<std::result::Result<
         "-o",
         "/dev/null",
         "-w",
-        "%{http_code}",
+        "%{http_code}\n%{redirect_url}",
         "--resolve",
         &format!("{host}:443:{ip}"),
     ]);
@@ -198,15 +217,20 @@ fn request(host: &str, ip: Ipv4Addr, proxy: bool) -> Option<std::result::Result<
     }
     let out = c.arg(format!("https://{host}/")).output().ok()?;
     Some(match out.status.code()? {
-        0 => Ok(std::str::from_utf8(&out.stdout).ok()?.parse().ok()?),
+        0 => Ok(response(host, std::str::from_utf8(&out.stdout).ok()?)?),
         code => Err(code),
     })
 }
 fn probe(host: &str, ip: Ipv4Addr, proxy: bool) -> Option<bool> {
     match request(host, ip, proxy)? {
-        Ok(200..=399) => Some(true),
-        Ok(403) if regional(host) => Some(false),
-        Ok(451) | Err(7 | 28 | 35 | 52 | 56) => Some(false),
+        Ok(Response {
+            unavailable: true, ..
+        }) => Some(false),
+        Ok(Response {
+            code: 200..=399, ..
+        }) => Some(true),
+        Ok(Response { code: 403, .. }) if host == "app.devin.ai" => Some(false),
+        Ok(Response { code: 451, .. }) | Err(7 | 28 | 35 | 52 | 56) => Some(false),
         _ => None,
     }
 }
@@ -218,7 +242,11 @@ pub fn compare(input: &V) -> Result<V> {
         .to_ascii_lowercase();
     let ip = resolve(&host).ok_or("public IPv4 required")?;
     let test = |proxy| match request(&host, ip, proxy) {
-        Some(Ok(code)) => format!("HTTP {code}"),
+        Some(Ok(Response {
+            code,
+            unavailable: true,
+        })) => format!("HTTP {code} → /unavailable"),
+        Some(Ok(Response { code, .. })) => format!("HTTP {code}"),
         Some(Err(code)) => format!("curl {code}"),
         None => "—".into(),
     };
@@ -443,4 +471,21 @@ fn large_overlay_respects_manual_suffixes() {
     let old = domains(&cfg);
     overlay(&mut cfg, old).unwrap();
     assert!(domains(&cfg).is_empty());
+}
+
+#[test]
+fn regional_redirect_is_exact() {
+    let redirect = "307\nhttps://octavius.ai/unavailable?ref=test";
+    assert!(regional("octavius.ai"));
+    assert!(response("octavius.ai", redirect).unwrap().unavailable);
+    assert!(!response("other.example", redirect).unwrap().unavailable);
+    for raw in [
+        "204",
+        "307\nhttps://octavius.ai/login",
+        "307\nhttps://other.example/unavailable",
+        "307\nhttps://octavius.ai/unavailable-extra",
+        "200\nhttps://octavius.ai/unavailable",
+    ] {
+        assert!(!response("octavius.ai", raw).unwrap().unavailable);
+    }
 }

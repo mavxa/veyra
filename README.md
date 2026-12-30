@@ -220,7 +220,7 @@ Domain-only rules on other ports require an additional IP or device rule. Encryp
 
 Enable Auto Detect under Settings and restart once with LAN interception enabled. In Routing, refresh Auto Detect to see temporary exact host rules. Remove a temporary rule or copy a host into the proxy or direct draft and review before applying. Draft domains also match subdomains. In Diagnostics, select a host from the event log to inspect its current route using the optional device IP. A manual Direct or Block rule takes precedence. Rules apply to the LAN, are held in the running configuration in RAM, and survive ordinary Xray restarts while detection remains enabled. Veyra rechecks them against the new policy and pool. Router reboot, recovery or a restart with detection disabled clears them. Unconfirmed routing changes are not carried forward.
 
-The observer consumes Xray info output through a local pipe. It correlates direct TCP 443 destinations with failed dials and connection resets. It does not record raw lines. For app.devin.ai only, a direct connection also triggers a check for regional HTTP 403 responses. By default, diagnostics retain the last 500 exact rule changes (timestamp, action, hostname) in RAM. It tests a public IPv4 address with HTTPS HEAD / twice directly and once over local SOCKS5, without cookies, redirects or disabling certificate verification. Only two qualifying failures and a 2xx/3xx via proxy allow a rule. The proxy learns the tested destination. No IP ranges are added. At most 2,000 names can be active. One is rechecked every 5–60 seconds depending on list size and probe duration, with two direct successes required for removal. New probes are rate limited, so simultaneous failures can be missed.
+The observer consumes Xray info output through a local pipe. It correlates direct TCP 443 destinations with failed dials and connection resets. It does not record raw lines. For app.devin.ai a direct connection triggers a regional HTTP 403 check. For octavius.ai it checks for a same-host HTTPS redirect to the exact unavailable page. Ordinary login redirects do not trigger this rule. After routing changes reopen the original URL, as refreshing the unavailable page will keep showing the denial. By default, diagnostics retain the last 500 exact rule changes (timestamp, action, hostname) in RAM. It tests a public IPv4 address with HTTPS HEAD / twice directly and once over local SOCKS5, without cookies, redirects or disabling certificate verification. Only two qualifying failures and a 2xx/3xx via proxy allow a rule. The proxy learns the tested destination. No IP ranges are added. At most 2,000 names can be active. One is rechecked every 5–60 seconds depending on list size and probe duration, with two direct successes required for removal. New probes are rate limited, so simultaneous failures can be missed.
 
 This is a reachability heuristic. Geographic restrictions, congestion and server policy can produce similar results. DNS-only failures, hidden hostnames, QUIC-only traffic, private destinations and errors that never reach Xray are not detected. Requires compatible Xray log messages, a healthy guard and the local routing API. Use the existing manual lists for deterministic policy.
 
@@ -317,3 +317,19 @@ Veyra does not edit either service. Retain the previous settings for recovery.
 Other upstreams may receive queries while enabled. If Veyra is the only
 upstream, stopping it interrupts DNS. Restore the previous upstream before
 disabling Veyra. The port 53 redirect setting remains independent.
+
+### Group DNS and AdGuard Home
+
+With local DNS enabled, assign an encrypted resolver in Groups. Restart Veyra
+after editing groups or refreshing their lists to rebuild the private dnsproxy
+upstream file. The default profile supplies bootstrap DNS. Explicit group
+overrides match literal domain suffixes network-wide, independently of server
+pinning. The first override wins for identical suffixes. IP, GeoSite, disabled,
+device and interface lists are skipped. The generated file is limited to 4 MiB.
+Use `PATH="$PWD/backend/target/debug:$PATH" sh scripts/resolver-smoke.sh google-dot group`
+after a debug build to test an override with a separate dnsmasq.
+
+The inspector can query an AdGuard Home UDP listener on IPv4 loopback port 53
+when dnsmasq lists that exact address as an upstream. No AdGuard credentials
+or configuration writes are required. Pointing AdGuard at the local resolver
+remains manual. An unavailable listener does not prove a DNS outage.

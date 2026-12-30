@@ -31,7 +31,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 
 ## v0.5.0 — DNS
 - [x] Configure an optional local DoH or DoT upstream with bootstrap, cache and inspector health checks. LAN forwarder selection remains manual. DoH passed through dnsmasq. Successful DoT on a network allowing TCP 853 still needs verification.
-- [ ] Assign resolvers to groups and integrate AdGuard Home.
+- [x] Assign DNS to group domain lists and check the local AdGuard Home forwarder in the inspector. Upstream wiring is manual.
 - [x] Verify HTTP Host, TLS and QUIC SNI selection for two domains sharing a WAN IP in netns.
 - [x] Match DNS answers to routes with TTL expiry and shared-address handling in the on-demand IPv4 inspector (bind-dig).
 - [x] Show the matching CNAME chain in the inspector. Bound traversal, reject cycles, honor explicit direct and block rules, and avoid routing an entire shared CDN address for one alias.
