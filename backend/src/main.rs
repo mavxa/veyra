@@ -148,6 +148,19 @@ fn reload_routing(
             return Err("stale check");
         }
         if ok {
+            // Commit only a verified generation. The caller holds the catalog lock.
+            if detect::enabled(&dir, &active) {
+                let storage =
+                    PathBuf::from(env::var_os("VEYRA_DIR").unwrap_or_else(|| "/etc/veyra".into()));
+                let hosts = detect::domains(&active);
+                let old: V = serde_json::from_slice(&read(
+                    File::open(&fallback).map_err(|_| "no rollback")?,
+                )?)
+                .map_err(|_| "rollback")?;
+                if hosts != detect::domains(&json!({"routing":old})) {
+                    detect::persist(&storage, &hosts)?;
+                }
+            }
             fs::remove_file(pending).map_err(|_| "confirm")?;
             let _ = fs::remove_file(fallback);
             return Ok(());
@@ -267,13 +280,8 @@ fn launch(action: &str, mut config: V, preferred: V, dir: &Path, lock: File) -> 
         config["api"] = json!({"tag":"control","listen":"127.0.0.1:10990","services":services});
     }
     if detect || trace {
-        if detect
-            && action == "run"
-            && !runtime.join("routing.pending").exists()
-            && let Ok(previous) = detect::active(&runtime)
-            && detect::enabled(&runtime, &previous)
-        {
-            detect::overlay(&mut config, detect::domains(&previous))?;
+        if detect && action == "run" {
+            detect::restore(dir, &runtime, &mut config)?;
         }
         config["log"] = json!({"loglevel":"info","access":"none"});
     }
@@ -295,6 +303,9 @@ fn launch(action: &str, mut config: V, preferred: V, dir: &Path, lock: File) -> 
                 != 0
         {
             return Err("private runtime required");
+        }
+        if detect && action == "run" && !dir.join(detect::LIST).exists() {
+            detect::persist(dir, &detect::domains(&config))?;
         }
         save(
             &runtime,

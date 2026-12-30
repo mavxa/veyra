@@ -324,9 +324,15 @@ esac
             for host,status in [("failed.example.org",b"403"),("sub.failed.example.org",b"200")]:
                 got=subprocess.check_output(["nsenter","-t",client,"-n","--","curl","-qsS","--noproxy","*","--max-time","4","-o","/dev/null","-w","%{http_code}","--resolve",f"{host}:8081:198.51.100.2",f"http://{host}:8081/"])
                 assert got==status,(host,got)
+            saved=pathlib.Path("state/auto-detect.json")
+            assert not saved.exists()
             request("guard-result",token=pathlib.Path("runtime/routing.pending").read_text(),ok=True)
+            assert json.loads(saved.read_text())==["failed.example.org"]
             assert request("rpc",payload=json.dumps({"action":"forget-auto","host":"failed.example.org"}))["detected"]==[]
-            print("Auto Detect, exact match and manual removal OK")
+            assert json.loads(saved.read_text())==["failed.example.org"]
+            request("guard-result",token=pathlib.Path("runtime/routing.pending").read_text(),ok=True)
+            assert json.loads(saved.read_text())==[]
+            print("Auto Detect, confirmed storage, exact match and manual removal OK")
             for host,expected in [("news.example",b"200"),("sub.video.example",b"403"),("notvideo.example",b"200")]:
                 status=subprocess.check_output(["nsenter","-t",client,"-n","--","curl","-qsS","--noproxy","*","--max-time","5","-o","/dev/null","-w","%{http_code}","--resolve",f"{host}:8081:198.51.100.2",f"http://{host}:8081/"])
                 assert status==expected,(host,status)

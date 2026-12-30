@@ -24,6 +24,45 @@ pub fn domains(cfg: &V) -> BTreeSet<String> {
         .filter_map(|s| s.as_str()?.strip_prefix("full:").map(String::from))
         .collect()
 }
+pub const LIST: &str = "auto-detect.json";
+fn saved(dir: &Path) -> Result<Option<BTreeSet<String>>> {
+    let file = match File::open(dir.join(LIST)) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err("auto list"),
+    };
+    let hosts: BTreeSet<String> = serde_json::from_slice(&read(file)?).map_err(|_| "auto list")?;
+    if hosts.len() > 2000 || hosts.iter().any(|h| !valid(h)) {
+        return Err("auto list");
+    }
+    Ok(Some(hosts))
+}
+pub fn restore(storage: &Path, runtime: &Path, config: &mut V) -> Result<()> {
+    let hosts = match saved(storage) {
+        Ok(Some(saved)) => saved,
+        Ok(None) if !runtime.join("routing.pending").exists() => {
+            let previous = active(runtime).ok().filter(|cfg| enabled(runtime, cfg));
+            previous.as_ref().map(domains).unwrap_or_default()
+        }
+        Ok(None) => Default::default(),
+        Err(_) => {
+            eprintln!("Veyra: cannot read Auto Detect list, starting with manual rules");
+            return Ok(());
+        }
+    };
+    overlay(config, hosts)
+}
+pub fn persist(dir: &Path, hosts: &BTreeSet<String>) -> Result<()> {
+    let prior = saved(dir)?;
+    if prior.as_ref() == Some(hosts) || (prior.is_none() && hosts.is_empty()) {
+        return Ok(());
+    }
+    super::save(
+        dir,
+        LIST,
+        &serde_json::to_vec(hosts).map_err(|_| "auto list")?,
+    )
+}
 fn eligible(cfg: &V, host: &str) -> bool {
     veyra::inspect::inspect(cfg, &json!({"target":host}))
         .is_ok_and(|r| r["kind"] == "default" && r["tag"] == "direct" && r["geoUnknown"] != true)
@@ -348,24 +387,22 @@ fn comparison_rejects_non_hosts() {
         assert!(compare(&json!({"target":target})).is_err());
     }
 }
-fn check(dir: &Path, host: &str, remove: bool) -> Option<()> {
+fn check(dir: &Path, host: &str) -> Option<()> {
     let cfg = active(dir).ok()?;
-    if !remove
-        && (!eligible(&cfg, host)
-            || domains(&cfg).len() >= super::limits::load().ok()?.detected
-            || !super::limits::memory_ok())
+    if !eligible(&cfg, host)
+        || domains(&cfg).len() >= super::limits::load().ok()?.detected
+        || !super::limits::memory_ok()
     {
         return None;
     }
     let ip = resolve(host)?;
-    let expected = Some(remove);
-    if probe(host, ip, false) != expected
-        || (!remove && probe(host, ip, true) != Some(true))
-        || probe(host, ip, false) != expected
+    if probe(host, ip, false) != Some(false)
+        || probe(host, ip, true) != Some(true)
+        || probe(host, ip, false) != Some(false)
     {
         return None;
     }
-    let request = json!({"host":host,"remove":remove});
+    let request = json!({"host":host,"remove":false});
     for _ in 0..3 {
         match super::execute("auto-change", &request) {
             Ok(_) => return Some(()),
@@ -481,11 +518,8 @@ pub fn watch(dir: &Path) {
         }
     });
     let mut candidates = Candidates::default();
-    let mut sweep = Instant::now();
-    let mut cursor = 0;
-    let mut interval = 10;
     loop {
-        let mut wait = Duration::from_secs(interval.min(10));
+        let mut wait = Duration::from_secs(10);
         if !candidates.queued.is_empty() {
             wait = wait.min(candidates.delay(Instant::now()));
         }
@@ -495,20 +529,7 @@ pub fn watch(dir: &Path) {
             Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
         if let Some(h) = candidates.pop(Instant::now()) {
-            check(dir, &h, false);
-        }
-        if detect && sweep.elapsed().as_secs() >= interval {
-            sweep = Instant::now();
-            if let Ok(cfg) = active(dir) {
-                let hosts = domains(&cfg);
-                interval = (3600 / hosts.len().max(1) as u64).clamp(5, 60);
-                if !hosts.is_empty() {
-                    if let Some(h) = hosts.iter().nth(cursor % hosts.len()) {
-                        check(dir, h, true);
-                    }
-                    cursor += 1;
-                }
-            }
+            check(dir, &h);
         }
     }
 }
@@ -666,4 +687,24 @@ fn distinguishes_regional_denial_from_generic_errors() {
         .unwrap()
         .unavailable
     );
+}
+
+#[test]
+fn restore_after_runtime_loss() {
+    let storage = std::env::temp_dir().join(format!("veyra-detected-{}", std::process::id()));
+    std::fs::create_dir(&storage).unwrap();
+    let runtime = storage.join("absent-runtime");
+    let base = json!({"routing":{"rules":[{"inboundTag":["local"],"balancerTag":"auto"},{"network":"tcp,udp","outboundTag":"direct"}]}});
+    let hosts = BTreeSet::from(["example.org".to_owned()]);
+    persist(&storage, &hosts).unwrap();
+    let mut restarted = base.clone();
+    restore(&storage, &runtime, &mut restarted).unwrap();
+    assert_eq!(domains(&restarted), hosts);
+    persist(&storage, &BTreeSet::new()).unwrap();
+    restore(&storage, &runtime, &mut restarted).unwrap();
+    assert!(domains(&restarted).is_empty());
+    std::fs::write(storage.join(LIST), b"broken").unwrap();
+    restore(&storage, &runtime, &mut restarted).unwrap();
+    assert_eq!(restarted, base);
+    std::fs::remove_dir_all(storage).unwrap();
 }
