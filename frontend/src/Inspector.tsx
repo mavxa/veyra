@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { t } from "./lang";
 type Match = {
   geoUnknown?: boolean;
@@ -32,6 +32,54 @@ export type Inspection = {
   active?: Match;
   saved?: Match;
 };
+function ResolverHealth({ disabled }: { disabled: boolean }) {
+  const [checks, setChecks] = useState<Record<string, string>>({});
+  const [running, setRunning] = useState(false);
+  const stop = useRef(false);
+  useEffect(() => () => { stop.current = true; }, []);
+  async function run() {
+    setChecks({});
+    setRunning(true);
+    stop.current = false;
+    for (const id of Object.keys(resolvers)) {
+      if (stop.current) break;
+      let status: string;
+      try {
+        const result = await window.veyraRequest!("inspect", {
+          target: "example.org", dns: true, resolver: id,
+        });
+        status = result.dnsError ?? (result.addressCount === 0
+          ? t("Нет A-записей", "No A records")
+          : typeof result.dnsMs === "number"
+            ? result.dnsMs + t(" мс", " ms")
+            : t("Нет ответа", "No reply"));
+      } catch {
+        status = t("Ошибка RPC", "RPC error");
+      }
+      if (!stop.current) setChecks((old) => ({ ...old, [id]: status }));
+    }
+    setRunning(false);
+  }
+  return (
+    <details className="resolverHealth">
+      <summary>{t("Доступность DNS-серверов", "DNS resolver health")}</summary>
+      <p>{t(
+        "Проверка example.org через роутер, затем напрямую через Cloudflare и Google по DoH и DoT. Домен из поля выше не отправляется.",
+        "Checks example.org via the router, then directly via Cloudflare and Google over DoH and DoT. The domain entered above stays out of this test.",
+      )}</p>
+      <button type="button" disabled={disabled && !running}
+        onClick={() => { if (running) stop.current = true; else void run(); }}>
+        {running ? t("Остановить проверку", "Stop checks") : t("Проверить DNS-серверы", "Test resolvers")}
+      </button>
+      <div aria-live="polite">
+        {Object.entries(checks).map(([id, status]) => (
+          <div key={id}>{resolvers[id]} · {status}</div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 export function Inspector({
   targetRef,
   nodes,
@@ -258,6 +306,7 @@ export function Inspector({
           "DoH, DoT, IP and TTL require bind-dig. Checks leave network DNS unchanged.",
         )}
       </small>
+      <ResolverHealth disabled={busy} />
       <details className="dnsHistory">
         <summary>
           {t("История проверок DNS", "DNS check history")} ·{" "}

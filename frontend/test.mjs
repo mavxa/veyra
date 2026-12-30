@@ -609,6 +609,10 @@ try {
       await button("Проверить с DNS").click();
       await page.locator("output", { hasText: "SERVFAIL" }).waitFor();
       assert.equal(await resolver.inputValue(), "router");
+      await page.getByText("Доступность DNS-серверов").click();
+      await button("Проверить DNS-серверы").click();
+      await page.locator(".resolverHealth").getByText("Google · DoT · SERVFAIL").waitFor();
+      assert.equal(await page.locator(".resolverHealth [aria-live] > div").count(), 5);
       await page.getByText("Сравнить доступность HTTPS").click();
       await button("Сравнить HTTPS").click();
       await page
