@@ -4,10 +4,11 @@ set -eu
 cd "${VEYRA_RUN:-/var/run/veyra}"
 [ -s selection.json ] && [ -s pid ] && [ -s choice ] || exit 0
 read -r id since <choice
+case "$id" in *[!0-9a-f]*) exit 0;; esac
+[ "${#id}" = 24 ] || exit 0
 generation=$(cat pid)
 jq -e --arg pid "$generation" --arg id "$id" --slurpfile selection selection.json '
  ($selection[0].pid==$pid and $selection[0].id==$id)
- and ($id|test("^[0-9a-f]{24}$"))
  and any(.routing.balancers[]?; .tag=="auto" and .selector==["node-"])
  and any(.outbounds[]?; .tag==("node-"+$id))
 ' active.json >/dev/null || exit 0
