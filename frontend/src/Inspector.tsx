@@ -349,8 +349,8 @@ export function Inspector({
         </summary>
         <p>
           {t(
-            "Только публичный домен. Роутер отправит HEAD / напрямую и через локальный SOCKS Xray без cookies, даже если на устройстве действует другое правило. Адрес устройства не используется. Ответ 403 сам по себе не доказывает блокировку.",
-            "Public hostname only. The router sends HEAD / directly and via local Xray SOCKS without cookies, regardless of device rules. HTTP 403 alone does not prove a block.",
+            "Только публичный домен. Роутер проверит заголовки (для OmniAI, Devin и Octavius — также начало страницы) напрямую и через локальный SOCKS Xray без cookies, даже если на устройстве действует другое правило. Адрес устройства не используется. Ответ 403 сам по себе не доказывает блокировку.",
+            "Public hostname only. The router checks headers (also a page preview for OmniAI, Devin and Octavius) directly and via local Xray SOCKS without cookies, regardless of device rules. HTTP 403 alone does not prove a block.",
           )}
         </p>
         <button value="compare" disabled={busy}>
@@ -364,8 +364,8 @@ export function Inspector({
             {result.comparison.proxy}
             {result.comparison.direct === "HTTP 403" && result.comparison.proxy === "HTTP 403" && (
               <small>{t(
-                "Оба маршрута получили отказ (403). Auto Detect не добавляет правило, потому что текущий прокси тоже не прошёл проверку. Проверялся только корень сайта без входа в аккаунт.",
-                "Both routes returned 403. Auto Detect skips the rule because the current proxy also failed. Only the site root was checked, without signing in.",
+                "Оба маршрута получили отказ (403). Auto Detect не добавляет правило, потому что текущий прокси тоже не прошёл проверку. Запрос выполнен без входа в аккаунт.",
+                "Both routes returned 403. Auto Detect skips the rule because the current proxy also failed. Checks ran without signing in.",
               )}</small>
             )}
           </output>
