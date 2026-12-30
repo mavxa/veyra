@@ -362,6 +362,12 @@ export function Inspector({
             {result.comparison.direct}
             <b>Xray SOCKS</b>
             {result.comparison.proxy}
+            {result.comparison.direct === "HTTP 403" && result.comparison.proxy === "HTTP 403" && (
+              <small>{t(
+                "Оба маршрута получили отказ (403). Auto Detect не добавляет правило, потому что текущий прокси тоже не прошёл проверку. Проверялся только корень сайта без входа в аккаунт.",
+                "Both routes returned 403. Auto Detect skips the rule because the current proxy also failed. Only the site root was checked, without signing in.",
+              )}</small>
+            )}
           </output>
         )}
       </details>

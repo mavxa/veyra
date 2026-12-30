@@ -623,6 +623,14 @@ try {
         .locator("output", { hasText: "HTTP 403" })
         .filter({ hasText: "HTTP 200" })
         .waitFor();
+      await page.evaluate(() => {
+        const original = window.veyraRequest;
+        window.veyraRequest = (action, data) => action === "compare"
+          ? Promise.resolve({ comparison: { direct: "HTTP 403", proxy: "HTTP 403" } })
+          : original(action, data);
+      });
+      await button("Сравнить HTTPS").click();
+      await page.getByText(/Оба маршрута получили отказ/).waitFor();
       await page.evaluate(() =>
         sessionStorage.setItem(
           "veyra:traffic",
