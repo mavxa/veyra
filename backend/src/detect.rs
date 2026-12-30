@@ -22,8 +22,8 @@ pub fn domains(cfg: &V) -> BTreeSet<String> {
         .filter(|r| r["ruleTag"] == TAG)
         .flat_map(|r| r["domain"].as_array().into_iter().flatten())
         .filter_map(|s| {
-            s.as_str()
-                ?.strip_prefix("full:")
+            s.as_str()?
+                .strip_prefix("full:")
                 .map(|host| host.to_ascii_lowercase())
         })
         .collect()
@@ -159,7 +159,11 @@ pub fn change(dir: &Path, r: &V) -> Result<V> {
     let mut cfg = active(dir)?;
     let old = cfg["routing"].clone();
     let mut hosts = domains(&cfg);
-    let host = r["host"].as_str().ok_or("host")?.trim().to_ascii_lowercase();
+    let host = r["host"]
+        .as_str()
+        .ok_or("host")?
+        .trim()
+        .to_ascii_lowercase();
     if dir.join("routing.pending").exists() || !enabled(dir, &cfg) {
         return Err("busy");
     }
