@@ -71,6 +71,7 @@ function routeLines(rules: Rules, servers: Member[]) {
   rules.groups?.forEach((group, i) => {
     const label = t("Группа", "Group") + " · " + group.name;
     lines.add(label + " · #" + (i + 1) + " " + group.strategy);
+    if (group.resolver) lines.add(label + " · DNS " + group.resolver);
     if (group.reserve)
       lines.add(label + " · " + t("Резерв", "Reserve") + " " + group.reserve);
     entries(label + t(" · Список", " · List"), group.lists);

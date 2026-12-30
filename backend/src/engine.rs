@@ -163,6 +163,8 @@ pub fn outbound(u: &Url, tag: &str) -> Result<V> {
 #[serde(deny_unknown_fields)]
 pub struct Group {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolver: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reserve: Option<String>,
     pub name: String,
     pub members: Vec<String>,
@@ -303,7 +305,10 @@ impl Routes {
             return Err("group limit");
         }
         for g in &self.groups {
-            if g.name.trim().is_empty()
+            if g.resolver
+                .as_deref()
+                .is_some_and(|id| dns_endpoint(id).is_none())
+                || g.name.trim().is_empty()
                 || g.name.len() > 100
                 || g.name.chars().any(char::is_control)
                 || !group_names.insert(g.name.trim().to_lowercase())
@@ -655,4 +660,68 @@ fn listener(config: &mut V, bind: String, tag: &str, port: u16) -> Result<()> {
         "sniffing":{"enabled":true,"destOverride":["http","tls","quic"],"routeOnly":true}
         }));
     Ok(())
+}
+
+pub fn dns_endpoint(profile: &str) -> Option<&'static str> {
+    match profile {
+        "cloudflare-dot" => Some("tls://cloudflare-dns.com"),
+        "cloudflare-doh" => Some("https://cloudflare-dns.com/dns-query"),
+        "google-dot" => Some("tls://dns.google"),
+        "google-doh" => Some("https://dns.google/dns-query"),
+        _ => None,
+    }
+}
+impl Routes {
+    pub fn dns_upstreams(&self, default: &str) -> Result<String> {
+        use std::fmt::Write;
+        self.validate()?;
+        let mut output = format!("{}\n", dns_endpoint(default).ok_or("resolver")?);
+        let mut seen = std::collections::BTreeSet::new();
+        for group in &self.groups {
+            let Some(profile) = group.resolver.as_deref() else {
+                continue;
+            };
+            let endpoint = dns_endpoint(profile).ok_or("resolver")?;
+            for list in &self.lists {
+                // Resolver sees the forwarding router, not the original LAN client.
+                if list.disabled
+                    || !list.sources.is_empty()
+                    || list.interface.is_some()
+                    || !group.lists.contains(&list.name)
+                {
+                    continue;
+                }
+                for domain in &list.proxy {
+                    if domain.starts_with("geosite:") {
+                        continue;
+                    }
+                    let name = domain.trim_start_matches('.').to_ascii_lowercase();
+                    if seen.insert(name.clone()) {
+                        writeln!(&mut output, "[/{name}/]{endpoint}").unwrap();
+                        if output.len() > ROUTE_BYTES {
+                            return Err("DNS limit");
+                        }
+                    }
+                }
+            }
+        }
+        Ok(output)
+    }
+}
+
+#[test]
+fn dns_groups_skip_scoped_and_disabled_lists() {
+    let mut routes:Routes=serde_json::from_value(json!({
+ "groups":[{"name":"one","resolver":"google-dot","lists":["a","b","c"],"members":["aaaaaaaaaaaaaaaaaaaaaaaa"],"strategy":"random"}],
+ "lists":[{"name":"a","proxy":["*.Example.org","geosite:youtube"],"networks":[]},
+ {"name":"b","proxy":["skip.test"],"sources":["192.168.2.10"],"networks":[]},
+ {"name":"c","proxy":["off.test"],"disabled":true,"networks":[]}]
+ })).unwrap();
+    routes.normalize_domains();
+    assert_eq!(
+        routes.dns_upstreams("cloudflare-doh").unwrap(),
+        "https://cloudflare-dns.com/dns-query\n[/example.org/]tls://dns.google\n"
+    );
+    routes.groups[0].resolver = Some("unknown".into());
+    assert!(routes.validate().is_err());
 }

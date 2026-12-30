@@ -1,6 +1,8 @@
 #!/bin/sh
 # Opt-in live smoke test. Use isolated high ports, never the system resolver.
 set -eu
+export VEYRA_RUN=$(mktemp -d)
+export VEYRA_DIR="$VEYRA_RUN"
 proxy=
 forwarder=
 cleanup(){
@@ -9,9 +11,18 @@ cleanup(){
   kill "$pid" 2>/dev/null || :
   wait "$pid" 2>/dev/null || :
  done
+ rm -f "$VEYRA_RUN/upstreams.txt" "$VEYRA_RUN/upstreams.tmp" "$VEYRA_RUN/catalog.json"
+ rmdir "$VEYRA_RUN"
 }
 trap cleanup EXIT
+if [ "${2:-}" = group ]; then
+ cat >"$VEYRA_DIR/catalog.json" <<'JSON'
+{"sources":{},"disabled":[],"routes":{"groups":[{"name":"test","lists":["demo"],"strategy":"random","resolver":"cloudflare-doh","members":["aaaaaaaaaaaaaaaaaaaaaaaa"]}],"lists":[{"name":"demo","proxy":["example.org"],"networks":[]}]}}
+JSON
+fi
 packages/resolver "${1:-cloudflare-doh}" &
+export VEYRA_RUN=$(mktemp -d)
+export VEYRA_DIR="$VEYRA_RUN"
 proxy=$!
 dnsmasq --keep-in-foreground --conf-file=/dev/null --no-hosts --no-resolv \
  --listen-address=127.0.0.1 --bind-interfaces --port=10554 --cache-size=0 \

@@ -3,6 +3,7 @@ import { t } from "./lang";
 export type Group = {
   name: string;
   strategy: string;
+  resolver?: string;
   reserve?: string;
   members: string[];
   lists: string[];
@@ -97,6 +98,20 @@ export function Groups({ groups, change, servers, lists, pinned }: Props) {
                 <option value="random">{t("Случайный выбор", "Random")}</option>
               </select>
             </label>
+            <label>
+              {t("DNS для доменов группы", "Group domain DNS")}
+              <select value={g.resolver ?? ""} onChange={(e) => patch({ resolver: e.target.value || undefined })}>
+                <option value="">{t("Общий DNS", "Default DNS")}</option>
+                <option value="cloudflare-doh">Cloudflare · DoH</option>
+                <option value="cloudflare-dot">Cloudflare · DoT</option>
+                <option value="google-doh">Google · DoH</option>
+                <option value="google-dot">Google · DoT</option>
+              </select>
+            </label>
+            {g.resolver && <small>{t(
+              "Для локального DNS Veyra после перезапуска. Действует на всю сеть. Списки устройств, интерфейсов, GeoSite и IP пропускаются.",
+              "For Veyra local DNS after restart. Network-wide. Device, interface, GeoSite and IP rules are skipped.",
+            )}</small>}
             {g.strategy === "leastLoad" && (
               <small>
                 {t(

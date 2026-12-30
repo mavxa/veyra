@@ -77,6 +77,7 @@ done
 # One rollback point across repeated LuCI saves. Never overwrite external edits.
 cat >"$d/veyra" <<'STUB'
 #!/bin/sh
+if [ "$1" = dns-upstreams ]; then echo "$2"; exit; fi
 [ "$1" = recover ]
 STUB
 chmod +x "$d/veyra"
@@ -108,6 +109,8 @@ grep -Fxq 'set veyra.main.usage_usb=1' "$UCI_BATCH"
 grep -Fxq 'set veyra.main.resolver=cloudflare-doh' "$UCI_BATCH"
 printf '%s\n' '#!/bin/sh' 'echo "$@"' >"$d/dnsproxy"
 chmod +x "$d/dnsproxy"
-sh packages/resolver cloudflare-doh | grep -Fxq -- '-l 127.0.0.1 -p 10553 -u https://cloudflare-dns.com/dns-query -b 1.1.1.1:53 --cache --cache-size=1048576'
-sh packages/resolver google-dot | grep -Fq -- '-u tls://dns.google -b 8.8.8.8:53'
+sh packages/resolver cloudflare-doh | grep -Fxq -- "-l 127.0.0.1 -p 10553 -u $d/upstreams.txt -b 1.1.1.1:53 --cache --cache-size=1048576"
+grep -Fxq cloudflare-doh "$d/upstreams.txt"
+sh packages/resolver google-dot | grep -Fq -- "-u $d/upstreams.txt -b 8.8.8.8:53"
+grep -Fxq google-dot "$d/upstreams.txt"
 if sh packages/resolver arbitrary; then exit 1; fi

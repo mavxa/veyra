@@ -1,13 +1,14 @@
 #!/bin/sh
 # A loopback-only upstream. Never replace the router's DNS configuration.
 set -eu
+umask 077
 case "$1" in
- cloudflare-doh|cloudflare-dot) host=cloudflare-dns.com; bootstrap=1.1.1.1;;
- google-doh|google-dot) host=dns.google; bootstrap=8.8.8.8;;
+ cloudflare-doh|cloudflare-dot) bootstrap=1.1.1.1;;
+ google-doh|google-dot) bootstrap=8.8.8.8;;
  *) exit 2;;
 esac
-case "$1" in
- *-dot) upstream=tls://$host;;
- *-doh) upstream=https://$host/dns-query;;
-esac
-exec dnsproxy -l 127.0.0.1 -p 10553 -u "$upstream" -b "$bootstrap:53" --cache --cache-size=1048576
+run=${VEYRA_RUN:-/var/run/veyra}
+mkdir -p "$run"
+veyra dns-upstreams "$1" >"$run/upstreams.tmp"
+mv "$run/upstreams.tmp" "$run/upstreams.txt"
+exec dnsproxy -l 127.0.0.1 -p 10553 -u "$run/upstreams.txt" -b "$bootstrap:53" --cache --cache-size=1048576

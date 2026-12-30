@@ -651,6 +651,24 @@ fn main() {
     if action == "due" && Path::new("/etc/veyra-geo/daily").exists() {
         let _ = Command::new(GEO).arg("due").output();
     }
+    if action == "dns-upstreams" {
+        let path = PathBuf::from(env::var_os("VEYRA_DIR").unwrap_or_else(|| "/etc/veyra".into()))
+            .join("catalog.json");
+        let routes = match File::open(path) {
+            Ok(f) => read(f)
+                .ok()
+                .and_then(|b| serde_json::from_slice::<Catalog>(&b).ok())
+                .map(|c| c.routes),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(engine::Routes::default()),
+            _ => None,
+        };
+        let profile = env::args().nth(2).unwrap_or_default();
+        match routes.and_then(|r| r.dns_upstreams(&profile).ok()) {
+            Some(text) => print!("{text}"),
+            None => std::process::exit(1),
+        }
+        return;
+    }
     if action == "watch" {
         detect::watch(&PathBuf::from(
             env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()),
