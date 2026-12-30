@@ -165,7 +165,11 @@ fn precedence() {
 
 // Query only the matching balancer, never the entire pool on dashboard polls.
 pub fn live(cfg: &V, input: &V) -> Result<V> {
-    Ok(resolve_group(cfg, inspect(cfg, input)?))
+    let mut result = resolve_group(cfg, inspect(cfg, input)?);
+    if let Some(ids) = result.get_mut("candidates").and_then(V::as_array_mut) {
+        ids.truncate(5);
+    }
+    Ok(result)
 }
 
 pub fn resolve_group(cfg: &V, mut result: V) -> V {
@@ -206,7 +210,7 @@ pub fn resolve_group(cfg: &V, mut result: V) -> V {
         };
         if !nodes.is_empty() {
             result["count"] = json!(nodes.len());
-            result["candidates"] = json!(&nodes[..nodes.len().min(5)]);
+            result["candidates"] = json!(nodes);
             break;
         }
         tag = group["fallbackTag"].as_str().unwrap_or_default().to_owned();

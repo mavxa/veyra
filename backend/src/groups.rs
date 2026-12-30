@@ -12,14 +12,21 @@ fn decision(result: &V) -> Option<V> {
                 .filter_map(V::as_str)
                 .collect();
             ids.sort_unstable();
-            (
-                if result["reserve"] == true {
-                    "reserve"
-                } else {
-                    "primary"
-                },
-                json!(ids),
-            )
+            let state = if result["reserve"] == true {
+                "reserve"
+            } else {
+                "primary"
+            };
+            if ids.len() > 5 {
+                use base64::{Engine, engine::general_purpose::STANDARD};
+                use sha2::{Digest, Sha256};
+                // Compare the full set while keeping the event preview bounded.
+                let digest = STANDARD.encode(Sha256::digest(ids.join(",")));
+                return Some(
+                    json!({"state":state,"ids":&ids[..5],"count":ids.len(),"digest":digest}),
+                );
+            }
+            (state, json!(ids))
         }
     };
     Some(json!({"state":state,"ids":ids}))
@@ -93,4 +100,15 @@ fn unknown_is_not_an_outage() {
         decision(&json!({"candidates":["a","b"]})),
         decision(&json!({"candidates":["b","a"]}))
     );
+}
+
+#[test]
+fn compare_all_candidates_before_limiting_the_preview() {
+    let event = |ids: [&str; 6]| decision(&json!({"candidates":ids,"reserve":true})).unwrap();
+    let original = event(["a", "b", "c", "d", "e", "f"]);
+    assert_eq!(original["ids"].as_array().unwrap().len(), 5);
+    assert_eq!(original["count"], 6);
+    assert_eq!(original["state"], "reserve");
+    assert_eq!(original, event(["f", "b", "c", "d", "e", "a"]));
+    assert_ne!(original, event(["a", "b", "c", "d", "e", "g"]));
 }

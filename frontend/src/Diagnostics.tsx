@@ -12,7 +12,7 @@ type Report = {
   groupEvents?: {
     time: number;
     group: string;
-    decision: { state: "primary" | "reserve" | "block" | "direct"; ids: string[] };
+    decision: { state: "primary" | "reserve" | "block" | "direct"; ids: string[]; count?: number };
   }[];
   ram?: string;
   load?: string;
@@ -235,6 +235,9 @@ export function Diagnostics({
                   group,
                   destinations[decision.state],
                   decision.ids.map(label).join(", "),
+                  decision.count && decision.count > decision.ids.length
+                    ? "+" + (decision.count - decision.ids.length)
+                    : "",
                 ].filter(Boolean).join(" · "),
               )
               .join("\n") || t("Нет событий", "No events")}
