@@ -309,8 +309,8 @@ export function Routes({
           <h2>Auto Detect · {detected.length}/{detectLimit}</h2>
           <p>
             {t(
-              "Временные правила действуют только для точного имени. В черновике правило охватит и поддомены. Проверьте изменения и примените маршруты.",
-              "Temporary rules match the exact host. Draft rules also cover subdomains. Review and apply routes to activate them.",
+              "После проверки связи список сохраняется на роутере. Правила действуют только для точных имён. Перенос в черновик охватит и поддомены.",
+              "Saved on the router after connectivity checks. Rules match exact hosts. Draft rules also cover subdomains.",
             )}
           </p>
           <button onClick={refreshDetected}>
@@ -362,7 +362,7 @@ export function Routes({
                 aria-label={t("Убрать ", "Remove ") + host}
                 onClick={() => forgetDetected(host)}
               >
-                {t("Убрать временное", "Remove temporary rule")}
+                {t("Удалить из Auto Detect", "Remove from Auto Detect")}
               </button>
             </div>
           ))}
