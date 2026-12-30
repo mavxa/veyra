@@ -19,7 +19,7 @@ if [ "$1" = metrics ]; then
  selection=null
  if [ -n "$active" ] && [ -s /var/run/veyra/selection.json ];then
   selection=$(jq -c --arg pid "$(cat /var/run/veyra/pid)" --arg id "${active#node-}" '
-   if .pid==$pid and .id==$id and now-.time<900 then {why,pending,threshold} else null end
+   if .pid==$pid and .id==$id and now-.time<900 then {why,pending,threshold,score,other} else null end
   ' /var/run/veyra/selection.json) || selection=null
  fi
  echo "$metrics" | jq --argjson selection "${selection:-null}" --argjson pool "$pool" --argjson boot "$boot" --arg id "${active#node-}" '.+{selection:$selection,autoPool:$pool,boot:$boot,activeId:($id|if length==24 then . else null end)}'

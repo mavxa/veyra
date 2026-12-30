@@ -54,9 +54,9 @@ echo 'b 1' >"$dir/choice"
 sleep(){
  if [ "$1" = 10 ] && [ -s calls ];then
   if [ "$(wc -l <calls)" = 2 ];then exit 0;fi
-  jq -e '.why=="confirm" and .pending=="a" and .id=="b"' selection.json >/dev/null
+  jq -e '.why=="confirm" and .pending=="a" and .id=="b" and .score==200 and .other.score==10' selection.json >/dev/null
  fi
 }
 (run 1)
 grep -q '^a ' "$dir/choice"
-jq -e '.why=="score" and .id=="a"' "$dir/selection.json" >/dev/null
+jq -e '.why=="score" and .id=="a" and .score==10 and .other.id=="b"' "$dir/selection.json" >/dev/null

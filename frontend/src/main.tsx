@@ -69,6 +69,8 @@ declare global {
       selection?: {
         why: "best" | "margin" | "confirm" | "hold" | "initial" | "score" | "failed";
         pending?: string;
+        score?: number;
+        other?: { id: string; score: number } | null;
         threshold: number;
       } | null;
       activeId?: string | null;
@@ -675,8 +677,9 @@ function App() {
   }
   const automatic = (metrics?.autoPool ?? 0) > 1;
   const decision = automatic && metrics?.running ? metrics.selection : null;
-  const challenger = decision?.pending
-    ? data.nodes.find((node) => node.id === decision.pending)?.name
+  const rival = decision?.other?.id ?? decision?.pending;
+  const challenger = rival
+    ? data.nodes.find((node) => node.id === rival)?.name
     : null;
   const explanation = decision && {
     initial: t("Первый выбор по результатам проверки", "Initial pick after probing"),
@@ -987,7 +990,13 @@ function App() {
                           : t("Режим неизвестен", "Unknown mode")}
                 </span>
                 {explanation && (
-                  <span>{explanation}{challenger && ` · ${challenger}`}</span>
+                  <span>{explanation}</span>
+                )}
+                {typeof decision?.score === "number" && (
+                  <span>
+                    {t("Оценка (меньше лучше)", "Score (lower is better)")} · {decision.score.toFixed(2)}
+                    {challenger && decision.other && ` · ${challenger} — ${decision.other.score.toFixed(2)}`}
+                  </span>
                 )}
               </div>
               {metrics?.running && (

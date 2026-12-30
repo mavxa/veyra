@@ -118,7 +118,7 @@ try {
         window.veyraMetrics = async () => ({
           running,
           boot: false,
-          selection: {why: "confirm", threshold: 15},
+          selection: {why: "confirm", threshold: 15, score: 61.08, other: {id: "b", score: 45.89}},
           autoPool: running ? (activeId ? 1 : 2) : null,
           activeId: running ? activeId : null,
           sockets: 18,
@@ -640,6 +640,7 @@ try {
       await page.reload();
       await button("Servers").waitFor();
       await page.getByText("Awaiting second check", {exact:false}).waitFor();
+      await page.getByText("Score (lower is better) · 61.08").waitFor();
       await page.getByText("172 ms").first().waitFor();
       assert.equal(
         await page.getByLabel("Sort", { exact: true }).inputValue(),
