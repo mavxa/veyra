@@ -48,7 +48,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 
 ## v0.7.0 — Connections and subscriptions
 - [ ] Add external SOCKS5 and HTTP proxies, extend Shadowsocks, Hysteria2, XHTTP and chain support.
-- [ ] Evaluate PhobosWG, PhobosS5 and OpenWrt tunnel adapters.
+- [x] Evaluate PhobosWG, PhobosS5 and OpenWrt tunnel adapters. See README for device and local proxy boundaries.
 - [ ] Expose advanced transport options, mux, TLS fingerprints, fragmentation and noise controls where supported.
 - [x] Add per-feed User-Agent and HWID, QR import, backups and preview of additions, changes and removals.
 - [x] Preserve favorites across credential rotation and recover missing stars from the previous snapshot.

@@ -249,3 +249,13 @@ Settings → Router limits controls list count (1–256), total manual and list 
 Diagnostics shows the last 64 observed changes in named leastPing and leastLoad groups. Xray checks candidates independently. The monitor polls the loopback API every 30 seconds, retains group names and candidate IDs in RAM and distinguishes primary, reserve, block and direct outcomes. It does not record flow destinations. Missing API data is not treated as an outage. Fast changes between polls may be missed. Random and roundRobin do not expose reliable selected candidates through this API and are omitted.
 
 After upgrading, the next service restart starts the new monitor and updates the Auto Detect observer. Schedule the restart when losing existing proxy connections is acceptable.
+
+### Phobos and OpenWrt adapters
+
+Veyra consumes an existing adapter. It does not execute installation links from feeds.
+
+- [PhobosWG](https://github.com/Ground-Zerro/Phobos/blob/main/src/server/phobos/templates/router-configure-wireguard-openwrt.sh) uses a WireGuard device with automatic allowed-IP routes disabled. Verify the device route and return path first, then select the actual kernel device as a list destination. Leave the router default route intact.
+- [Phobos SOCKS5](https://github.com/Ground-Zerro/Phobos/blob/main/src/server/phobos/templates/router-configure-socks5-openwrt.sh) requires its own transport process. Use its loopback upstream listener as a manual authenticated SOCKS5 node. The remote masked port and the local transparent redsocks port are unsuitable. Avoid running the transparent redirect alongside Veyra as both may intercept the same traffic and use port 12345.
+- For other netifd tunnels use the same device binding. For local proxies use a manual SOCKS5 or HTTP entry. Keep credentials out of shared lists. HTTP CONNECT covers TCP only.
+
+The adapter boundary is tested by scripts/netns.sh (separate egress device) and scripts/loopback.py (authenticated SOCKS5 and HTTP). These tests do not exercise a remote Phobos deployment. No bundled transport daemon or service installer is planned.
