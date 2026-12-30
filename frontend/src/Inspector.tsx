@@ -23,6 +23,7 @@ const resolvers: Record<string, string> = {
   "google-dot": "Google · DoT",
 };
 export type Inspection = {
+  observed?: {id: number; age: number; network: string; port: number; tag: string}[];
   dnsError?: string;
   dnsMs?: number;
   addresses?: Address[];
@@ -113,6 +114,12 @@ export function Inspector({
     );
     return () => clearTimeout(timer);
   }, [answers]);
+  const endpoint = (tag: string) => {
+    if (tag === "direct") return t("Напрямую", "Direct");
+    if (tag === "block") return t("Блокировка", "Blocked");
+    if (tag.startsWith("iface-")) return t("Интерфейс", "Interface") + " · " + tag.slice(6);
+    return nodes.find((n) => "node-" + n.id === tag)?.name ?? t("Вне каталога", "Outside catalog");
+  };
   const describe = (m: Match, live: boolean) => {
     const tag = m.resolved ?? m.tag;
     const pool = m.candidates?.map(
@@ -121,17 +128,10 @@ export function Inspector({
         t("Вне каталога", "Outside catalog"),
     );
     let via = t("Прокси", "Proxy");
-    if (tag === "direct") via = t("Напрямую", "Direct");
-    else if (tag === "block") via = t("Блокировка", "Blocked");
-    else if (tag === "auto")
-      via =
-        t("Автовыбор", "Automatic") + (live && active ? " · " + active : "");
-    else if (tag.startsWith("iface-"))
-      via = t("Интерфейс", "Interface") + " · " + tag.slice(6);
-    else if (tag.startsWith("node-"))
-      via =
-        nodes.find((n) => "node-" + n.id === tag)?.name ??
-        t("Вне каталога", "Outside catalog");
+    if (tag === "auto")
+      via = t("Автовыбор", "Automatic") + (live && active ? " · " + active : "");
+    else if (tag === "direct" || tag === "block" || tag.startsWith("iface-") || tag.startsWith("node-"))
+      via = endpoint(tag);
     else if (pool?.length) {
       const extra = (m.count ?? 0) - pool.length;
       via = pool.join(", ") + (extra > 0 ? " +" + extra : "");
@@ -377,6 +377,23 @@ export function Inspector({
           {decision(result.saved, false)}
           <b>{t("Запущено", "Running")}</b>
           {result.active ? decision(result.active, true) : "—"}
+          {result.observed && (
+            <>
+              <b>{t("Решения Xray за минуту", "Xray decisions in the last minute")}</b>
+              <small>
+                {t(
+                  "До 8 совпадений по адресу для всех устройств на момент проверки. Выбор выхода не подтверждает доставку.",
+                  "Up to 8 matching decisions across devices at check time. A chosen outbound does not confirm delivery.",
+                )}
+              </small>
+              {!result.observed.length && t("Совпадений нет", "No matches")}
+              {result.observed.map((event, index) => (
+                <span key={index}>
+                  #{event.id} · {event.age}{t(" с назад", "s ago")} · {event.network}/{event.port} → {endpoint(event.tag)}
+                </span>
+              ))}
+            </>
+          )}
           {result.aliases !== undefined && (
             <>
               <b>

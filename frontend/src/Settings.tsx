@@ -28,6 +28,7 @@ type Options = {
   auto_lists?: boolean;
   probe_new?: boolean;
   usage?: boolean;
+  trace?: boolean;
   hybrid?: boolean;
   fail_closed?: boolean;
   detect?: boolean;
@@ -162,6 +163,13 @@ export function Settings({
             ),
           ],
           [
+            "trace",
+            t(
+              "Показывать недавние решения Xray в инспекторе (нужен перезапуск)",
+              "Show recent Xray decisions in the inspector (restart required)",
+            ),
+          ],
+          [
             "usage",
             t(
               "Статистика трафика в ОЗУ до 7 дней (нужен перезапуск)",
@@ -234,6 +242,7 @@ export function Settings({
               (key === "stable" && mode === "prefer" && options.stable) ||
               (key !== "probe_new" &&
                 key !== "usage" &&
+                key !== "trace" &&
                 key !== "lan" &&
                 key !== "stable" &&
                 !options.lan)
@@ -409,6 +418,14 @@ export function Settings({
             onChange={(e) => set({ ...options, [key]: e.target.value === "" ? "" : Number(e.target.value) })} />
         </label>
       ))}
+      {options.trace && (
+        <small>
+          {t(
+            "Администратор сможет проверить по домену или IP, какой выход выбрал Xray за последнюю минуту. В памяти хранятся хеши адресов и до 256 решений. Auto Detect включается отдельно.",
+            "An administrator can look up the last minute of Xray decisions by domain or IP. Memory holds destination hashes and up to 256 decisions. Auto Detect is independent.",
+          )}
+        </small>
+      )}
       {options.detect && (
         <span>
           {t(

@@ -11,7 +11,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Configure named group fail-open or block, Xray check interval, stable pool sweep pause, request timeout and hold time.
 - [x] Compare saved and running Xray rules for domains, IPs and source devices.
 - [x] Inspect current leastPing and leastLoad group candidates and reserve decisions on demand.
-- [ ] Inspect actual egress interface and per-connection server.
+- [ ] Inspect actual egress interface and per-connection server. Optional Xray decision history now identifies selected nodes and interface bindings per connection. Kernel egress confirmation remains open.
 - [x] Show later matching rules shadowed by a higher-priority rule for an inspected target.
 - [x] Audit enabled lists and manual entries for overlaps, duplicates and device contradictions before saving.
 - [x] Reorder groups in both directions while keeping server searches attached.

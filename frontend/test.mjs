@@ -563,6 +563,7 @@ try {
             const node = (await request("list", {})).nodes.find(
               (n) => n.name === "FR Paris",
             );
+            result.observed = [{id: 42, age: 2, network: "TCP", port: 443, tag: "node-" + node.id}];
             result.active = {
               ...result.saved,
               shadowed: [],
@@ -578,6 +579,7 @@ try {
       await button("Проверить маршрут").click();
       await page.locator("output", { hasText: "Media" }).waitFor();
       await page.locator("output", { hasText: "Резерв · FR Paris" }).waitFor();
+      await page.getByText("TCP/443 → FR Paris", {exact:false}).waitFor();
       await page.getByText("Перекрытые правила", { exact: false }).click();
       await page
         .locator("output details div", { hasText: "cdn.example.org" })

@@ -153,11 +153,17 @@ The audit flags devices in both direct and proxy lists. It compares source addre
 
 Use Routing to search, edit or disable an uploaded list. Disabling a list preserves its contents and group assignment. Manual duplicates remain effective. Importing Podkop again replaces same-name list contents and preserves the disabled flag, interface binding and list order.
 
+### Recent Xray decisions
+
+Enable **Show recent Xray decisions in the inspector** in Settings and restart. In Diagnostics, check the exact domain or IP using **Check route**. The rule simulation remains separate from the last eight matching Xray decisions in the previous minute. Recheck to refresh. The snapshot covers all clients, including local SOCKS connections. The device field scopes the simulation only.
+
+The optional reader consumes Xray info output through a private pipe independently of Auto Detect. It holds at most 256 records in memory, keyed by randomized destination hashes. A private Unix socket serves exact matches. No raw lines, paths or client addresses are saved by this feature. A LuCI administrator can still check for a known destination. Traffic bypassing Xray is invisible. A selected server or bound interface does not establish that the connection succeeded or identify the physical WAN carrying the tunnel.
+
 ### Interface routing
 
 In Routing, expand an uploaded list and choose a Linux network device under List destination. Assign either a server group or an interface. The selector excludes loopback and the configured LAN device. Choose an existing routed device such as a configured WireGuard tunnel. Veyra does not create interfaces, routes, firewall permissions or DNS policies. Selecting a physical WAN sends matching connections outside the proxy. The router must already have working routes for that device and accept replies on it.
 
-Use Move up/down to resolve overlapping interface lists. Pins override server groups only. The inspector reports the configured binding, not observed packets. Missing devices retain their assignment. During active interception, a failed bind does not select another proxy. If the LAN guard disables interception, ordinary system routing applies. Test in isolation with `bash scripts/netns.sh` after a debug build and with Xray on PATH.
+Use Move up/down to resolve overlapping interface lists. Pins override server groups only. The rule simulation reports the configured binding. Recent Xray decisions can also show which bound outbound was chosen. Missing devices retain their assignment. During active interception, a failed bind does not select another proxy. If the LAN guard disables interception, ordinary system routing applies. Test in isolation with `bash scripts/netns.sh` after a debug build and with Xray on PATH.
 
 ## ARM64 rollback checks
 
