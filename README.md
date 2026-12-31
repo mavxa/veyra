@@ -1,8 +1,9 @@
 # Veyra
 
-[HydraRoute comparison](HYDRAROUTE.md) · [Roadmap](ROADMAP.md) · [Milestones and tasks](https://github.com/mavxa/veyra/issues)
+[HydraRoute comparison](HYDRAROUTE.md) · [Roadmap](ROADMAP.md) · [Release notes and checksums](CHANGELOG.md) · [Milestones and tasks](https://github.com/mavxa/veyra/issues)
+
 Private OpenWrt proxy manager. Rust CLI, Xray-core, React and LuCI. MIT.
-Pre-alpha for isolated testing. No Podkop dependency.
+Alpha preview for isolated testing. No Podkop dependency.
 
 ## Scope
 
@@ -209,6 +210,8 @@ On an OpenWrt aarch64_cortex-a53 router with Veyra installed, run `sh scripts/ar
 For a real downgrade, keep one trusted pair in a private directory with `rollback.sh` and `packages.sha` containing only their two SHA256SUMS lines. Run `sh rollback.sh --check` there first. It verifies both files and checks the current catalog with the target binary. In particular, r43 rejects 129 lists allowed by r44. Preserve the current catalog and review any incompatible rules before proceeding. Running without `--check` repeats validation and installs the pair, preserving an optional `network.local` override. It does not restore an older catalog or restart Xray.
 
 ## Preview packages
+
+Get the [r79 preview artifact](https://github.com/mavxa/veyra/actions/runs/52989116243) and check the [package hashes and upgrade notes](CHANGELOG.md) before installing.
 
 CI produces the core APK for x86_64 or aarch64_cortex-a53 and a noarch LuCI APK. Download both matching packages and SHA256SUMS from the same trusted Actions run. Compare the hashes of both downloaded files with that manifest. A checksum detects corruption, it does not authenticate a publisher. The packages are unsigned. On an isolated OpenWrt 25.12.2 test router with Xray 26.11.9 or newer, place only the matching pair in an empty directory and run:
 

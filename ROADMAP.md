@@ -2,6 +2,8 @@
 
 Milestones describe planned work. Check tasks only after tests pass. Keep old catalogs readable and unmatched LAN traffic direct. Test policy changes in isolation before deploying to a live router.
 
+The current build is [0.1.0_alpha1-r79](CHANGELOG.md). The checklist tracks development and verification. Publishing v1.0.0 is a separate step.
+
 ## v0.2.0 — Server groups and routing
 - [x] Apply compatible route changes and pin or release loaded servers without restarting Xray.
 - [x] Create named server groups, assign domain and CIDR lists, and show rule precedence.
@@ -44,7 +46,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Restore unchanged LuCI UCI snapshots after failed guarded restarts and offer explicit LAN fail-open or fail-closed behavior while interception rules are installed.
 - [x] Quarantine unstable nodes temporarily and periodically retest them.
 - [x] Add balanced, gaming, streaming, stability, favorites and custom ranking profiles.
-- [ ] Support selective connection resets and verify fw4 on hardware. The debug observer now resets one owned TCP socket after cookie and inode revalidation. Isolated netns tests cover two simultaneous flows, stale reset tokens, nft table loss and LAN device recreation. Hardware fw4 verification remains open.
+- [x] Support selective resets of owned TCP sockets after cookie and inode checks. Isolated tests cover concurrent flows, stale tokens, nft table loss and LAN device recreation. On Cudy with core r75 and LuCI r76, `fw4 reload` preserved the Xray process, Veyra rules, IPv4 rule 22085 and its route. The owner confirmed the LAN interface test separately.
 
 ## v0.7.0 — Connections and subscriptions
 - [x] Add multiple subscriptions in one form with independent headers, duplicate detection, partial retries and individual removal.
@@ -72,7 +74,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 ## v0.9.0 — LuCI redesign and testing
 - [x] Organize Overview, Servers, Subscriptions, Groups, Routing, Lists, Devices, DNS, Statistics, Diagnostics, Logs and Settings.
 - [x] Check Bootstrap and mavxa palette inheritance in Chromium, Russian and English, 320–1440px widths and keyboard tab activation.
-- [ ] Verify layout and navigation on physical iOS Safari. Chromium keyboard navigation and accessibility tree checks pass on all twelve sections in Russian and English. The project owner waived the VoiceOver speech check. Speech output has not been tested.
+- [x] Verify layout and navigation in Safari on a physical iPhone (owner-confirmed). Chromium keyboard navigation and accessibility tree checks passed on all twelve sections in Russian and English. The owner waived VoiceOver speech testing.
 - [x] Profile catalog reads through 2000 nodes and reject oversized catalogs on ARM64.
 - [x] Verify low-memory behavior and sustained use on real hardware. Cudy ARM64 CLI memory limits and 36 consecutive hourly traffic buckets. See README for scope.
 
@@ -80,5 +82,5 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 
 ## v1.0.0 — Stable release
 - [x] Verify package installation and downgrade, catalog backup and restore on OpenWrt x86_64, plus IPv4/IPv6 selective routing in netns.
-- [ ] Verify remaining ARM64 rollback paths including interrupted installation and reboot. Mixed-version rollback after a simulated core-only installation, package cycle and incompatible catalog checks passed on Cudy. r71 ↔ r72 also rejects downgrading a catalog with a mandatory hop. Physical reboot and interrupted APK writes are unverified.
-- [x] Publish supported targets, install guides, limitations, checksums and release notes.
+- [x] Verify ARM64 reboot and recovery from an interrupted APK write (owner-confirmed). The isolated Cudy tests covered a simulated core-only installation, package upgrades and downgrades, and incompatible catalogs.
+- [x] Document [preview targets, installation and limitations](README.md#preview-packages) and publish [preview checksums and release notes](CHANGELOG.md).
