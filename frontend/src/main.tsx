@@ -857,6 +857,7 @@ function App() {
     .filter((g) => g.rows.length);
   const targets = visible.filter((n) => n.enabled).map((n) => n.id);
   const peak = Math.max(1, ...rates);
+  const controlsDisabled = busy || !request || metrics?.startup === "checking";
   const lan: Record<string, string> = {
     active: t("включён", "active"),
     expired: t("таймаут", "expired"),
@@ -997,7 +998,6 @@ function App() {
               {t("Применить и перезапустить", "Apply and restart")}
             </button>
           )}
-          {page === 6 && <HolidayButton on={holiday} toggle={() => setHoliday(!holiday)} />}
         </div>
         {!request && (
           <p>
@@ -1036,27 +1036,32 @@ function App() {
             "UCI rollback skipped. Review the current settings before restarting.",
           )}</p>
         )}
-        <fieldset
-          disabled={busy || !request || metrics?.startup === "checking"}
-        >
+        {page === 6 && (
+          <Connection metrics={metrics} canStart={!!data.outbounds}
+            disabled={controlsDisabled}
+            toggle={() => control(!!metrics?.running)}
+            server={active && <ServerName node={active} />}
+            detail={active && [label(active.source), active.protocol.toUpperCase(), active.transport.toUpperCase()].join(" · ")}
+          >
+            <div className="connectionActions">
+              <fieldset disabled={controlsDisabled}>
+                <QuickImport names={feedNames} submit={async (action, args) => {
+                  note("");
+                  const error = await addSource(action, args);
+                  if (!error) note(metrics?.running
+                    ? t("Источник добавлен. Примените каталог, чтобы использовать новые серверы.", "Source added. Apply the catalog to use the new servers.")
+                    : t("Источник добавлен.", "Source added."));
+                  return error;
+                }} />
+              </fieldset>
+              <HolidayButton on={holiday} toggle={() => setHoliday(!holiday)} />
+            </div>
+          </Connection>
+        )}
+        <fieldset disabled={controlsDisabled}>
           {page === 0 || page === 6 ? (
             <>
-              {page === 6 ? (
-                <Connection metrics={metrics} canStart={!!data.outbounds}
-                  toggle={() => control(!!metrics?.running)}
-                  server={active && <ServerName node={active} />}
-                  detail={active && [label(active.source), active.protocol.toUpperCase(), active.transport.toUpperCase()].join(" · ")}
-                >
-                  <QuickImport names={feedNames} submit={async (action, args) => {
-                    note("");
-                    const error = await addSource(action, args);
-                    if (!error) note(metrics?.running
-                      ? t("Источник добавлен. Примените каталог, чтобы использовать новые серверы.", "Source added. Apply the catalog to use the new servers.")
-                      : t("Источник добавлен.", "Source added."));
-                    return error;
-                  }} />
-                </Connection>
-              ) : <div className="live">
+              {page === 0 && <div className="live">
                 <div>
                   <small>
                     {t("Текущий сервер Xray", "Current Xray server")}

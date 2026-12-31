@@ -1263,7 +1263,15 @@
 #veyra .connection[data-on="true"] #veyra-state {
   color: var(--accent);
 }
-#veyra .quickImport {
+#veyra .connectionActions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  gap: 8px;
+}
+#veyra .connectionActions fieldset {
   width: min(100%, 520px);
 }
 @container (max-width: 540px) {

@@ -48,13 +48,14 @@ function Timer({ metrics }: { metrics?: Sample }) {
 type Props = {
   metrics?: Sample;
   canStart: boolean;
+  disabled: boolean;
   toggle: () => void;
   server?: ReactNode;
   detail?: string;
   children: ReactNode;
 };
 
-export function Connection({ metrics, canStart, toggle, server, detail, children }: Props) {
+export function Connection({ metrics, canStart, disabled, toggle, server, detail, children }: Props) {
   const on = metrics?.running;
   const checking = metrics?.startup === "checking";
   const status = !metrics ? t("Нет данных", "No data")
@@ -78,7 +79,7 @@ export function Connection({ metrics, canStart, toggle, server, detail, children
     </div>
     <button type="button" className="connectPower" title={toggleLabel} aria-label={toggleLabel}
       aria-describedby="veyra-state" onClick={toggle}
-      disabled={!metrics || checking || (on ? !window.veyra_stop : !canStart || !window.veyraApply)}>
+      disabled={disabled || !metrics || (on ? !window.veyra_stop : !canStart || !window.veyraApply)}>
       <svg viewBox="0 0 48 48" aria-hidden="true">
         <path d="M24 5v18M13 11a17 17 0 1 0 22 0" />
       </svg>

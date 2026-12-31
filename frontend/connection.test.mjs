@@ -58,10 +58,21 @@ try {
     assert.equal(await holiday.getAttribute("aria-pressed"), "false");
     await holiday.click();
     await page.locator("#veyra-holidays .garland").waitFor();
-    assert(await holiday.evaluate(el => {
-      const gap = el.parentElement.getBoundingClientRect().right - el.getBoundingClientRect().right;
-      return Math.abs(gap) < 4 && getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)";
-    }));
+    for (const width of [320, 390, 640, 680, 681, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      assert(await holiday.evaluate(el => {
+        const card = el.closest(".connection");
+        const { right, bottom } = card.getBoundingClientRect();
+        const tree = el.getBoundingClientRect();
+        const actions = card.querySelector(".quickImport").getBoundingClientRect();
+        return right - tree.right >= 0 && right - tree.right <= 26 &&
+          bottom - tree.bottom >= 0 && bottom - tree.bottom <= 22 &&
+          actions.right + 6 <= tree.left &&
+          Math.abs(actions.top + actions.height / 2 - tree.top - tree.height / 2) < 1 &&
+          getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)";
+      }), `Holiday button placement at ${width}px`);
+    }
+    await page.setViewportSize({ width, height: 900 });
     assert(await page.locator(".holiday img").evaluate(el => el.naturalWidth > 0));
     assert.equal(await page.locator("#veyra-holidays").evaluate(el => getComputedStyle(el).pointerEvents), "none");
     await page.reload();

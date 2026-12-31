@@ -61,13 +61,15 @@ try {
     await press("Tab");
     await focused(reload);
     await press("Tab");
-    await focused(main.locator(".holiday"));
-    await press("Tab");
     await focused(main.getByRole("button", { name: ru ? "Добавить" : "Add", exact: true }));
     await press("Enter");
     await focused(page.locator("#quick-input"));
     await press("Escape");
     await focused(main.getByRole("button", { name: ru ? "Добавить" : "Add", exact: true }));
+    await press("Tab");
+    await focused(main.getByRole("button", { name: ru ? "Вставить" : "Paste", exact: true }));
+    await press("Tab");
+    await focused(main.locator(".connection .holiday"));
     await nav.getByRole("button", { name: ru ? "Серверы" : "Servers" }).press("Enter");
     await skip.press("Enter");
     await focused(main);

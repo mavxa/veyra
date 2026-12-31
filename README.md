@@ -261,7 +261,7 @@ This is a reachability heuristic. Geographic restrictions, congestion and server
 
 ### Overview
 
-Overview shows the six most recent connection changes, Auto Detect updates and current startup rollback from the router's runtime files. Times use the browser's time zone. A single missed watchdog probe does not count as an outage. Servers shows the loaded pool, pending changes and ranking details. The tree next to the Overview controls toggles holiday decorations for this browser. Reduced motion keeps the lights steady and disables falling snow.
+Overview shows the six most recent connection changes, Auto Detect updates and current startup rollback from the router's runtime files. Times use the browser's time zone. A single missed watchdog probe does not count as an outage. Servers shows the loaded pool, pending changes and ranking details. The tree in the bottom-right corner of the connection card toggles holiday decorations for this browser. Reduced motion keeps the lights steady and disables falling snow.
 
 ### Guarded restarts
 
