@@ -24,8 +24,31 @@ echo ready >"$VEYRA_RUN/ready"
 read -r tick <"$VEYRA_RUN/tick"
 CLOCK
 chmod +x "$VEYRA_RUN/sleep"
+# Exercise the real guard and nft rules. Model guard-result exhausting its
+# lock retries immediately so this test can drive the timeout deterministically.
+export VEYRA_DIR="$VEYRA_RUN"
+ln -s "$PWD/packages/network" "$VEYRA_RUN/network"
+sed 's|/usr/bin/veyra guard-result|"$VEYRA_RUN/veyra" guard-result|' packages/guard >"$VEYRA_RUN/guard"
+cat >"$VEYRA_RUN/veyra" <<'CLI'
+#!/bin/sh
+set -eu
+[ "$1" = guard-result ]
+cd "$VEYRA_RUN"
+input=$(cat)
+token=$(cat routing.pending)
+case "$input" in
+ "{\"token\":\"$token\",\"ok\":false}") result=false;;
+ "{\"token\":\"$token\",\"ok\":true}") result=true;;
+ *) exit 1;;
+esac
+echo "$token $result" >>results
+exec 8<"$VEYRA_DIR"
+flock -n 8 || exit 1
+rm routing.pending
+CLI
+chmod +x "$VEYRA_RUN/guard" "$VEYRA_RUN/veyra"
 exec 3<>"$VEYRA_RUN/ready" 4<>"$VEYRA_RUN/tick"
-packages/guard &
+"$VEYRA_RUN/guard" &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || :; echo stop >&4; wait "$pid" || :; rm -rf "$VEYRA_RUN"' EXIT
 cycle(){ echo go >&4; read -rt 4 <&3; }
@@ -51,14 +74,78 @@ if [ "${CLOSED:-0}" = 1 ];then
  nft delete table inet veyra
  cycle
 fi
+denied(){
+ if [ "${CLOSED:-0}" = 1 ];then
+  test "$(cat "$VEYRA_RUN/health")" = blocked
+  nft list chain inet veyra proxy |grep -q drop
+  if nft list set inet veyra live |grep -q lan0;then exit 1;fi
+ else
+  test "$(cat "$VEYRA_RUN/health")" = bypass
+  if nft list table inet veyra 2>/dev/null;then exit 1;fi
+ fi
+}
+# A subsequent successful HTTPS request cannot confirm a rejected pool,
+# even when the first two attempts to roll it back hit a busy catalog.
+exec 5<"$VEYRA_DIR"
+flock -n 5
+echo 101 >"$VEYRA_RUN/routing.pending"
+touch "$VEYRA_RUN/fail"
+cycle
+cycle
+denied
+rm "$VEYRA_RUN/fail"
+if [ "${CLOSED:-0}" = 1 ];then
+ cycle
+else
+ # The pending rejection must survive a guard respawn.
+ kill "$pid"
+ echo stop >&4
+ wait "$pid"
+ "$VEYRA_RUN/guard" 5<&- &
+ pid=$!
+ read -rt 4 <&3
+fi
+denied
+flock -u 5
+cycle
+test "$(cat "$VEYRA_RUN/results")" = "$(printf '101 false\n101 false\n101 false')"
+test ! -e "$VEYRA_RUN/routing.pending"
+test "$(cat "$VEYRA_RUN/health")" = active
+# Fail network up in open mode and renew in closed mode. Keep existing
+# deny rules installed while the interface is missing.
+flock -n 5
+echo 102 >"$VEYRA_RUN/routing.pending"
+if [ "${CLOSED:-0}" != 1 ];then nft delete table inet veyra;fi
+ip link del lan0
+cycle
+denied
+ip link add lan0 type dummy
+ip link set lan0 up
+ip addr add 10.77.0.1/24 dev lan0
+flock -u 5
+cycle
+test "$(tail -2 "$VEYRA_RUN/results")" = "$(printf '102 false\n102 false')"
+test "$(cat "$VEYRA_RUN/health")" = active
+# If another writer replaces the token while busy, only test the new one.
+flock -n 5
+echo 103 >"$VEYRA_RUN/routing.pending"
+touch "$VEYRA_RUN/fail"
+cycle
+cycle
+denied
+echo 104 >"$VEYRA_RUN/routing.pending"
+rm "$VEYRA_RUN/fail"
+flock -u 5
+cycle
+test "$(tail -2 "$VEYRA_RUN/results")" = "$(printf '103 false\n104 true')"
+test "$(cat "$VEYRA_RUN/health")" = active
+echo 'Guard retried rejected generations after lock contention and respected a new token'
 touch "$VEYRA_RUN/fail"
 cycle
 test "$(cat "$VEYRA_RUN/health")" = checking
 cycle
+denied
 if [ "${CLOSED:-0}" = 1 ];then
- test "$(cat "$VEYRA_RUN/health")" = blocked
- nft list chain inet veyra proxy |grep -q drop
- if nft list set inet veyra live |grep -q lan0;then exit 1;fi
  rm "$VEYRA_RUN/fail"
  cycle
  test "$(cat "$VEYRA_RUN/health")" = active
@@ -66,8 +153,6 @@ if [ "${CLOSED:-0}" = 1 ];then
  echo 'Closed policy blocked traffic and recovered'
  exit
 fi
-test "$(cat "$VEYRA_RUN/health")" = bypass
-if nft list table inet veyra 2>/dev/null;then exit 1;fi
 if ip rule show |grep -q 22085;then exit 1;fi
 echo 'Guard recovered nft and LAN, then released routing after two failed probes'
 LAB

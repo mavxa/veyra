@@ -54,7 +54,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Add per-feed User-Agent and HWID, QR import, backups and preview of additions, changes and removals.
 - [x] Preserve favorites across credential rotation and recover missing stars from the previous snapshot.
 - [x] Opt in to guarded live application of validated scheduled HTTPS lists.
-- [x] Auto-apply verified subscription pool changes without interrupting existing flows. Opt-in scheduled updates keep retired handlers until restart. Isolated LAN tests cover live TCP and UDP across three pools, failed probes, stale checks, opt-out and an interrupted routing update.
+- [x] Auto-apply verified subscription pool changes without interrupting existing flows. Opt-in scheduled updates keep retired handlers until restart. Isolated LAN tests cover live TCP and UDP across three pools, failed probes, stale checks, opt-out, a busy catalog and an interrupted routing update. Separate crash tests verify the pool used by new connections after an Xray respawn.
 - [x] Restore previous live routing on failed guard checks after a hot switch.
 
 ## v0.8.0 — Observability

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Linux, Python 3.12+, cargo build in backend, xray on PATH.
-# POOL_FAILURE=https (default), disabled or interrupted.
+# POOL_FAILURE=https (default), busy, disabled, interrupted, respawn,
+# interrupted-respawn, direct, probe or opt-out.
 # Use private mounts so even absolute OpenWrt paths run the code under test.
 set -euo pipefail
 exec unshare -Urnm -- bash -euo pipefail <<'LAB'
@@ -28,6 +29,7 @@ printf '%s\n' '#!/bin/sh' 'echo ready' 'read -r tick' > /run/clock/sleep
 chmod +x /run/uci /run/clock/sleep
 export VEYRA_DIR=/run/catalog VEYRA_RUN=/var/run/veyra
 export VEYRA_AUTO_POOL=1 VEYRA_LAN=lan0 VEYRA_TPROXY_BIND=10.77.0.1 VEYRA_DNS=0
+export VEYRA_POOL_SESSION=first
 unset VEYRA_TPROXY6
 export SSL_CERT_FILE=/run/cert.pem CURL_CA_BUNDLE=/run/cert.pem
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=feed.test \

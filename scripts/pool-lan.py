@@ -18,7 +18,8 @@ from pathlib import Path
 if os.environ.get("VEYRA_TEST_NS") != os.readlink("/proc/self/ns/net"):
     raise SystemExit("Use bash scripts/pool-lan.sh")
 failure = os.environ.get("POOL_FAILURE", "https")
-assert failure in ("https", "disabled", "interrupted", "direct", "probe", "opt-out")
+assert failure in ("https", "disabled", "interrupted", "direct", "probe", "opt-out",
+                   "busy", "respawn", "interrupted-respawn")
 run = Path(os.environ["VEYRA_RUN"])
 pending = run / "routing.pending"
 catalog = Path(os.environ["VEYRA_DIR"]) / "catalog.json"
@@ -218,7 +219,7 @@ def stage(group):
     saved["sources"]["Primary"].update(hours=1, updated=0)
     catalog.write_text(json.dumps(saved))
     checked.clear()
-    if group == 3 and failure == "interrupted":
+    if group == 3 and failure in ("interrupted", "interrupted-respawn"):
         interrupt_update()
     else:
         result = call("due")
@@ -290,13 +291,50 @@ with ExitStack() as stack:
     second()
     previous = pin()
     confirmed = connect(2)
+    prior = json.loads((run / "active.json").read_text())
+    preferred = (run / "preferred.json").read_bytes()
     print("Scheduled replacement kept LAN TCP and UDP, new flows use the verified pool")
     token = stage(3)
     candidate = connect(3)
-    if failure == "https":
+    if failure in ("respawn", "interrupted-respawn"):
+        saved = catalog.read_bytes()
+        # procd reuses the same environment for every automatic respawn.
+        # A second exit must not turn the rejected catalog into a live pool.
+        for _ in range(2):
+            core.kill()
+            core.wait(timeout=5)
+            core = launch("veyra", "run", port=10990)
+            cycle()
+            assert not pending.exists() and call("metrics")["reverted"]
+            assert json.loads((run / "active.json").read_text()) == prior
+            assert (run / "preferred.json").read_bytes() == preferred
+            assert catalog.read_bytes() == saved and call("list")["poolDelta"]
+            connect(2)
+        # A deliberate service start still loads the user's saved catalog.
+        core.terminate()
+        core.wait(timeout=5)
+        os.environ["VEYRA_POOL_SESSION"] = "second"
+        core = launch("veyra", "run", port=10990)
+        cycle()
+        assert not call("metrics")["reverted"] and not call("list").get("poolDelta")
+        connect(3)
+        print(f"Rollback ({failure}) survived two core exits, explicit start loaded saved pool")
+        raise SystemExit(0)
+    if failure in ("https", "busy"):
         failing.update(addresses(3))
         cycle()
         assert pending.read_text() == token and call("metrics")["mode"] == "checking"
+        if failure == "busy":
+            # Hold the actual catalog lock through guard-result's three-second
+            # retry window. A healthy candidate afterwards is still rejected.
+            fd = os.open(catalog.parent, os.O_RDONLY)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                cycle()
+                assert pending.read_text() == token and call("metrics")["mode"] == "bypass"
+            finally:
+                os.close(fd)
+            failing.clear()
     elif failure == "disabled":
         Path("/run/disabled").touch()
     cycle()

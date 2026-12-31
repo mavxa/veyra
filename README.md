@@ -131,6 +131,8 @@ Run `python3 scripts/pool-test.py` with Xray on PATH to verify staged replacemen
 
 After a debug build, run `bash scripts/pool-lan.sh` on Linux with Python 3.12+, Xray, OpenSSL, curl, jq, nftables and unprivileged user, network and mount namespaces. The fixture runs a local HTTPS subscription, Xray, two LAN protocols and the real guard. It checks that new traffic changes servers and established TCP and UDP keep their original upstream addresses and ports through a rollback. Repeat with `POOL_FAILURE=interrupted`, `disabled`, `opt-out`, `probe` or `direct` to test an interrupted switch, opting out after or during verification, an unreachable candidate and a guard request routed directly.
 
+Use `POOL_FAILURE=busy` to hold the catalog lock through the rollback timeout. The `respawn` and `interrupted-respawn` cases kill Xray twice, verify new TCP and UDP traffic through the last confirmed pool and check that an explicit start still applies the downloaded catalog.
+
 Connect, Auto-select and Save and apply without restart send the saved routing table to the running Xray RoutingService. Existing streams keep their original path. This requires a running automatic pool with stable selection enabled at startup and matching loaded outbounds. Changing the pool, adding interfaces or starting with a single pinned node can require a full restart. LuCI saves the selection and prompts for a separate restart when live reload is unavailable.
 
 Domain rules match the apex and subdomains. `example.org` and `*.example.org` are equivalent and stored once within each field. Rules do not create DNS records.
@@ -236,6 +238,8 @@ Automatic activation of scheduled HTTPS list updates is off by default. When ena
 The scheduler requires a healthy LAN, automatic selection, at least two nodes, no groups or chains, and a running pool matching the catalog before refresh. It checks each addition and the fallback through HTTPS, then rechecks the catalog, live configuration, process and opt-in. If a direct, block or unresolved GeoSite rule could intercept the guard request to `www.gstatic.com`, the update stays saved for manual review.
 
 Xray admits new connections through an explicit selector. The previous handlers stay loaded until restart so established TCP and UDP can finish on their own. This also means retired servers can still receive observatory probes. Each update can add at most five nodes. The process can retain up to 96 nodes in total, including at most 16 retired nodes. Reusing a retired ID, exceeding a limit or changing a loaded transport requires a manual restart. A failed check or interrupted switch restores the previous routing and favorites while preserving the downloaded catalog. Scheduled list downloads wait for the next poll when the guard is checking a pool change.
+
+If the catalog is busy, the guard remembers which update it rejected and retries rollback before probing again. With scheduled pool updates enabled, an automatic procd respawn uses the last confirmed pool in RAM. A core exit interrupts existing connections. An explicit service start or router reboot loads the saved catalog, so review pending changes before restarting.
 
 ## Optional Xray geodata in r30
 

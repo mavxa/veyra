@@ -2,7 +2,7 @@
 // retain additional handlers until restart, so never widen it back to "node-".
 use super::{
     Catalog, Command, File, Path, Result, Stdio, V, check, detect, engine, fs, json, limits,
-    metrics, read, save, xray,
+    metrics, read, save, snapshot, xray,
 };
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -17,6 +17,41 @@ pub fn enabled(cfg: &V) -> bool {
         && cfg["api"]["services"]
             .as_array()
             .is_some_and(|s| s.iter().any(|v| v == "HandlerService"))
+}
+
+// A procd respawn must never promote a download that failed preflight or
+// was still on probation. Only an explicit start reads the saved catalog.
+pub fn resume(run: &Path, session: &str) -> Result<Option<(V, V)>> {
+    if session.is_empty()
+        || fs::read_to_string(run.join("pool.session")).as_deref().ok() != Some(session)
+    {
+        return Ok(None);
+    }
+    let mut active = detect::active(run)?;
+    if !enabled(&active) {
+        return Err("snapshot");
+    }
+    if run.join("routing.pending").exists() {
+        // active.json may already contain the candidate. In either case the
+        // rollback record predates the first call to adrules.
+        let mut previous = snapshot(run, "routing.previous")?;
+        if previous["outbounds"].is_array() {
+            if !previous["priorPreferred"].is_array()
+                || !previous["routing"]["balancers"].is_array()
+            {
+                return Err("snapshot");
+            }
+            active["routing"] = previous["routing"].take();
+            active["outbounds"] = previous["outbounds"].take();
+            return Ok(Some((active, previous["priorPreferred"].take())));
+        }
+        // A route-only update stores just the previous routing table.
+        if run.join("hybrid").exists() {
+            super::filter::apply(&super::filter::render(&previous)?)?;
+        }
+        active["routing"] = previous;
+    }
+    Ok(Some((active, snapshot(run, "preferred.json")?)))
 }
 
 // The scheduler's environment is a snapshot from before the network requests.
@@ -294,6 +329,32 @@ mod tests {
         let mut cfg = engine::config(nodes, &engine::Routes::default()).unwrap();
         restrict(&mut cfg);
         cfg
+    }
+
+    #[test]
+    fn respawn_never_promotes_an_unconfirmed_pool() {
+        let run = std::env::temp_dir().join(format!("veyra-resume-{}", std::process::id()));
+        fs::create_dir(&run).unwrap();
+        let mut current = pool(2..4);
+        current["api"] = json!({"listen":ENDPOINT,"services":["HandlerService"]});
+        let mut old = pool(0..2);
+        old["api"] = current["api"].clone();
+        save(&run, "pool.session", b"first").unwrap();
+        save(&run, "active.json", current.to_string().as_bytes()).unwrap();
+        save(&run, "preferred.json", b"[]").unwrap();
+        assert_eq!(resume(&run, "first").unwrap(), Some((current, json!([]))));
+        save(&run, "routing.pending", b"preparing-1").unwrap();
+        assert!(resume(&run, "first").is_err());
+        let backup = json!({"routing":old["routing"],"outbounds":old["outbounds"],
+                            "priorPreferred":["saved"],"preferred":[]});
+        save(&run, "routing.previous", backup.to_string().as_bytes()).unwrap();
+        assert_eq!(
+            resume(&run, "first").unwrap(),
+            Some((old, json!(["saved"])))
+        );
+        assert!(resume(&run, "second").unwrap().is_none());
+        assert!(run.join("routing.pending").exists());
+        fs::remove_dir_all(run).unwrap();
     }
 
     #[test]

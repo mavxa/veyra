@@ -26,11 +26,43 @@ failures=0
 guard_result(){
  [ -n "$token" ] && printf '{"token":"%s","ok":%s}' "$token" "$1" | /usr/bin/veyra guard-result >/dev/null
 }
+# The catalog lock can outlast guard-result's retry window. Remember a
+# rejection even across guard respawns until this exact generation changes.
+rejected=$(cat "$run/routing.rejected" 2>/dev/null || :)
+reject(){
+ [ -n "$token" ] || return 1
+ if [ "$rejected" != "$token" ];then
+  rejected=$token
+  printf '%s\n' "$token" >"$run/routing.rejected.tmp" &&
+   mv "$run/routing.rejected.tmp" "$run/routing.rejected" || :
+ fi
+ guard_result false
+}
+deactivate(){
+ if [ -f "$run/closed" ];then
+  # Keep the deny rules even when nft cannot flush the lease immediately.
+  if "$network" block;then status blocked;else status unknown;fi
+ else
+  "$network" down
+  active=0
+  status bypass
+ fi
+}
 previous_token=''
 while :; do
  token=$(cat "$run/routing.pending" 2>/dev/null || :)
  if [ "$previous_token" != "$token" ];then failures=0;previous_token=$token;fi
- if [ "${VEYRA_DNS:-0}" != 1 ] || nslookup example.org "$VEYRA_TPROXY_BIND" >/dev/null 2>&1;then
+ if [ -n "$rejected" ] && [ "$rejected" != "$token" ];then
+  rejected=''
+  rm -f "$run/routing.rejected"
+ fi
+ # Rust marks a rollback before changing Xray. Resume it without renewing.
+ case "$token" in reverting-*) rejected=$token;; esac
+ if [ -n "$rejected" ];then
+  # Never renew the lease or accept a later 204 for a rejected generation.
+  failures=$limit
+  code=0
+ elif [ "${VEYRA_DNS:-0}" != 1 ] || nslookup example.org "$VEYRA_TPROXY_BIND" >/dev/null 2>&1;then
   code=$(curl -q -s --noproxy '' --proxy socks5h://127.0.0.1:10808 --connect-timeout 4 --max-time 8 -o /dev/null -w '%{http_code}' https://www.gstatic.com/generate_204) || code=0
  else
   code=0
@@ -44,10 +76,8 @@ while :; do
   fi
   # A healthy SOCKS request alone cannot confirm LAN interception.
   if ! "$network" "$action";then
-   guard_result false || :
-   "$network" down
-   active=0
-   status bypass
+   reject || [ "$token" = "$(cat "$run/routing.pending" 2>/dev/null || :)" ] || continue
+   deactivate
    sleep "$interval"
    continue
   fi
@@ -67,20 +97,15 @@ while :; do
  else
   failures=$((failures+1))
   if [ "$failures" -ge "$limit" ];then
-   if guard_result false;then
+   if reject;then
     logger -t veyra "Live routing reverted after failed checks" || :
     failures=0
     status checking
     continue
    fi
-   if [ -f "$run/closed" ];then
-    # Keep the deny rules even when nft cannot flush the lease immediately.
-    if "$network" block;then status blocked;else status unknown;fi
-   else
-    "$network" down
-    active=0
-    status bypass
-   fi
+   # Another writer may have won the catalog lock while we waited.
+   [ "$token" = "$(cat "$run/routing.pending" 2>/dev/null || :)" ] || continue
+   deactivate
    if [ -s "$run/choice" ];then
     (
      exec 8<"${VEYRA_DIR:-/etc/veyra}"

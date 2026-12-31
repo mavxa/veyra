@@ -36,6 +36,10 @@ fn read(input: impl Read) -> Result<Vec<u8>> {
     }
     Ok(data)
 }
+fn snapshot(dir: &Path, name: &str) -> Result<V> {
+    serde_json::from_slice(&read(File::open(dir.join(name)).map_err(|_| "snapshot")?)?)
+        .map_err(|_| "snapshot")
+}
 fn save(dir: &Path, name: &str, data: &[u8]) -> Result<()> {
     if data.len() as u64 > MAX {
         return Err("size limit");
@@ -404,15 +408,6 @@ fn launch(action: &str, mut config: V, preferred: V, dir: &Path, lock: File) -> 
             "active.json",
             &serde_json::to_vec(&config).map_err(|_| "config")?,
         )?;
-        for file in [
-            "routing.pending",
-            "routing.previous",
-            "routing.reverted",
-            "ranking.json",
-            "pool-add.json",
-        ] {
-            let _ = fs::remove_file(runtime.join(file));
-        }
         if collect {
             let usb = env::var("VEYRA_USAGE_USB").as_deref() == Ok("1");
             save(&runtime, "usage.enabled", if usb { b"usb" } else { b"1" })?
@@ -426,6 +421,25 @@ fn launch(action: &str, mut config: V, preferred: V, dir: &Path, lock: File) -> 
             "preferred.json",
             &serde_json::to_vec(&preferred).map_err(|_| "favorites")?,
         )?;
+        if action == "resume" {
+            // Keep rollback armed until both restored files are in place.
+            let pending = runtime.join("routing.pending");
+            if pending.exists() {
+                save(&runtime, "routing.reverted", b"1")?;
+                fs::remove_file(pending).map_err(|_| "rollback")?;
+            }
+        } else {
+            let _ = fs::remove_file(runtime.join("routing.pending"));
+            let _ = fs::remove_file(runtime.join("routing.reverted"));
+            if auto_pool && let Ok(session) = env::var("VEYRA_POOL_SESSION") {
+                save(&runtime, "pool.session", session.as_bytes())?;
+            } else {
+                let _ = fs::remove_file(runtime.join("pool.session"));
+            }
+        }
+        for file in ["routing.previous", "ranking.json", "pool-add.json"] {
+            let _ = fs::remove_file(runtime.join(file));
+        }
         save(&runtime, "pid", std::process::id().to_string().as_bytes())?;
         let mut command = xray();
         let _ = fs::remove_file(runtime.join("trace.sock"));
@@ -494,20 +508,21 @@ fn execute_inner(action: &str, r: &V, batch: Option<&mut pool::Batch>) -> Result
         }
         return watchlist::query(&detect::active(&runtime)?, action, r);
     }
+    if action == "run"
+        && let Ok(session) = env::var("VEYRA_POOL_SESSION")
+        && let Some((cfg, preferred)) = pool::resume(&runtime, &session)?
+    {
+        return launch("resume", cfg, preferred, &dir, lock);
+    }
     if action == "recover" {
-        let load = |name: &str| -> Result<V> {
-            serde_json::from_slice(&read(
-                File::open(runtime.join(name)).map_err(|_| "snapshot")?,
-            )?)
-            .map_err(|_| "snapshot")
-        };
-        let mut cfg = load("recovery.json")?;
+        let mut cfg = snapshot(&runtime, "recovery.json")?;
         cfg["log"] = json!({"loglevel":"warning"});
         for key in ["stats", "policy", "api"] {
             cfg.as_object_mut().ok_or("snapshot")?.remove(key);
         }
         detect::overlay(&mut cfg, Default::default())?;
-        return launch(action, cfg, load("recovery-preferred.json")?, &dir, lock);
+        let preferred = snapshot(&runtime, "recovery-preferred.json")?;
+        return launch(action, cfg, preferred, &dir, lock);
     }
     if runtime.join("trial.pending").exists()
         && !matches!(

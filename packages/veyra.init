@@ -47,6 +47,10 @@ start_service() {
     if [ -n "$lan" ];then
         procd_append_param env VEYRA_TPROXY_BIND="$bind"
         [ -z "$bind6" ] || procd_append_param env VEYRA_TPROXY6="$bind6"
+        # procd keeps this value on respawn. An explicit apply gets a new one.
+        if [ "$auto_pool" = 1 ];then
+            procd_append_param env VEYRA_POOL_SESSION="$(cat /proc/sys/kernel/random/uuid)"
+        fi
     fi
     procd_set_param respawn 3600 5 3
     procd_close_instance
