@@ -18,6 +18,8 @@ try {
         assert(!result.stdout.includes("secret-"));
         return JSON.parse(result.stdout);
       }
+      const attempts = [];
+      let inFlight = 0;
       const page = await browser.newPage({
         viewport: { width, height: 900 },
         colorScheme: width === 390 || width === 1440 ? "dark" : "light",
@@ -35,7 +37,16 @@ try {
             })
           : route.abort();
       });
-      await page.exposeFunction("veyraRequest", (action, args) =>
+      await page.exposeFunction("veyraRequest", async (action, args) => {
+        if (action === "subscribe") {
+          assert.equal(++inFlight, 1);
+          attempts.push(args.name);
+          await new Promise(done => setTimeout(done, 40));
+          inFlight--;
+          if (args.name === "B" && attempts.length === 2) return {error: "fetch"};
+          return cli("import", {name:args.name,body:link(args.name === "A" ? 11 : 12, args.name)});
+        }
+        return (
         action === "geo"
           ? {
               geo: {
@@ -52,7 +63,7 @@ try {
           : action === "list"
             ? cli("list")
             : cli("rpc", { payload: JSON.stringify({ ...args, action }) }),
-      );
+      ); });
       const link = (i, name) =>
         "trojan://secret-" + i + "@example.org:443#" + name;
       const seed = cli("import", {
@@ -760,6 +771,31 @@ try {
         .waitFor({ state: "detached" });
       assert.deepEqual(cli("list").favorites, rotated.favorites);
       assert.deepEqual(cli("list").nodes, rotated.nodes);
+      await button("Subscriptions").click();
+      await button("Add another subscription").click();
+      const inputs = page.getByLabel("Subscription URL", {exact:true});
+      const names = page.getByLabel("Name", {exact:true});
+      for (let i=0;i<2;i++) {
+        await names.nth(i).fill(i ? "B" : "A");
+        await inputs.nth(i).fill("https://example.org/mock-a");
+      }
+      await button("Add subscriptions · 2").click();
+      await page.getByText(/Use distinct HTTPS/).waitFor();
+      assert.deepEqual(attempts, []);
+      await inputs.nth(1).fill("https://example.org/mock-b");
+      await button("Add subscriptions · 2").click();
+      await page.getByText("A · added").waitFor();
+      await inputs.nth(1).waitFor({state:"detached"});
+      assert.equal(await inputs.count(),1);
+      assert.equal(await names.first().inputValue(),"B");
+      assert.equal(await inputs.first().inputValue(),"https://example.org/mock-b");
+      assert.equal(await inputs.first().getAttribute("type"),"password");
+      await button("Add subscription").click();
+      await page.getByText("B · added").waitFor();
+      assert.deepEqual(attempts,["A","B","B"]);
+      assert.equal(await inputs.first().inputValue(),"");
+      assert(!await page.locator("body").innerText().then(s=>s.includes("mock-")));
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await page.close();
       console.log(width, "ok");
     } finally {

@@ -20,7 +20,7 @@ pub fn public(ip: Ipv4Addr) -> bool {
                 | [198, 18..=19, ..]
         )
 }
-fn endpoint(raw: &str) -> Result<Url> {
+pub(crate) fn endpoint(raw: &str) -> Result<Url> {
     if raw.len() > 4096 || raw.contains(['\n', '\r', '"', '\\']) {
         return Err("url");
     }

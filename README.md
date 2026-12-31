@@ -1,6 +1,6 @@
 # Veyra
 
-[Roadmap](ROADMAP.md) · [Milestones and tasks](https://github.com/mavxa/veyra/issues)
+[HydraRoute comparison](HYDRAROUTE.md) · [Roadmap](ROADMAP.md) · [Milestones and tasks](https://github.com/mavxa/veyra/issues)
 Private OpenWrt proxy manager. Rust CLI, Xray-core, React and LuCI. MIT.
 Pre-alpha for isolated testing. No Podkop dependency.
 
@@ -46,6 +46,26 @@ echo '{"routes":{"block":["ads.example.org"],"direct":["direct.example.org"]},"p
 ```
 
 Use `subscribe` with name, url and optional device UUID. A device UUID is sent to the configured provider as identification headers. Only use trusted HTTPS providers. Use `refresh` with name or `due` for scheduled polling. Use `toggle` with id and boolean enabled, or `select` with id or "auto". Use `rollback` to swap snapshots and `run` to launch Xray in the foreground.
+
+## Multiple subscriptions
+
+Open **Subscriptions** over HTTPS. Use **Add another subscription** to enter several names and links, then submit once. Each row has its own QR import, User-Agent and optional device UUID. Use a unique name (letters, digits, spaces, underscores and hyphens, up to 64 UTF-8 bytes). Up to eight named sources share the catalog alongside manual keys. The existing 2,000 profile and storage limits still apply.
+
+Downloads run one at a time. A successful row is committed separately and cleared. Failed rows stay editable for retry. Verify the catalog before retrying after a lost RPC response. Undo reverses one change. Create a catalog backup in Diagnostics before a large batch. Each provider has independent refresh, preview, exclusions and removal. Unpin a server before removing its sole source. The last eligible server cannot be removed. Apply the saved catalog explicitly to change the running pool.
+
+**Lists → HTTPS lists** includes seven Geo-Aggregator presets. Review the displayed public source and refresh interval before saving. The same validation, rollback and size limits apply to custom URLs and presets.
+
+## Local rule queries
+
+Run as the Veyra service owner. Output can contain private routing policies. Neither command exposes outbound settings or subscription credentials.
+
+~~~sh
+printf '%s\n' '{"target":"video.example","device":"192.168.1.50"}' | veyra match
+veyra dump
+veyra decisions
+~~~
+
+The first two commands require a running Xray and use the active LAN snapshot, including exact Auto Detect overrides. A match describes rule priority and shadowed matches. Treat geoUnknown as unresolved. Dump returns ordered rules without local SOCKS or internal loopback rules. With tracing enabled, Logs shows up to 32 recent named decisions from the 256-entry one-minute ring, including reserve re-entry. Names are user-defined policy labels. The observer retains hashed addresses only. The existing per-target inspector returns at most eight records. Delivery and physical egress remain separate checks.
 
 ## OpenWrt preview
 
@@ -183,7 +203,7 @@ apk add --allow-untrusted ./veyra-*.apk ./luci-app-veyra-*.apk
 
 Open Services → Veyra over HTTPS. Keep an independent SSH session and a private copy of /etc/veyra and /etc/config/veyra. Back up any local package file modifications before upgrading. Keep LAN off until the local SOCKS test works. Do not combine with another transparent proxy. A service restart interrupts existing LAN flows. The LAN guard releases interception on repeated failed checks, so traffic can go direct.
 
-- Sources supports HTTP CONNECT and SOCKS5 URLs with optional percent-encoded credentials. Both proxy hops are plaintext. HTTP CONNECT is TCP only. Subscription creation accepts an optional User-Agent and HWID. QR image import requires browser BarcodeDetector support. Recognition stays in the browser until form submission. Refresh preview is read-only and a later refresh downloads again.
+- Subscriptions supports HTTP CONNECT and SOCKS5 URLs with optional percent-encoded credentials. Both proxy hops are plaintext. HTTP CONNECT is TCP only. Subscription creation accepts an optional User-Agent and HWID. QR image import requires browser BarcodeDetector support. Recognition stays in the browser until form submission. Refresh preview is read-only and a later refresh downloads again.
 - Diagnostics can save one private router-local catalog snapshot independent of the previous-change undo slot. Restore validates with Xray and leaves the running process alone. This is not a full router backup. Keep free flash for the snapshot and temporary writes.
 - Routing accepts up to 64 scheduled HTTPS lists, one domain or IP prefix per line with optional # comments. No redirects. Polling runs every 15 minutes while Veyra runs. Invalid updates leave the previous list in place. Refresh replaces list contents and preserves source devices, group membership and interface. Apply reviewed changes separately.
 - Device selectors match the whole source address or subnet independently of list destinations. Global block and direct domains win. Only RFC1918 and ULA source ranges are supported. Reserve DHCP addresses. Device byte counts cover current tracked connections where conntrack accounting is available, not billing totals.
@@ -236,7 +256,7 @@ Recovery does not undo unrelated OS or firewall changes, protect a first start o
 
 ### DHCP traffic history
 
-Enable traffic statistics and open Routing → DHCP clients. Alongside current conntrack bytes, the 24-hour estimate retains measurements after connections close. It counts both directions of observed IPv4 TCP and UDP sessions by DHCP MAC, including direct traffic. The first observation includes existing counters. Sampling runs every five minutes and on statistics requests at most once per 30 seconds. Short flows between samples and offloaded traffic can be missed. This is not a billing meter.
+Enable traffic statistics and open Devices → DHCP clients. Alongside current conntrack bytes, the 24-hour estimate retains measurements after connections close. It counts both directions of observed IPv4 TCP and UDP sessions by DHCP MAC, including direct traffic. The first observation includes existing counters. Sampling runs every five minutes and on statistics requests at most once per 30 seconds. Short flows between samples and offloaded traffic can be missed. This is not a billing meter.
 
 Requires conntrack accounting and DHCP leases. Veyra keeps 24 hourly buckets, up to 256 devices per bucket and 4096 current flow fingerprints in RAM. It skips overloaded snapshots and flags partial data. No destination addresses or ports are written to the history. Turning off statistics and restarting the service clears this file.
 
@@ -303,7 +323,7 @@ replace invalid files. Unplugging or losing power can lose recent samples.
 
 Optional, off by default. Install a compatible AdGuardTeam dnsproxy binary
 (tested with v0.75.0) on the router PATH and bind-dig for inspector checks.
-Choose Cloudflare or Google with DoH or DoT under Settings → Local DNS.
+Choose Cloudflare or Google with DoH or DoT under DNS → Local DNS.
 Save and restart Veyra. The supervised process listens on 127.0.0.1:10553
 over TCP and UDP, with a 1 MiB cache. Initial provider hostname resolution
 uses ordinary DNS to 1.1.1.1 or 8.8.8.8 respectively. Queries then use the

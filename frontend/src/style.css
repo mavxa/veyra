@@ -1147,3 +1147,13 @@
 }
 
 #veyra [hidden] { display: none !important; }
+
+#veyra fieldset.subscription {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}

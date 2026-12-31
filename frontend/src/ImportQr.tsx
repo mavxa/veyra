@@ -5,7 +5,7 @@ type Scanner = new (options: { formats: string[] }) => {
   detect: (image: ImageBitmap) => Promise<{ rawValue: string }[]>;
 };
 
-export function ImportQr({ field }: { field: "links" | "url" }) {
+export function ImportQr({ field, inputName }: { field: "links" | "url"; inputName?: string }) {
   const [failed, setFailed] = useState(false);
   const Detector = (window as Window & { BarcodeDetector?: Scanner })
     .BarcodeDetector;
@@ -20,7 +20,7 @@ export function ImportQr({ field }: { field: "links" | "url" }) {
         accept="image/png,image/jpeg,image/webp"
         onChange={async (e) => {
           const file = e.target.files?.[0];
-          const input = e.target.form?.elements.namedItem(field);
+          const input = e.target.form?.elements.namedItem(inputName ?? field);
           e.target.value = "";
           if (
             !file ||

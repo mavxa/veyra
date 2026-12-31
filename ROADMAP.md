@@ -39,7 +39,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Offer opt-in redacted query history for manual DNS checks in the inspector.
 
 ## v0.6.0 — Recovery and monitoring
-- [ ] Test alternatives, switch to reserve groups, recover and log each decision. Observed leastPing and leastLoad transitions are logged. Short-lived changes between samples and per-request random or roundRobin decisions remain unobserved.
+- [x] Test alternatives, switch to reserve groups, recover and log each decision. Opt-in named decision history supplements periodic samples. All four strategies passed real Xray failure, reserve, block and recovery fixtures. History is bounded and ephemeral.
 - [x] Supervise LuCI LAN restarts and restore the previous Xray runtime on startup failure.
 - [x] Restore unchanged LuCI UCI snapshots after failed guarded restarts and offer explicit LAN fail-open or fail-closed behavior while interception rules are installed.
 - [x] Quarantine unstable nodes temporarily and periodically retest them.
@@ -47,6 +47,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [ ] Support selective connection resets and verify fw4 on hardware. Isolated guard tests cover nft table loss and LAN device recreation.
 
 ## v0.7.0 — Connections and subscriptions
+- [x] Add multiple subscriptions in one form with independent headers, duplicate detection, partial retries and individual removal.
 - [ ] Add external SOCKS5 and HTTP proxies, extend Shadowsocks, Hysteria2, XHTTP and chain support.
 - [x] Evaluate PhobosWG, PhobosS5 and OpenWrt tunnel adapters. See README for device and local proxy boundaries.
 - [ ] Expose advanced transport options, mux, TLS fingerprints, fragmentation and noise controls where supported.
@@ -69,7 +70,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Bound RAM usage and offer optional USB persistence for hourly node and device counters.
 
 ## v0.9.0 — LuCI redesign and testing
-- [ ] Organize Overview, Servers, Subscriptions, Groups, Routing, Lists, Devices, DNS, Statistics, Diagnostics, Logs and Settings.
+- [x] Organize Overview, Servers, Subscriptions, Groups, Routing, Lists, Devices, DNS, Statistics, Diagnostics, Logs and Settings.
 - [x] Check Bootstrap and mavxa palette inheritance in Chromium, Russian and English, 320–1440px widths and keyboard tab activation.
 - [ ] Verify on physical iOS Safari and audit screen reader navigation.
 - [x] Profile catalog reads through 2000 nodes and reject oversized catalogs on ARM64.

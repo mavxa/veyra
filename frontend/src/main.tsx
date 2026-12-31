@@ -1,5 +1,6 @@
 import type { GeoStatus } from "./Geodata";
 import { Usage } from "./Usage";
+import { Subscriptions } from "./Subscriptions";
 import { ImportQr } from "./ImportQr";
 import { Inspector, type Inspection } from "./Inspector";
 import { Diagnostics } from "./Diagnostics";
@@ -111,6 +112,11 @@ const tabs = [
   t("Журналы", "Logs"),
 ];
 const errors: Record<string, string> = {
+  "source already exists": t("Это имя уже занято.", "Source name already exists."),
+  "source limit": t("Достигнут лимит подписок.", "Subscription limit reached."),
+  "duplicate subscription": t("Эта ссылка уже добавлена.", "This URL already exists."),
+  "pinned subscription": t("Сначала открепите сервер этой подписки.", "Unpin the server from this subscription first."),
+
   "empty list": t(
     "Список пуст. Предыдущий сохранён.",
     "Empty list. Previous version retained.",
@@ -889,6 +895,7 @@ function App() {
             type="button"
             aria-current={page === i ? "page" : undefined}
             aria-pressed={page === i}
+            disabled={busy}
             onClick={() => go(i)}
           >
             {tabs[i]}
@@ -1461,57 +1468,20 @@ function App() {
             <>
               {https ? (
                 <>
-                  <form
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      const f = e.currentTarget;
-                      if (
-                        await run(
-                          "subscribe",
-                          Object.fromEntries(new FormData(f)),
-                        )
-                      )
-                        f.reset();
+                  <Subscriptions
+                    names={data.sources.filter(s => !s.manual).map(s => s.name)}
+                    send={async (args) => {
+                      if (!request) throw Error();
+                      const result = await request("subscribe", args);
+                      if (result.error) return errors[result.error] ?? t("Ошибка загрузки", "Download failed");
+                      if (!Array.isArray(result.nodes)) throw Error();
+                      set(result);
+                      setPreview(undefined);
+                      return null;
                     }}
-                  >
-                    <h2>{t("Подписка", "Subscription")}</h2>
-                    <ImportQr field="url" />
-                    <input
-                      name="name"
-                      required
-                      maxLength={64}
-                      placeholder={t("Название", "Name")}
-                      aria-label={t("Название", "Name")}
-                    />
-                    <input
-                      required
-                      name="url"
-                      type="password"
-                      autoComplete="off"
-                      placeholder="https://…"
-                      aria-label={t("Ссылка на подписку", "Subscription URL")}
-                    />
-                    <input
-                      name="agent"
-                      maxLength={128}
-                      autoComplete="off"
-                      placeholder="User-Agent"
-                      aria-label="User-Agent"
-                    />
-                    <input
-                      name="device"
-                      type="password"
-                      autoComplete="off"
-                      placeholder={t(
-                        "HWID · UUID, если нужен",
-                        "HWID \u00b7 UUID if required",
-                      )}
-                      aria-label={t("HWID для провайдера", "Provider HWID")}
-                    />
-                    <button className="accent">
-                      {t("Добавить подписку", "Add subscription")}
-                    </button>
-                  </form>
+                    lock={wait}
+                    notify={note}
+                  />
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
@@ -1613,6 +1583,12 @@ function App() {
                       >
                         {t("Предпросмотр обновления", "Preview refresh")}
                       </button>
+                    )}
+                    {s.online && (
+                      <button type="button" onClick={() => {
+                        if (confirm(t("Удалить подписку и её серверы из каталога? Действующие подключения сохранятся до перезапуска.", "Remove this subscription and its servers from the catalog? Running connections remain until restart.")))
+                          void run("unsubscribe", {name:s.name, updated:s.updated});
+                      }}>{t("Удалить подписку", "Remove subscription")}</button>
                     )}
                     {preview?.name === s.name && (
                       <div className="routeFile">

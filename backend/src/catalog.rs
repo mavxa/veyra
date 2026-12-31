@@ -271,6 +271,22 @@ impl Catalog {
             return Err("state changed");
         }
         match action {
+            "unsubscribe" => {
+                let name = text(r, "name")?;
+                let source = self
+                    .sources
+                    .get(name)
+                    .filter(|s| s.url.is_some())
+                    .ok_or("unknown source")?;
+                if r["updated"] != source.updated {
+                    return Err("state changed");
+                }
+                self.sources.remove(name);
+                // Keep shared IDs and favorite history. Never silently unpin a removed endpoint.
+                if self.selected.is_some() && self.build()?.1.is_empty() {
+                    return Err("pinned subscription");
+                }
+            }
             "favorites" => {
                 if let Some(expected) = r.get("expected")
                     && expected != &json!(self.favorites)
@@ -364,7 +380,27 @@ impl Catalog {
                 }
                 let changes = match action {
                     "import" | "subscribe" => {
-                        if !self.sources.contains_key(name) && self.sources.len() >= 8 {
+                        if action == "subscribe" {
+                            let url = feed::endpoint(text(r, "url")?)?;
+                            if self
+                                .sources
+                                .keys()
+                                .any(|n| n.to_lowercase() == name.to_lowercase())
+                            {
+                                return Err("source already exists");
+                            }
+                            if self
+                                .sources
+                                .values()
+                                .filter_map(|s| s.url.as_deref())
+                                .any(|v| feed::endpoint(v).is_ok_and(|old| old == url))
+                            {
+                                return Err("duplicate subscription");
+                            }
+                        }
+                        if !self.sources.contains_key(name)
+                            && self.sources.keys().filter(|n| n.as_str() != MANUAL).count() >= 8
+                        {
                             return Err("source limit");
                         }
                         if self
@@ -612,5 +648,50 @@ mod list_tests {
         assert!(!c.build().unwrap().0.to_string().contains("token"));
         c.change("routes", &json!({"routes":{}}), 101).unwrap();
         assert!(c.remote_lists.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod subscription_tests {
+    use super::*;
+    #[test]
+    fn manual_does_not_consume_a_feed_slot_and_duplicates_stay_private() {
+        let mut c = Catalog::default();
+        c.change("add", &json!({"links":"trojan://demo@example.org:443"}), 1)
+            .unwrap();
+        for i in 0..8 {
+            let name = format!("Feed {i}");
+            c.change(
+                "import",
+                &json!({"name":name,"body":format!("trojan://demo{i}@example.org:443")}),
+                2,
+            )
+            .unwrap();
+            c.sources.get_mut(&name).unwrap().url = Some(format!("https://example.org/secret/{i}"));
+        }
+        for (name, url, reason) in [
+            ("feed 0", "https://example.org/new", "source already exists"),
+            (
+                "Other",
+                "https://EXAMPLE.ORG:443/secret/0",
+                "duplicate subscription",
+            ),
+            ("Other", "https://example.org/new", "source limit"),
+        ] {
+            assert_eq!(
+                c.change("subscribe", &json!({"name":name,"url":url}), 3),
+                Err(reason)
+            );
+        }
+        assert_eq!(
+            c.change("unsubscribe", &json!({"name":"Feed 0","updated":1}), 3),
+            Err("state changed")
+        );
+        c.change("unsubscribe", &json!({"name":"Feed 0","updated":2}), 3)
+            .unwrap();
+        let (report, nodes) = c.build().unwrap();
+        assert_eq!(nodes.len(), 8);
+        assert!(!report.to_string().contains("secret"));
+        assert_eq!(c.sources.len(), 8);
     }
 }
