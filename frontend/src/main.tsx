@@ -1,6 +1,9 @@
 import { Transport, type Options, type Capabilities } from "./Transport";
 import type { GeoStatus } from "./Geodata";
 import { Usage } from "./Usage";
+import { Brand } from "./Brand";
+import { Connection, sample } from "./Connection";
+import { QuickImport } from "./QuickImport";
 import { Subscriptions } from "./Subscriptions";
 import { ImportQr } from "./ImportQr";
 import { Inspector, type Inspection } from "./Inspector";
@@ -82,6 +85,8 @@ declare global {
       activeId?: string | null;
       running: boolean;
       mode: string;
+      uptimeSeconds?: number | null;
+      proxyBytes?: { up: number; down: number } | null;
       sockets: number;
       bytes: number | null;
       packets: number | null;
@@ -414,6 +419,17 @@ function PoolChanges({
   );
 }
 
+function ServerName({ node }: { node: NodeRow }) {
+  const flag = /^[A-Z]{2}$/.test(node.region)
+    ? String.fromCodePoint(...[...node.region].map(c => 127397 + c.charCodeAt(0)))
+    : "";
+  return <>
+    {flag && <img className="country" alt={node.region}
+      src={new URL("./flags/" + node.region.toLowerCase() + ".svg", import.meta.url).href} />}
+    <b>{(flag && node.name.startsWith(flag) && node.name.slice(flag.length).trim()) || node.name}</b>
+  </>;
+}
+
 function App() {
   const [editing, editNode] = useState<NodeRow>();
   const inspectTarget = useRef<HTMLInputElement>(null);
@@ -424,7 +440,7 @@ function App() {
     outbounds: 0,
     routes: { block: [], direct: [] },
   });
-  const [page, go] = useState(0),
+  const [page, go] = useState(6),
     [q, search] = usePreference("search", ""),
     [busy, wait] = useState(false),
     [msg, note] = useState("");
@@ -433,6 +449,17 @@ function App() {
     go(next);
     // The shortcut disappears when the destination replaces the current view.
     requestAnimationFrame(() => workspace.current?.focus());
+  }
+  const feedNames = data.sources.filter(s => !s.manual).map(s => s.name);
+  async function addSource(action: "add" | "subscribe", args: object) {
+    if (!request) throw Error();
+    const result = await request(action, args);
+    if (result.error) return errors[result.error] ??
+      (action === "subscribe" ? t("Ошибка загрузки", "Download failed") : t("Проверьте ключи", "Check the keys"));
+    if (!Array.isArray(result.nodes)) throw Error();
+    set(result);
+    setPreview(undefined);
+    return null;
   }
   async function previewSource(name: string) {
     if (!request || busy) return;
@@ -510,7 +537,7 @@ function App() {
         );
         void window
           .veyraMetrics?.()
-          .then(stats)
+          .then(recordMetrics)
           .catch(() => {});
       } else if (
         action === "fetch-list" ||
@@ -563,20 +590,25 @@ function App() {
   const [rates, setRates] = useState<number[]>(
     () => read<{ rates: number[] }>("traffic")?.rates ?? [],
   );
-  const [metrics, stats] =
-    useState<Awaited<ReturnType<NonNullable<Window["veyraMetrics"]>>>>();
+  const [metrics, stats] = useState<ReturnType<typeof sample>>();
+  function recordMetrics(response: Parameters<typeof sample>[0]) {
+    const observed = performance.now();
+    stats(old => sample(response, observed, old));
+  }
   useEffect(() => {
     const load = window.veyraMetrics;
     if (!load) return;
     let previous = read<{ bytes: number; time: number; rates: number[] }>(
       "traffic",
     );
-    let cancelled = false;
+    let cancelled = false, inFlight = false;
     async function poll() {
+      if (document.hidden || inFlight) return;
+      inFlight = true;
       try {
         const response = await load!();
         if (cancelled) return;
-        stats(response);
+        recordMetrics(response);
         const { bytes } = response,
           time = Date.now();
         if (bytes == null) return;
@@ -602,17 +634,19 @@ function App() {
         if (!cancelled) {
           stats(undefined);
         }
+      } finally {
+        inFlight = false;
       }
     }
     void poll();
-    const timer = setInterval(() => {
-      if (!document.hidden) void poll();
-    }, 10000);
+    document.addEventListener("visibilitychange", poll);
+    const timer = setInterval(poll, page === 6 ? 5000 : 10000);
     return () => {
       cancelled = true;
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
     };
-  }, []);
+  }, [page === 6]);
   const active = data.nodes.find((n) => n.id === metrics?.activeId);
   async function control(stop: boolean, node?: NodeRow | "auto") {
     if (node && metrics?.running) {
@@ -674,7 +708,7 @@ function App() {
       for (let i = 0; i < 5; i++) {
         await new Promise((resolve) => setTimeout(resolve, 700));
         const m = await window.veyraMetrics!();
-        stats(m);
+        recordMetrics(m);
         if (
           m.running !== stop &&
           (!node ||
@@ -826,11 +860,7 @@ function App() {
         <a className="skipLink" href="#veyra-workspace">
           {t("Перейти к содержимому", "Skip to content")}
         </a>
-        <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
-          <rect width="36" height="36" rx="11" fill="var(--accent)" />
-          <path d="M7 9h6l6 12 6-12h5L19 29h-2Z" fill="var(--bg)" />
-        </svg>
-        <strong>Veyra</strong>
+        <Brand />
         <div className="headerControls">
           <button
             aria-pressed={automatic}
@@ -888,11 +918,11 @@ function App() {
               {metrics.boot ? t("Вкл", "On") : t("Выкл", "Off")}
             </button>
           )}
-          {window.veyraApply && (
+          {page !== 6 && window.veyraApply && (
             <button
               className="power"
               disabled={
-                busy || !metrics || (!metrics.running && !data.outbounds)
+                busy || !metrics || metrics.startup === "checking" || (metrics.running ? !window.veyra_stop : !data.outbounds)
               }
               onClick={() => control(!!metrics?.running)}
             >
@@ -998,7 +1028,22 @@ function App() {
         >
           {page === 0 || page === 6 ? (
             <>
-              <div className="live">
+              {page === 6 ? (
+                <Connection metrics={metrics} canStart={!!data.outbounds}
+                  toggle={() => control(!!metrics?.running)}
+                  server={active && <ServerName node={active} />}
+                  detail={active && [label(active.source), active.protocol.toUpperCase(), active.transport.toUpperCase()].join(" · ")}
+                >
+                  <QuickImport names={feedNames} submit={async (action, args) => {
+                    note("");
+                    const error = await addSource(action, args);
+                    if (!error) note(metrics?.running
+                      ? t("Источник добавлен. Примените каталог, чтобы использовать новые серверы.", "Source added. Apply the catalog to use the new servers.")
+                      : t("Источник добавлен.", "Source added."));
+                    return error;
+                  }} />
+                </Connection>
+              ) : <div className="live">
                 <div>
                   <small>
                     {t("Текущий сервер Xray", "Current Xray server")}
@@ -1021,7 +1066,7 @@ function App() {
                     {active.transport.toUpperCase()}
                   </span>
                 )}
-              </div>
+              </div>}
               <div className="selection">
                 <span>
                   {!metrics
@@ -1353,11 +1398,6 @@ function App() {
                   </summary>
                   {rows.map((n) => {
                     const pinned = data.selected === n.id;
-                    const flag = /^[A-Z]{2}$/.test(n.region)
-                      ? String.fromCodePoint(
-                          ...[...n.region].map((c) => 127397 + c.charCodeAt(0)),
-                        )
-                      : "";
                     return (
                       <div
                         className="node"
@@ -1388,24 +1428,7 @@ function App() {
                           >
                             {starred.has(n.id) ? "★" : "☆"}
                           </button>
-                          {flag && (
-                            <img
-                              className="country"
-                              alt={n.region}
-                              src={
-                                new URL(
-                                  "./flags/" + n.region.toLowerCase() + ".svg",
-                                  import.meta.url,
-                                ).href
-                              }
-                            />
-                          )}
-                          <b>
-                            {(flag &&
-                              n.name.startsWith(flag) &&
-                              n.name.slice(flag.length).trim()) ||
-                              n.name}
-                          </b>
+                          <ServerName node={n} />
                         </div>
                         <div className="tags">
                           <Stability rows={latency.past[n.id]} />
@@ -1506,16 +1529,8 @@ function App() {
           ) : page === 1 ? (
             <>
               <Subscriptions
-                names={data.sources.filter(s => !s.manual).map(s => s.name)}
-                send={async (args) => {
-                  if (!request) throw Error();
-                  const result = await request("subscribe", args);
-                  if (result.error) return errors[result.error] ?? t("Ошибка загрузки", "Download failed");
-                  if (!Array.isArray(result.nodes)) throw Error();
-                  set(result);
-                  setPreview(undefined);
-                  return null;
-                }}
+                names={feedNames}
+                send={args => addSource("subscribe", args)}
                 lock={wait}
                 notify={note}
               />
@@ -1778,7 +1793,7 @@ function App() {
       />}
       <div className="undo">
         <span>
-          {busy ? t("Проверка…", "Checking\u2026") : "Veyra · alpha 1"}
+          {busy ? t("Проверка…", "Checking\u2026") : ""}
         </span>
         <button
           disabled={busy || !request}

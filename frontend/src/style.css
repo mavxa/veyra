@@ -105,8 +105,17 @@
   & .skipLink:focus-visible {
     transform: translateY(0);
   }
-  & .brand svg {
-    width: 30px;
+  & .brand .fox {
+    width: 40px;
+    height: 40px;
+    flex: none;
+  }
+  & .brand .release {
+    font: 500 12px/1.4 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    text-transform: none;
+    letter-spacing: normal;
+    color: var(--muted);
   }
   & nav {
     padding: 0 12px;
@@ -860,6 +869,9 @@
     line-height: 1.35;
     min-width: 0;
   }
+  #veyra .headerControls:not(:has(.power)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   #veyra .headerControls .power svg {
     display: none;
   }
@@ -1189,3 +1201,132 @@
   gap: 8px;
 }
 #veyra .transportEditor .transportToggle input { width: auto; margin: 0; }
+
+#veyra .connection {
+  margin: 0;
+  padding: clamp(16px, 2cqw, 28px) clamp(8px, 2cqw, 24px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 20px;
+  background: var(--bg);
+  border-radius: 12px;
+  text-align: center;
+}
+#veyra .readings {
+  display: grid;
+  width: min(100%, 720px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  font-variant-numeric: tabular-nums;
+}
+#veyra .readings small {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+#veyra .readings b {
+  display: block;
+  font-size: clamp(15px, 2.5cqw, 20px);
+  font-weight: 600;
+  line-height: 1.4;
+  margin-top: 4px;
+}
+#veyra .readings svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+#veyra .readings :nth-child(2) > small svg {
+  stroke: currentColor;
+}
+#veyra .connection .connectPower {
+  margin: 10px 0 6px;
+  width: clamp(120px, 16cqw, 148px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  justify-content: center;
+  outline-offset: 6px;
+  padding: 0;
+}
+#veyra .connectPower svg {
+  width: 38%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+}
+#veyra .connection[data-on="true"] .connectPower {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 70%, var(--line));
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 8%, var(--panel)), var(--bg));
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 6%, transparent),
+              0 0 48px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+#veyra .connection .connectPower:hover:enabled {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--tint);
+}
+#veyra .connectionInfo {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+#veyra .connectionInfo strong {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+}
+#veyra .connectionInfo span {
+  font-size: 13px;
+}
+#veyra .connection[data-on="true"] #veyra-state {
+  color: var(--accent);
+}
+#veyra .quickImport {
+  width: min(100%, 520px);
+}
+@container (max-width: 540px) {
+  #veyra nav {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  #veyra nav button {
+    padding: 10px;
+    flex: none;
+  }
+  #veyra .release {
+    margin-left: auto;
+  }
+  #veyra .readings small {
+    text-transform: none;
+    gap: 3px;
+    font-size: 11px;
+  }
+  #veyra .readings svg {
+    width: 13px;
+    height: 13px;
+  }
+  #veyra .readings b {
+    font-size: 14px;
+  }
+  #veyra .connection {
+    gap: 16px;
+  }
+}

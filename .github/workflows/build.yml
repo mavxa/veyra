@@ -43,6 +43,7 @@ jobs:
           sh scripts/geo-test.sh
           sh scripts/settings-test.sh
           sh scripts/trial-test.sh
+          sh tests/monitor-uptime.sh
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
@@ -57,6 +58,7 @@ jobs:
           bun run playwright install --with-deps chromium
           PATH="$GITHUB_WORKSPACE:$PATH" bun test.mjs
           bun accessibility.test.mjs
+          bun connection.test.mjs
       - name: Cache pinned OpenWrt SDK archive
         uses: actions/cache@v4
         with:

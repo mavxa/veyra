@@ -59,6 +59,16 @@ try {
     const hasOutline = (locator) => locator.evaluate(el => getComputedStyle(el).outlineStyle !== "none");
     assert(await hasOutline(heading), "Keyboard focus should mark the section heading");
     await press("Tab");
+    await focused(reload);
+    await press("Tab");
+    await focused(main.getByRole("button", { name: ru ? "Добавить" : "Add", exact: true }));
+    await press("Enter");
+    await focused(page.locator("#quick-input"));
+    await press("Escape");
+    await focused(main.getByRole("button", { name: ru ? "Добавить" : "Add", exact: true }));
+    await main.getByRole("button", { name: ru ? "Серверы" : "Servers" }).press("Enter");
+    await focused(main);
+    await press("Tab");
     await focused(search);
     await press("Tab");
     await focused(reload);

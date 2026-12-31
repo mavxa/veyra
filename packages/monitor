@@ -1,10 +1,39 @@
 #!/bin/sh
 set -eu
+
+xray_uptime() {
+ # Linux exposes starttime in USER_HZ (100 ticks/s on OpenWrt), independent of kernel HZ.
+ local pid
+ pid=$(cat "$1") || return 1
+ case "$pid" in ''|*[!0-9]*) return 1;; esac
+ awk -v pid="$pid" '
+  NR==1 && $1==pid && $2=="(xray)" && $3!="Z" && $22~/^[0-9]+$/ { start=$22/100 }
+  NR==2 && $1~/^[0-9]+([.][0-9]+)?$/ { now=$1 }
+  NR==3 && $1==pid && start!="" && now!="" && now>=start { print int(now-start) }
+ ' "$2/$pid/stat" "$2/uptime" "$1"
+}
+
+proxy_totals() {
+ # Never reset the counters used for hourly statistics. Only return aggregate bytes.
+ jq -ce '
+   [.stat[] | select(.name | startswith("outbound>>>node-")) |
+     {dir:(.name | split(">>>") | last), n:((.value // 0) | tonumber)}] |
+   {up:([.[] | select(.dir=="uplink") | .n] | add),
+    down:([.[] | select(.dir=="downlink") | .n] | add)} |
+   select(.up!=null and .down!=null)'
+}
+
 if [ "$1" = metrics ]; then
  metrics=$(/usr/bin/veyra metrics)
  active=
  pool=null
+ uptime=
+ traffic=
  if echo "$metrics" | jq -e .running >/dev/null; then
+  uptime=$(xray_uptime /var/run/veyra/pid /proc 2>/dev/null) || uptime=
+  if [ -f /var/run/veyra/usage.enabled ]; then
+   traffic=$(xray api statsquery -s 127.0.0.1:10990 -t 2 -pattern 'outbound>>>node-' 2>/dev/null | proxy_totals 2>/dev/null) || traffic=
+  fi
   state=$(jq -r '[.outbounds[].tag|select(startswith("node-"))] as $nodes |
     ([.routing.rules[]|select(.inboundTag==["local"])|.outboundTag][0]//"") as $local |
     if ($local|startswith("node-")) then $local
@@ -22,7 +51,7 @@ if [ "$1" = metrics ]; then
    if .pid==$pid and .id==$id and now-.time<900 then {why,pending,threshold,score,other} else null end
   ' /var/run/veyra/selection.json) || selection=null
  fi
- echo "$metrics" | jq --argjson selection "${selection:-null}" --argjson pool "$pool" --argjson boot "$boot" --arg id "${active#node-}" '.+{selection:$selection,autoPool:$pool,boot:$boot,activeId:($id|if length==24 then . else null end)}'
+ echo "$metrics" | jq --argjson traffic "${traffic:-null}" --argjson uptime "${uptime:-null}" --argjson selection "${selection:-null}" --argjson pool "$pool" --argjson boot "$boot" --arg id "${active#node-}" '.+{proxyBytes:$traffic,uptimeSeconds:$uptime,selection:$selection,autoPool:$pool,boot:$boot,activeId:($id|if length==24 then . else null end)}'
  exit
 fi
 check(){ if "$@" >/dev/null 2>&1;then echo true;else echo false;fi; }

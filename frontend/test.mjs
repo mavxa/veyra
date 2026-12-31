@@ -206,6 +206,9 @@ try {
       });
       const panel = width === 390 || width === 1440 ? "http://veyra.test/" : "https://veyra.test/";
       await page.goto(panel);
+      const showServers = () => page.getByRole("navigation").getByRole("button", { name: /^(Servers|Серверы)$/ }).click();
+      await page.locator(".connection").waitFor();
+      await showServers();
       await page.getByText("DE Berlin", { exact: true }).waitFor();
       const button = (name) => page.getByRole("button", { name, exact: true });
       await page.locator(".stability").first().waitFor();
@@ -685,6 +688,7 @@ try {
         }),
       );
       await page.reload();
+      await showServers();
       await button("Servers").waitFor();
       await page.getByText("Awaiting second check", {exact:false}).waitFor();
       await page.getByText("Score (lower is better) · 61.08").waitFor();
@@ -751,6 +755,7 @@ try {
         localStorage.getItem("veyra:pref:closed")?.includes("@favorites"),
       );
       await page.reload();
+      await showServers();
       await page.locator("summary").first().waitFor();
       assert.equal(await page.locator("details[open]").count(), 0);
       assert.equal(
@@ -778,6 +783,7 @@ try {
       snapshot.favorites = [...before.favorites, oldId];
       writeFileSync(file, JSON.stringify(snapshot));
       await page.reload();
+      await showServers();
       await button("Restore favorites").click();
       await page
         .getByText("Favorites missing from catalog", { exact: false })

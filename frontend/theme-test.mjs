@@ -33,7 +33,7 @@ try {
       await page.addStyleTag({ path: "dist/app.css" });
       await page.addScriptTag({ path: "dist/app.js", type: "module" });
       await page
-        .getByRole("button", { name: "Servers", exact: true })
+        .getByRole("navigation").getByRole("button", { name: "Servers", exact: true })
         .waitFor({ timeout: 3000 });
       const result = await page.evaluate((theme) => {
         const ref = document.createElement("span");
@@ -66,7 +66,7 @@ try {
         .getByRole("button");
       assert.equal(await tabs.count(), 12);
       for (const name of ["Overview", "Subscriptions", "Groups", "Routing", "Lists", "Devices", "DNS", "Statistics", "Diagnostics", "Logs", "Settings", "Servers"]) {
-        const tab = page.getByRole("button", { name, exact: true });
+        const tab = page.getByRole("navigation").getByRole("button", { name, exact: true });
         await tab.focus();
         await page.keyboard.press("Enter");
         await page

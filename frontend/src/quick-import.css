@@ -1,0 +1,80 @@
+#veyra .quickImport {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+#veyra .quickImport > button {
+  min-height: 42px;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+  background: var(--panel);
+  color: var(--ink);
+}
+#veyra .quickImport > button:first-child {
+  color: var(--accent);
+  background: var(--tint);
+}
+#veyra .quickImport > button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+#veyra .quickImport dialog {
+  width: min(440px, 94vw);
+  max-height: 90dvh;
+  max-width: none;
+  padding: 0;
+  margin: auto;
+  color: var(--ink);
+  text-align: start;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+#veyra .quickImport dialog::backdrop {
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+}
+#veyra .quickImport form {
+  margin: 0;
+  border: 0;
+  padding: clamp(12px, 4vw, 22px);
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+#veyra .quickImport :is(textarea, input) {
+  background: var(--bg);
+  font-size: 16px;
+  width: 100%;
+}
+#veyra .quickImport textarea {
+  min-height: 5.5em;
+  resize: vertical;
+  -webkit-text-security: disc;
+}
+#veyra .quickImport textarea::placeholder {
+  -webkit-text-security: none;
+}
+#veyra .quickImport :is(small, [role="alert"]) {
+  color: var(--muted);
+  text-transform: none;
+  font-weight: 400;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#veyra .quickImport [role="alert"] {
+  color: var(--ink);
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 8px;
+}
+#veyra .quickActions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}

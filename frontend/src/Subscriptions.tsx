@@ -3,6 +3,28 @@ import { ImportQr } from "./ImportQr";
 import { t } from "./lang";
 
 type Entry = { name: string; url: string; agent: string; device: string };
+
+export function validateSubscriptions(entries: Pick<Entry, "name" | "url">[], names: string[]) {
+  if (entries.length + names.length > 8)
+    return t("Достигнут лимит подписок.", "Subscription limit reached.");
+  const used = new Set(names.map(n => n.toLowerCase()));
+  const urls = new Set<string>();
+  for (const entry of entries) {
+    const name = entry.name.toLowerCase();
+    if (!/^[\p{L}\p{N} _-]+$/u.test(name) || new TextEncoder().encode(entry.name).length > 64 || used.has(name))
+      return t("Проверьте названия. Нужны разные имена до 64 байт без специального форматирования.", "Use unique names of up to 64 bytes with letters, digits, spaces, _ or -.");
+    used.add(name);
+    try {
+      const url = new URL(entry.url);
+      if (entry.url.length > 4096 || url.protocol !== "https:" || url.username || url.password || url.port || url.hash || urls.has(url.href)) throw Error();
+      urls.add(url.href);
+    } catch {
+      return t("Укажите разные HTTPS-ссылки без логина, пароля и фрагмента.", "Use distinct HTTPS URLs without login, password or fragment.");
+    }
+  }
+  return null;
+}
+
 export function Subscriptions({ names, send, lock, notify }: {
   names: string[];
   send: (args: Entry) => Promise<string | null>;
@@ -15,27 +37,14 @@ export function Subscriptions({ names, send, lock, notify }: {
   const slots = Math.max(0, 8 - names.length);
   async function submit(form: HTMLFormElement) {
     const values = new FormData(form);
-    const used = new Set(names.map(n => n.toLowerCase()));
-    const urls = new Set<string>();
     const batch = rows.map(id => {
       const get = (key: string) => String(values.get(key + id) ?? "").trim();
       return {id, entry: {name:get("name"), url:get("url"), agent:get("agent"), device:get("device")}};
     });
-    for (const {entry} of batch) {
-      const name = entry.name.toLowerCase();
-      if (!/^[\p{L}\p{N} _-]+$/u.test(name) || new TextEncoder().encode(entry.name).length > 64 || used.has(name)) {
-        report([t("Проверьте названия. Нужны разные имена до 64 байт без специального форматирования.", "Use unique names of up to 64 bytes with letters, digits, spaces, _ or -.")]);
-        return;
-      }
-      used.add(name);
-      try {
-        const url = new URL(entry.url);
-        if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash || urls.has(url.href)) throw Error();
-        urls.add(url.href);
-      } catch {
-        report([t("Укажите разные HTTPS-ссылки без логина, пароля и фрагмента.", "Use distinct HTTPS URLs without login, password or fragment.")]);
-        return;
-      }
+    const invalid = validateSubscriptions(batch.map(({entry}) => entry), names);
+    if (invalid) {
+      report([invalid]);
+      return;
     }
     lock(true);
     notify("");
