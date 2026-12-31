@@ -133,7 +133,7 @@ Connect, Auto-select and Save and apply without restart send the saved routing t
 
 Domain rules match the apex and subdomains. `example.org` and `*.example.org` are equivalent and stored once within each field. Rules do not create DNS records.
 
-Upload a plain text file in Routing. Use a domain, IP or CIDR per line. Blank lines and # comments are ignored. Uploaded lists and Podkop community snapshots are stored independently from manual entries. Removing a list preserves manual duplicates. Save the draft, then apply to restart Xray. The normalized routing JSON must fit in 4 MiB, including up to 256 lists and 100,000 routing entries. All limits apply together. LuCI transfers large rules in 32 KiB pages using a private RAM directory. Concurrent uploads can supersede each other. Incomplete or stale drafts never replace saved rules.
+Upload a plain text file in Lists. Use a domain, IP or CIDR per line. Blank lines and # comments are ignored. Uploaded lists and Podkop community snapshots are stored independently from manual entries. Removing a list preserves manual duplicates. Save the draft, then apply to restart Xray. The normalized routing JSON must fit in 4 MiB, including up to 256 lists and 100,000 routing entries. All limits apply together. LuCI transfers large rules in 32 KiB pages using a private RAM directory. Concurrent uploads can supersede each other. Incomplete or stale drafts never replace saved rules.
 
 Stability shows up to 12 recent HTTPS probes. Bar height represents latency relative to the slowest sample on that server. Red bars are failures. The percentage is successful requests, not network packet loss. Hover for timestamps.
 
@@ -181,7 +181,7 @@ The optional reader consumes Xray info output through a private pipe independent
 
 ### Interface routing
 
-In Routing, expand an uploaded list and choose a Linux network device under List destination. Assign either a server group or an interface. The selector excludes loopback and the configured LAN device. Choose an existing routed device such as a configured WireGuard tunnel. Veyra does not create interfaces, routes, firewall permissions or DNS policies. Selecting a physical WAN sends matching connections outside the proxy. The router must already have working routes for that device and accept replies on it.
+In Lists, expand an uploaded list and choose a Linux network device under List destination. Assign either a server group or an interface. The selector excludes loopback and the configured LAN device. Choose an existing routed device such as a configured WireGuard tunnel. Veyra does not create interfaces, routes, firewall permissions or DNS policies. Selecting a physical WAN sends matching connections outside the proxy. The router must already have working routes for that device and accept replies on it.
 
 Use Move up/down to resolve overlapping interface lists. Pins override server groups only. The rule simulation reports the configured binding. Recent Xray decisions can also show which bound outbound was chosen. Missing devices retain their assignment. During active interception, a failed bind does not select another proxy. If the LAN guard disables interception, ordinary system routing applies. Test in isolation with `bash scripts/netns.sh` after a debug build and with Xray on PATH.
 
@@ -256,9 +256,9 @@ Recovery does not undo unrelated OS or firewall changes, protect a first start o
 
 ### DHCP traffic history
 
-Enable traffic statistics and open Devices → DHCP clients. Alongside current conntrack bytes, the 24-hour estimate retains measurements after connections close. It counts both directions of observed IPv4 TCP and UDP sessions by DHCP MAC, including direct traffic. The first observation includes existing counters. Sampling runs every five minutes and on statistics requests at most once per 30 seconds. Short flows between samples and offloaded traffic can be missed. This is not a billing meter.
+Enable traffic statistics and open Devices → DHCP clients. Alongside current conntrack bytes, the current hour, day and week estimates retain measurements after connections close. It counts both directions of observed IPv4 TCP and UDP sessions by DHCP MAC, including direct traffic. The first observation includes existing counters. Sampling runs every five minutes and on statistics requests at most once per 30 seconds. Short flows between samples and offloaded traffic can be missed. This is not a billing meter.
 
-Requires conntrack accounting and DHCP leases. Veyra keeps 24 hourly buckets, up to 256 devices per bucket and 4096 current flow fingerprints in RAM. It skips overloaded snapshots and flags partial data. No destination addresses or ports are written to the history. Turning off statistics and restarting the service clears this file.
+Requires conntrack accounting and DHCP leases. Veyra keeps up to 168 hourly buckets with 16,384 device-hour entries overall, up to 256 devices per bucket and 4096 current flow fingerprints in RAM. It skips overloaded snapshots and flags partial data. No destination addresses or ports are written to the history. Turning off statistics and restarting the service clears this file.
 
 ### XHTTP stream-up verification
 
@@ -309,7 +309,7 @@ picks it up. Restarting Veyra interrupts active proxy sessions.
 With the option off (default) or no suitable mount, sampling continues in RAM.
 At most once per 15 minutes per file, the service saves hourly counters in
 `veyra-nodes.json` (168 hours, 16,384 node-hour entries) and
-`veyra-clients.json` (24 hours, 256 devices per hour). Each file is limited
+`veyra-clients.json` (168 hours, 256 devices per hour). Each file is limited
 to 2 MiB. These plaintext snapshots include node identifiers and device MACs.
 No live flow hashes, proxy keys or URLs are archived. Disabling collection does
 not erase existing USB files. Remove both files separately to clear them.
