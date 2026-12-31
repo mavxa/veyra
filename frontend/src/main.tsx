@@ -724,8 +724,6 @@ function App() {
     failed: t("Предыдущий узел недоступен или нестабилен", "Previous server unavailable or unstable"),
   }[decision.why];
   const selected = data.nodes.find((n) => n.id === data.selected);
-  const https =
-    location.protocol === "https:" || location.hostname === "127.0.0.1";
 
   const query = q.trim().toLowerCase();
   const latency = useLatency();
@@ -1507,59 +1505,48 @@ function App() {
             </>
           ) : page === 1 ? (
             <>
-              {https ? (
-                <>
-                  <Subscriptions
-                    names={data.sources.filter(s => !s.manual).map(s => s.name)}
-                    send={async (args) => {
-                      if (!request) throw Error();
-                      const result = await request("subscribe", args);
-                      if (result.error) return errors[result.error] ?? t("Ошибка загрузки", "Download failed");
-                      if (!Array.isArray(result.nodes)) throw Error();
-                      set(result);
-                      setPreview(undefined);
-                      return null;
-                    }}
-                    lock={wait}
-                    notify={note}
-                  />
-                  <form
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      const f = e.currentTarget;
-                      if (await run("add", Object.fromEntries(new FormData(f))))
-                        f.reset();
-                    }}
-                  >
-                    <h2>{t("Мои ключи", "My keys")}</h2>
-                    <ImportQr field="links" />
-                    <small>
-                      {t(
-                        "SOCKS5 и HTTP не шифруют канал до прокси. Используйте доверенную сеть.",
-                        "SOCKS5 and HTTP do not encrypt the proxy hop. Use a trusted network.",
-                      )}
-                    </small>
-                    <textarea
-                      name="links"
-                      aria-label={t("Ключи", "Keys")}
-                      required
-                      spellCheck={false}
-                      placeholder={t(
-                        "socks5://, http://, ss://, vmess://, vless://, trojan:// или hy2:// по одному на строку",
-                        "socks5://, http://, ss://, vmess://, vless://, trojan:// or hy2://, one per line",
-                      )}
-                    />
-                    <button>{t("Добавить ключи", "Add keys")}</button>
-                  </form>
-                </>
-              ) : (
-                <p>
+              <Subscriptions
+                names={data.sources.filter(s => !s.manual).map(s => s.name)}
+                send={async (args) => {
+                  if (!request) throw Error();
+                  const result = await request("subscribe", args);
+                  if (result.error) return errors[result.error] ?? t("Ошибка загрузки", "Download failed");
+                  if (!Array.isArray(result.nodes)) throw Error();
+                  set(result);
+                  setPreview(undefined);
+                  return null;
+                }}
+                lock={wait}
+                notify={note}
+              />
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const f = e.currentTarget;
+                  if (await run("add", Object.fromEntries(new FormData(f))))
+                    f.reset();
+                }}
+              >
+                <h2>{t("Мои ключи", "My keys")}</h2>
+                <ImportQr field="links" />
+                <small>
                   {t(
-                    "Ввод ключей и подписок доступен через HTTPS.",
-                    "Use HTTPS to enter keys and subscriptions.",
+                    "SOCKS5 и HTTP не шифруют канал до прокси. Используйте доверенную сеть.",
+                    "SOCKS5 and HTTP do not encrypt the proxy hop. Use a trusted network.",
                   )}
-                </p>
-              )}
+                </small>
+                <textarea
+                  name="links"
+                  aria-label={t("Ключи", "Keys")}
+                  required
+                  spellCheck={false}
+                  placeholder={t(
+                    "socks5://, http://, ss://, vmess://, vless://, trojan:// или hy2:// по одному на строку",
+                    "socks5://, http://, ss://, vmess://, vless://, trojan:// or hy2://, one per line",
+                  )}
+                />
+                <button>{t("Добавить ключи", "Add keys")}</button>
+              </form>
               {data.sources
                 .filter((s) => !s.manual)
                 .map((s) => (
@@ -1758,7 +1745,6 @@ function App() {
                 pinned={!!data.selected}
                 routes={data.routes}
                 running={!!metrics?.running}
-                secure={https}
                 remote={data.remoteLists ?? []}
                 fetchList={(args) => {
                   if (

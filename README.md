@@ -49,7 +49,7 @@ Use `subscribe` with name, url and optional device UUID. A device UUID is sent t
 
 ## Multiple subscriptions
 
-Open **Subscriptions** over HTTPS. Use **Add another subscription** to enter several names and links, then submit once. Each row has its own QR import, User-Agent and optional device UUID. Use a unique name (letters, digits, spaces, underscores and hyphens, up to 64 UTF-8 bytes). Up to eight named sources share the catalog alongside manual keys. The existing 2,000 profile and storage limits still apply.
+Open **Subscriptions** in LuCI. Use **Add another subscription** to enter several names and links, then submit once. Each row has its own QR import, User-Agent and optional device UUID. Use a unique name (letters, digits, spaces, underscores and hyphens, up to 64 UTF-8 bytes). Up to eight named sources share the catalog alongside manual keys. The existing 2,000 profile and storage limits still apply.
 
 Downloads run one at a time. A successful row is committed separately and cleared. Failed rows stay editable for retry. Verify the catalog before retrying after a lost RPC response. Undo reverses one change. Create a catalog backup in Diagnostics before a large batch. Each provider has independent refresh, preview, exclusions and removal. Unpin a server before removing its sole source. The last eligible server cannot be removed. Apply the saved catalog explicitly to change the running pool.
 
@@ -69,7 +69,7 @@ The first two commands require a running Xray and use the active LAN snapshot, i
 
 ## OpenWrt preview
 
-CI builds APKs for x86_64 and aarch64_cortex-a53 and a noarch LuCI package. Xray is an external dependency. Verify version compatibility before use. The initial package does not enable the service. Provision a catalog first and use `/etc/init.d/veyra start` in a test environment. The LuCI panel requires HTTPS for entering secrets. Store /etc/veyra and /var/run/veyra privately. Catalog and backup contain credentials in plain text with restricted filesystem permissions.
+CI builds APKs for x86_64 and aarch64_cortex-a53 and a noarch LuCI package. Xray is an external dependency. Verify version compatibility before use. The initial package does not enable the service. Provision a catalog first and use `/etc/init.d/veyra start` in a test environment. LuCI accepts subscriptions, keys and list entries over HTTP or HTTPS. Provider and remote list URLs still require HTTPS. Store /etc/veyra and /var/run/veyra privately. Catalog and backup contain credentials in plain text with restricted filesystem permissions.
 
 Parser and HTTPS client adapted from mavxa's MIT Podkop Hub. No router migration or production installation is performed by this repository.
 
@@ -212,7 +212,7 @@ apk add --allow-untrusted ./veyra-*.apk ./luci-app-veyra-*.apk
 /etc/init.d/rpcd reload
 ```
 
-Open Services → Veyra over HTTPS. Keep an independent SSH session and a private copy of /etc/veyra and /etc/config/veyra. Back up any local package file modifications before upgrading. Keep LAN off until the local SOCKS test works. Do not combine with another transparent proxy. A service restart interrupts existing LAN flows. The LAN guard releases interception on repeated failed checks, so traffic can go direct.
+Open Services → Veyra in LuCI. Keep an independent SSH session and a private copy of /etc/veyra and /etc/config/veyra. Back up any local package file modifications before upgrading. Keep LAN off until the local SOCKS test works. Do not combine with another transparent proxy. A service restart interrupts existing LAN flows. The LAN guard releases interception on repeated failed checks, so traffic can go direct.
 
 - Subscriptions supports HTTP CONNECT and SOCKS5 URLs with optional percent-encoded credentials. Both proxy hops are plaintext. HTTP CONNECT is TCP only. Subscription creation accepts an optional User-Agent and HWID. QR image import requires browser BarcodeDetector support. Recognition stays in the browser until form submission. Refresh preview is read-only and a later refresh downloads again.
 - Diagnostics can save one private router-local catalog snapshot independent of the previous-change undo slot. Restore validates with Xray and leaves the running process alone. This is not a full router backup. Keep free flash for the snapshot and temporary writes.

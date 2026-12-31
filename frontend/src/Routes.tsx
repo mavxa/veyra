@@ -141,7 +141,6 @@ export function Routes({
   servers,
   pinned,
   running,
-  secure,
   remote,
   detected,
   refreshDetected,
@@ -155,7 +154,6 @@ export function Routes({
   servers: Member[];
   pinned: boolean;
   running: boolean;
-  secure: boolean;
   detected?: string[];
   refreshDetected: () => void;
   forgetDetected: (host: string) => void;
@@ -390,65 +388,56 @@ export function Routes({
             "TXT with one domain or CIDR per line. Updates the saved catalog. Apply routes to activate changes. Refresh replaces manual edits within the list.",
           )}
         </p>
-        {secure ? (
-          <form
-            className="settings"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const fields = new FormData(e.currentTarget);
-              fetchList({
-                name: fields.get("name"),
-                url: fields.get("url"),
-                hours: Number(fields.get("hours")),
-              });
-            }}
-          >
-            <label>
-              Geo-Aggregator
-              <select value={category} onChange={e => chooseCategory(e.target.value)}>
-                <option value="">{t("Своя ссылка", "Custom URL")}</option>
-                {["Discord", "GitHub", "Netflix", "OpenAI", "Spotify", "Telegram", "YouTube"].map(name =>
-                  <option key={name} value={name.toLowerCase()}>{name}</option>)}
-              </select>
-            </label>
-            <label>
-              {t("Имя HTTPS-списка", "HTTPS list name")}
-              <input key={category} defaultValue={category ? "GA-" + category : ""} name="name" required maxLength={100} />
-            </label>
-            <label>
-              HTTPS URL
-              <input
-                key={category}
-                type={category ? "url" : "password"}
-                readOnly={!!category}
-                defaultValue={category ? "https://ground-zerro.github.io/Geo-Aggregator/source/" + category[0] + "/" + category + ".txt" : ""}
-                autoComplete="off"
-                name="url"
-                required
-                pattern="https://.+"
-                maxLength={4096}
-              />
-            </label>
-            <label>
-              {t("Обновлять каждые, ч", "Refresh every, h")}
-              <select name="hours" defaultValue="24">
-                {[1, 6, 12, 24, 168].map((h) => (
-                  <option key={h}>{h}</option>
-                ))}
-              </select>
-            </label>
-            <button disabled={pending || remote.length >= 64}>
-              {t("Загрузить и сохранить", "Download and save")}
-            </button>
-          </form>
-        ) : (
-          <small>
-            {t(
-              "Откройте LuCI по HTTPS для ввода ссылки.",
-              "Open LuCI over HTTPS to enter a URL.",
-            )}
-          </small>
-        )}
+        <form
+          className="settings"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const fields = new FormData(e.currentTarget);
+            fetchList({
+              name: fields.get("name"),
+              url: fields.get("url"),
+              hours: Number(fields.get("hours")),
+            });
+          }}
+        >
+          <label>
+            Geo-Aggregator
+            <select value={category} onChange={e => chooseCategory(e.target.value)}>
+              <option value="">{t("Своя ссылка", "Custom URL")}</option>
+              {["Discord", "GitHub", "Netflix", "OpenAI", "Spotify", "Telegram", "YouTube"].map(name =>
+                <option key={name} value={name.toLowerCase()}>{name}</option>)}
+            </select>
+          </label>
+          <label>
+            {t("Имя HTTPS-списка", "HTTPS list name")}
+            <input key={category} defaultValue={category ? "GA-" + category : ""} name="name" required maxLength={100} />
+          </label>
+          <label>
+            HTTPS URL
+            <input
+              key={category}
+              type={category ? "url" : "password"}
+              readOnly={!!category}
+              defaultValue={category ? "https://ground-zerro.github.io/Geo-Aggregator/source/" + category[0] + "/" + category + ".txt" : ""}
+              autoComplete="off"
+              name="url"
+              required
+              pattern="https://.+"
+              maxLength={4096}
+            />
+          </label>
+          <label>
+            {t("Обновлять каждые, ч", "Refresh every, h")}
+            <select name="hours" defaultValue="24">
+              {[1, 6, 12, 24, 168].map((h) => (
+                <option key={h}>{h}</option>
+              ))}
+            </select>
+          </label>
+          <button disabled={pending || remote.length >= 64}>
+            {t("Загрузить и сохранить", "Download and save")}
+          </button>
+        </form>
         {remote.map((l) => (
           <p key={l.name}>
             {l.name} · {l.hours} {t("ч", "h")} ·{" "}
