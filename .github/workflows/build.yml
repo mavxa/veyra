@@ -26,7 +26,7 @@ jobs:
           rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
       - name: Verify native Xray and test loopback
         run: |
-          curl -fsSL --retry 3 https://github.com/XTLS/Xray-core/releases/download/v26.12.22/Xray-linux-64.zip -o core.zip
+          curl -fsSL --connect-timeout 10 --max-time 90 --retry 2 https://github.com/XTLS/Xray-core/releases/download/v26.12.22/Xray-linux-64.zip -o core.zip
           echo "70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e  core.zip" | sha256sum -c
           unzip -q core.zip xray
           export PATH="$PWD:$PATH" XRAY="$PWD/xray"
@@ -54,15 +54,18 @@ jobs:
           bun run vite build
           bun run playwright install --with-deps chromium
           PATH="$GITHUB_WORKSPACE:$PATH" bun test.mjs
+      - name: Cache pinned OpenWrt SDK archive
+        uses: actions/cache@v4
+        with:
+          path: sdk.zst
+          key: openwrt-sdk-${{ hashFiles('scripts/fetch-sdk.sh') }}
       - name: Build APKs
         env:
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
         run: |
           cargo build --locked --manifest-path backend/Cargo.toml --release --target x86_64-unknown-linux-musl --target aarch64-unknown-linux-musl
-          curl -fsSL --retry 3 https://downloads.openwrt.org/releases/25.12.2/targets/x86/64/openwrt-sdk-25.12.2-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst -o sdk.zst
-          echo "4abb32a6dd05f80c24fc1a487a94b1f5f0a5d4cd560ff3dd8c1bf77793a2d5dc  sdk.zst" | sha256sum -c
-          tar --zstd -xf sdk.zst --wildcards '*/staging_dir/host/bin/*' '*/staging_dir/host/lib/*'
+          bash scripts/fetch-sdk.sh
           export STAGING_DIR_HOST=$(realpath openwrt-sdk-*/staging_dir/host)
           scripts/packages.sh
           (cd dist && sha256sum *.apk > SHA256SUMS)
