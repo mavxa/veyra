@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 dir=$(mktemp -d)
+export VEYRA_DIR="$dir"
 trap 'rm -rf "$dir"' EXIT
 sed -e "s|^cd /var/run/veyra|cd $dir|" -e "s|^base=.*|base=$dir|" -e '/^ if .*pool.*sleep/,$d' packages/stable >"$dir/sweep"
 echo done >>"$dir/sweep"

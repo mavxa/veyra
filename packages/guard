@@ -44,6 +44,7 @@ while :; do
   fi
   # A healthy SOCKS request alone cannot confirm LAN interception.
   if ! "$network" "$action";then
+   guard_result false || :
    "$network" down
    active=0
    status bypass
@@ -52,7 +53,16 @@ while :; do
   fi
   active=1
   failures=0
-  guard_result true || :
+  if [ -n "$token" ];then
+   if ! guard_result true;then
+    status checking
+    sleep "$interval"
+    continue
+   fi
+   # The writer may have been interrupted, or auto-apply disabled while
+   # probing. Check the restored generation before reporting it healthy.
+   if [ -e "$run/routing.reverted" ];then status checking; continue; fi
+  fi
   status active
  else
   failures=$((failures+1))
@@ -72,8 +82,12 @@ while :; do
     status bypass
    fi
    if [ -s "$run/choice" ];then
-    xray api bo -s 127.0.0.1:10990 -b auto -r >/dev/null 2>&1 || :
-    rm -f "$run/choice"
+    (
+     exec 8<"${VEYRA_DIR:-/etc/veyra}"
+     flock -n 8 && [ ! -e "$run/routing.pending" ] || exit 0
+     xray api bo -s 127.0.0.1:10990 -b auto -r >/dev/null 2>&1 || :
+     rm -f "$run/choice"
+    ) || :
    fi
   else
    status checking

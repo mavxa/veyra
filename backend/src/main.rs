@@ -8,6 +8,7 @@ mod groups;
 mod limits;
 mod metrics;
 mod pages;
+mod pool;
 mod trace;
 mod usage;
 mod watchlist;
@@ -88,6 +89,14 @@ fn reload_routing(
     guard: Option<(&str, bool)>,
     expected: Option<&V>,
 ) -> Result<()> {
+    reload(config, guard, expected, None)
+}
+fn reload(
+    config: Option<&V>,
+    guard: Option<(&str, bool)>,
+    expected: Option<&V>,
+    pool_change: Option<(&V, &V)>,
+) -> Result<()> {
     let dir = PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
     let health = metrics::read(&dir);
     if health["running"] != true {
@@ -125,7 +134,9 @@ fn reload_routing(
     // The watchdog retries if the API was busy while applying the new rules.
     let restore_choice = || {
         if dir.join("choice").exists() {
-            let _ = Command::new("/usr/libexec/veyra/restore-choice").output();
+            let _ = Command::new("/usr/libexec/veyra/restore-choice")
+                .arg("locked")
+                .output();
         }
     };
     let apply = |routing: &V, old: &V| -> Result<()> {
@@ -149,28 +160,65 @@ fn reload_routing(
         if token.is_empty() || fs::read_to_string(&pending).as_deref().ok() != Some(token) {
             return Err("stale check");
         }
-        if ok {
+        let snapshot: V =
+            serde_json::from_slice(&read(File::open(&fallback).map_err(|_| "no rollback")?)?)
+                .map_err(|_| "rollback")?;
+        let pool_update = snapshot["outbounds"].is_array();
+        let old = if pool_update {
+            &snapshot["routing"]
+        } else {
+            &snapshot
+        };
+        // A writer killed while changing Xray may leave either generation in
+        // active.json. Only the final token can be confirmed by the guard.
+        let interrupted = token.starts_with("preparing-") || token.starts_with("reverting-");
+        if ok && !interrupted && (!pool_update || pool::configured()) {
             // Commit only a verified generation. The caller holds the catalog lock.
             if detect::enabled(&dir, &active) {
                 let storage =
                     PathBuf::from(env::var_os("VEYRA_DIR").unwrap_or_else(|| "/etc/veyra".into()));
                 let hosts = detect::domains(&active);
-                let old: V = serde_json::from_slice(&read(
-                    File::open(&fallback).map_err(|_| "no rollback")?,
-                )?)
-                .map_err(|_| "rollback")?;
                 if hosts != detect::domains(&json!({"routing":old})) {
                     detect::persist(&storage, &hosts)?;
+                }
+            }
+            if pool_update {
+                save(
+                    &dir,
+                    "preferred.json",
+                    &serde_json::to_vec(&snapshot["preferred"]).map_err(|_| "encode")?,
+                )?;
+                if let Ok(choice) = fs::read_to_string(dir.join("choice"))
+                    && let Some(id) = choice.split_whitespace().next()
+                    && !active["outbounds"]
+                        .as_array()
+                        .is_some_and(|all| all.iter().any(|o| o["tag"] == format!("node-{id}")))
+                {
+                    let _ = fs::remove_file(dir.join("choice"));
+                    let _ = fs::remove_file(dir.join("selection.json"));
                 }
             }
             fs::remove_file(pending).map_err(|_| "confirm")?;
             let _ = fs::remove_file(fallback);
             return Ok(());
         }
-        let bytes = read(File::open(fallback).map_err(|_| "no rollback")?)?;
-        let routing: V = serde_json::from_slice(&bytes).map_err(|_| "rollback")?;
         let mut restored = active.clone();
-        restored["routing"] = routing;
+        restored["routing"] = old.clone();
+        if pool_update {
+            if !interrupted {
+                save(
+                    &dir,
+                    "routing.pending",
+                    format!("reverting-{token}").as_bytes(),
+                )?;
+            }
+            restored["outbounds"] = snapshot["outbounds"].clone();
+            save(
+                &dir,
+                "preferred.json",
+                &serde_json::to_vec(&snapshot["priorPreferred"]).map_err(|_| "encode")?,
+            )?;
+        }
         let bytes = serde_json::to_vec(&restored).map_err(|_| "encode")?;
         apply(&restored["routing"], &active["routing"])?;
         if save(&dir, "active.json", &bytes).is_err() {
@@ -178,11 +226,15 @@ fn reload_routing(
             return Err("rollback");
         }
         restore_choice();
-        fs::remove_file(pending).map_err(|_| "rollback")?;
         save(&dir, "routing.reverted", b"1")?;
+        fs::remove_file(pending).map_err(|_| "rollback")?;
+        let _ = fs::remove_file(fallback);
         return Ok(());
     }
     let config = config.ok_or("config")?;
+    if pool::enabled(&active) && pending.exists() {
+        return Err("busy");
+    }
     if let Some(expected) = expected
         && (health["mode"] != "active"
             || health["reverted"] == true
@@ -197,17 +249,18 @@ fn reload_routing(
         .filter_map(|v| Some((v["tag"].as_str()?, v)))
         .collect();
     let next = config["outbounds"].as_array().ok_or("config")?;
-    // Auto selects by prefix, so extra resident nodes would bypass exclusions.
-    if next
-        .iter()
-        .any(|v| loaded.get(v["tag"].as_str().unwrap_or("")) != Some(&v))
-        || (config["routing"]["balancers"].is_array()
-            && (active["observatory"].is_null()
-                || loaded.keys().filter(|t| t.starts_with("node-")).count()
-                    != next
-                        .iter()
-                        .filter(|v| v["tag"].as_str().is_some_and(|t| t.starts_with("node-")))
-                        .count()))
+    // Only the scheduled, staged transaction may introduce new outbounds.
+    if pool_change.is_none()
+        && (next
+            .iter()
+            .any(|v| loaded.get(v["tag"].as_str().unwrap_or("")) != Some(&v))
+            || (config["routing"]["balancers"].is_array()
+                && (active["observatory"].is_null()
+                    || loaded.keys().filter(|t| t.starts_with("node-")).count()
+                        != next
+                            .iter()
+                            .filter(|v| v["tag"].as_str().is_some_and(|t| t.starts_with("node-")))
+                            .count())))
     {
         return Err("outbounds changed");
     }
@@ -217,25 +270,43 @@ fn reload_routing(
     let guarded = active["inbounds"]
         .as_array()
         .is_some_and(|v| v.iter().any(|i| i["tag"] == "lan"));
+    if pool_change.is_some() && !guarded {
+        return Err("guard required");
+    }
     if guarded && !pending.exists() {
-        save(
-            &dir,
-            "routing.previous",
-            &serde_json::to_vec(&active["routing"]).map_err(|_| "encode")?,
-        )?;
+        let rollback = if let Some((prior, next)) = pool_change {
+            serde_json::to_vec(
+                &json!({"routing":active["routing"],"outbounds":active["outbounds"],
+                "priorPreferred":prior,"preferred":next}),
+            )
+        } else {
+            serde_json::to_vec(&active["routing"])
+        };
+        save(&dir, "routing.previous", &rollback.map_err(|_| "encode")?)?;
     }
     let previous = active["routing"].take();
+    let prior_pool = pool_change
+        .map(|_| std::mem::replace(&mut active["outbounds"], config["outbounds"].clone()));
     active["routing"] = config["routing"].clone();
     let bytes = serde_json::to_vec(&active).map_err(|_| "encode")?;
+    let token = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| "time")?
+        .as_nanos()
+        .to_string();
+    if pool_change.is_some() {
+        // The old selector excludes the staged handlers. Arm rollback before
+        // the first API call that can actually send traffic to them.
+        save(
+            &dir,
+            "routing.pending",
+            format!("preparing-{token}").as_bytes(),
+        )?;
+    }
     if apply(&active["routing"], &previous)
         .and_then(|_| save(&dir, "active.json", &bytes))
         .and_then(|_| {
             if guarded {
-                let token = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map_err(|_| "time")?
-                    .as_nanos()
-                    .to_string();
                 save(&dir, "routing.pending", token.as_bytes())
             } else {
                 Ok(())
@@ -245,12 +316,19 @@ fn reload_routing(
     {
         apply(&previous, &active["routing"])?;
         active["routing"] = previous;
+        if let Some(outbounds) = prior_pool {
+            active["outbounds"] = outbounds;
+        }
         save(
             &dir,
             "active.json",
             &serde_json::to_vec(&active).map_err(|_| "encode")?,
         )?;
         restore_choice();
+        if pool_change.is_some() {
+            fs::remove_file(pending).map_err(|_| "rollback")?;
+            let _ = fs::remove_file(fallback);
+        }
         return Err("reload");
     }
     restore_choice();
@@ -264,7 +342,12 @@ fn launch(action: &str, mut config: V, preferred: V, dir: &Path, lock: File) -> 
         && env::var_os("VEYRA_TPROXY_BIND").is_some();
     let trace = env::var("VEYRA_TRACE").as_deref() == Ok("1");
     let collect = env::var("VEYRA_USAGE").as_deref() == Ok("1");
+    let auto_pool = action != "recover"
+        && env::var("VEYRA_AUTO_POOL").as_deref() == Ok("1")
+        && env::var_os("VEYRA_TPROXY_BIND").is_some()
+        && config["routing"]["balancers"].is_array();
     if collect
+        || auto_pool
         || detect
         || config["routing"]["balancers"]
             .as_array()
@@ -273,6 +356,10 @@ fn launch(action: &str, mut config: V, preferred: V, dir: &Path, lock: File) -> 
             && env::var("VEYRA_STABLE").as_deref() == Ok("1"))
     {
         let mut services = vec!["RoutingService"];
+        if auto_pool {
+            pool::restrict(&mut config);
+            services.push("HandlerService");
+        }
         if collect {
             services.push("StatsService");
             config["stats"] = json!({});
@@ -280,6 +367,9 @@ fn launch(action: &str, mut config: V, preferred: V, dir: &Path, lock: File) -> 
                 json!({"system":{"statsOutboundUplink":true,"statsOutboundDownlink":true}});
         }
         config["api"] = json!({"tag":"control","listen":"127.0.0.1:10990","services":services});
+    }
+    if trace {
+        trace::instrument(&mut config);
     }
     if detect || trace {
         if detect && action == "run" {
@@ -319,6 +409,7 @@ fn launch(action: &str, mut config: V, preferred: V, dir: &Path, lock: File) -> 
             "routing.previous",
             "routing.reverted",
             "ranking.json",
+            "pool-add.json",
         ] {
             let _ = fs::remove_file(runtime.join(file));
         }
@@ -357,6 +448,9 @@ fn launch(action: &str, mut config: V, preferred: V, dir: &Path, lock: File) -> 
     Ok(json!({"ok":true}))
 }
 fn execute(action: &str, r: &V) -> Result<V> {
+    execute_inner(action, r, None)
+}
+fn execute_inner(action: &str, r: &V, batch: Option<&mut pool::Batch>) -> Result<V> {
     let dir = PathBuf::from(env::var_os("VEYRA_DIR").unwrap_or_else(|| "/etc/veyra".into()));
     if !dir.exists() {
         DirBuilder::new()
@@ -377,7 +471,7 @@ fn execute(action: &str, r: &V) -> Result<V> {
     }
     // A concurrent LuCI read must not immediately fail a supervised restart.
     // Keep RPC requests nonblocking and leave time for the 45 s LAN check.
-    let mut retries = if matches!(action, "run" | "recover") {
+    let mut retries = if matches!(action, "run" | "recover" | "guard-result") {
         30
     } else {
         0
@@ -478,24 +572,50 @@ fn execute(action: &str, r: &V) -> Result<V> {
     let mut before = None;
     match action {
         // Private CLI only. Never return credentials through rpc().
-        "probe-pool" => return catalog.probe_pool(),
+        "probe-pool" => {
+            let mut pool = catalog.probe_pool()?;
+            if detect::active(&runtime).is_ok_and(|active| trace::instrumented(&active)) {
+                trace::instrument(&mut pool);
+            }
+            return Ok(pool);
+        }
         "list" => return Ok(catalog.build()?.0),
         "due" => {
             let names = catalog.due(now);
-            let lists = catalog.due_lists(now);
-            drop(lock);
+            let mut lists = catalog.due_lists(now);
+            let mut batch = original
+                .as_deref()
+                .filter(|_| !names.is_empty())
+                .and_then(|bytes| pool::Batch::start(&runtime, bytes));
+            lock.unlock().map_err(|_| "lock")?;
             let mut failed = 0;
             for name in &names {
-                if execute("refresh", &json!({"name":name,"scheduled":true})).is_err() {
+                if execute_inner(
+                    "refresh",
+                    &json!({"name":name,"scheduled":true}),
+                    batch.as_mut(),
+                )
+                .is_err()
+                {
                     failed += 1
                 }
+            }
+            let pool_staged = failed == 0
+                && batch.is_some_and(|b| b.apply(&lock, &dir, &runtime, &catalog).is_ok());
+            drop(lock);
+            // Leave due lists eligible for the next pass. Saving them while
+            // the guard is checking a new pool would lose their live update.
+            if pool_staged || runtime.join("routing.pending").exists() {
+                lists.clear();
             }
             for name in &lists {
                 if execute("fetch-list", &json!({"name":name,"scheduled":true})).is_err() {
                     failed += 1
                 }
             }
-            return Ok(json!({"attempted":names.len()+lists.len(),"failed":failed}));
+            return Ok(
+                json!({"attempted":names.len()+lists.len(),"failed":failed,"poolStaged":pool_staged}),
+            );
         }
         "backup" => {
             let mut report = catalog.build()?.0;
@@ -544,7 +664,11 @@ fn execute(action: &str, r: &V) -> Result<V> {
                 if !old["selected"].is_null() {
                     routes.groups.clear()
                 }
-                before = Some(engine::config(nodes, &routes)?["routing"].take());
+                let mut prior = engine::config(nodes, &routes)?;
+                if detect::active(&runtime).is_ok_and(|a| pool::enabled(&a)) {
+                    pool::restrict(&mut prior);
+                }
+                before = Some(prior["routing"].take());
             }
             let previous =
                 matches!(action, "routes" | "fetch-list").then(|| limits::counts(&catalog.routes));
@@ -578,6 +702,12 @@ fn execute(action: &str, r: &V) -> Result<V> {
         let runtime =
             PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
         if let Ok(active) = detect::active(&runtime) {
+            if trace::instrumented(&active) {
+                trace::instrument(&mut config);
+            }
+            if pool::enabled(&active) {
+                pool::restrict(&mut config);
+            }
             let hosts = detect::domains(&active);
             if !hosts.is_empty() {
                 detect::overlay(&mut config, hosts.clone())?;
@@ -645,11 +775,14 @@ fn execute(action: &str, r: &V) -> Result<V> {
     if r["preview"] != true {
         let bytes = serde_json::to_vec(&catalog).map_err(|_| "encode")?;
         if original.as_ref() != Some(&bytes) {
-            if let Some(old) = original {
-                save(&dir, "previous.json", &old)?
+            if let Some(old) = &original {
+                save(&dir, "previous.json", old)?
             }
             save(&dir, "catalog.json", &bytes)?;
             lock.sync_all().map_err(|_| "sync")?;
+        }
+        if let Some(batch) = batch {
+            batch.record(original.as_deref(), &bytes);
         }
         if before.is_some() {
             report["live"] = json!(reload_routing(Some(&config), None, before.as_ref()).is_ok());
@@ -686,6 +819,9 @@ fn rpc(input: &V) -> Result<V> {
         .filter(|s| s.len() <= 131072)
         .ok_or("payload")?;
     let req: V = serde_json::from_str(raw).map_err(|_| "payload")?;
+    if req.get("scheduled").is_some() {
+        return Err("scheduler only");
+    }
     match req["action"].as_str().ok_or("action")? {
         "route-upload" => pages::upload(&req),
         "geo" => geo(&req),

@@ -10,6 +10,53 @@ use std::{
     time::{Duration, Instant},
 };
 
+// In diagnostic mode, ask Xray's own freedom dialer to report both socket
+// endpoints under the original request ID. A proxy address alone is never
+// enough to identify a SYN. Keep chains, multiplexed and custom dials intact.
+const DIALER: &str = "trace-egress";
+pub fn instrumented(cfg: &V) -> bool {
+    cfg["outbounds"]
+        .as_array()
+        .is_some_and(|outs| outs.iter().any(|o| o["tag"] == DIALER))
+}
+
+pub fn instrument(cfg: &mut V) {
+    if instrumented(cfg) {
+        return;
+    }
+    let Some(outbounds) = cfg["outbounds"].as_array_mut() else {
+        return;
+    };
+    for out in outbounds.iter_mut() {
+        let stream = &out["streamSettings"];
+        if out["tag"].as_str().is_some_and(|s| s.starts_with("node-"))
+            && matches!(
+                out["protocol"].as_str(),
+                Some("shadowsocks" | "http" | "socks" | "vmess" | "vless" | "trojan")
+            )
+            && matches!(
+                stream["network"].as_str(),
+                None | Some("tcp" | "httpupgrade" | "ws")
+            )
+            && stream["security"] != "reality"
+            && out["settings"]["flow"].as_str().is_none_or(str::is_empty)
+            && out["mux"].is_null()
+            && stream["sockopt"].is_null()
+            && stream["finalmask"].is_null()
+        {
+            out["streamSettings"]["sockopt"]["dialerProxy"] = json!(DIALER);
+        }
+    }
+    outbounds.push(json!({"tag":DIALER,"protocol":"freedom"}));
+}
+
+#[derive(PartialEq)]
+enum Dial {
+    None,
+    Redirected(u64),
+    Consumed,
+}
+
 struct Event {
     host: u64,
     source: Option<u64>,
@@ -20,6 +67,7 @@ struct Event {
     tag: String,
     policy: Option<String>,
     reserve: bool,
+    dial: Dial,
     flow: Option<u64>,
     socket: Option<(String, flow::Socket)>,
 }
@@ -61,27 +109,63 @@ impl Recent {
         }
     }
 
-    fn opened(&self, id: u32, line: &str) -> Option<()> {
-        let (local, remote) = line
-            .split_once(", local endpoint ")?
-            .1
-            .split_once(", remote endpoint ")?;
-        let pair: flow::Pair = (local.parse().ok()?, remote.parse().ok()?);
+    fn dial(&self, id: u32, redirect: bool, line: &str) -> Option<()> {
         let mut entries = self.entries.lock().ok()?;
         let mut matches = entries
             .iter_mut()
             .rev()
             .filter(|e| e.id == id && e.at.elapsed().as_secs() < 60);
         let e = matches.next()?;
-        if matches.next().is_some()
-            || e.udp
-            || e.port != pair.1.port()
+        if matches.next().is_some() || e.udp {
+            return None;
+        }
+        let proxy = e.tag.starts_with("node-");
+        if redirect {
+            if proxy {
+                e.dial = if e.dial == Dial::None {
+                    Dial::Redirected(self.key.hash_one(line))
+                } else {
+                    Dial::Consumed
+                };
+                e.flow = None;
+            }
+            return None;
+        }
+        // A redirect can authorize exactly one open. Even an unreadable
+        // second open or a retry makes the first association ambiguous.
+        let redirect = if proxy {
+            e.flow = None;
+            std::mem::replace(&mut e.dial, Dial::Consumed)
+        } else {
+            Dial::None
+        };
+        let (target, endpoints) = line.split_once(", local endpoint ")?;
+        let (local, remote) = endpoints.split_once(", remote endpoint ")?;
+        let pair: flow::Pair = (local.parse().ok()?, remote.parse().ok()?);
+        let hash = self.key.hash_one(pair);
+        if proxy {
+            // Both log lines must name the same dial target. If it was an
+            // IP literal it must also match the actual remote address.
+            let (host, port) = target.rsplit_once(':')?;
+            if redirect != Dial::Redirected(self.key.hash_one(target))
+                || port.parse::<u16>().ok()? != pair.1.port()
+                || host
+                    .trim_matches(['[', ']'])
+                    .parse::<std::net::IpAddr>()
+                    .is_ok_and(|ip| ip != pair.1.ip())
+            {
+                return None;
+            }
+            // An outer tunnel is never eligible for a selective reset.
+            e.flow = Some(hash);
+            return Some(());
+        }
+        if e.port != pair.1.port()
             || e.flow.is_some()
             || !(e.tag == "direct" || e.tag.starts_with("iface-"))
         {
             return None;
         }
-        let hash = self.key.hash_one(pair);
         e.flow = Some(hash);
         let index = if let Some(name) = e.tag.strip_prefix("iface-") {
             let name = std::ffi::CString::new(name).ok()?;
@@ -125,8 +209,14 @@ impl Recent {
             sources.insert(id, (Instant::now(), self.hash(&ip.to_string())));
             return None;
         }
+        if let Some((target, DIALER)) = msg
+            .strip_prefix("transport/internet: redirecting request tcp:")
+            .and_then(|s| s.rsplit_once(" to "))
+        {
+            return self.dial(id, true, target);
+        }
         if let Some(line) = msg.strip_prefix("proxy/freedom: connection opened to tcp:") {
-            return self.opened(id, line);
+            return self.dial(id, false, line);
         }
         let rest = msg.strip_prefix("app/dispatcher: ")?;
         let (policy, rest) = if let Some(hit) = rest.strip_prefix("Hit route rule: [") {
@@ -182,6 +272,7 @@ impl Recent {
             tag: tag.into(),
             policy,
             reserve,
+            dial: Dial::None,
             flow: None,
             socket: None,
         };
@@ -203,6 +294,13 @@ impl Recent {
         {
             first.tag = event.tag;
             return Some(());
+        }
+        // Dispatcher IDs can be reused. Invalidate prior evidence before
+        // adding a second event; dial() ignores non-unique IDs.
+        for prior in entries.iter_mut().filter(|prior| prior.id == id) {
+            prior.flow = None;
+            prior.socket = None;
+            prior.dial = Dial::Consumed;
         }
         if entries.len() == 256 {
             entries.pop_front();
@@ -235,12 +333,23 @@ impl Recent {
                 })
                 .take(if history { 32 } else { 8 })
                 .map(|e| {
-                    let device=e.flow.and_then(|hash|{
-                        let mut devices=syns.iter().filter(|s|s.flow==hash && s.at>=e.at && s.at.duration_since(e.at)<Duration::from_secs(10)).map(|s|&s.device);
-                        let first=devices.next()?;
-                        devices.all(|d|d==first).then_some(first)
+                    let device = e.flow.and_then(|hash| {
+                        // A reused tuple with overlapping observation windows
+                        // cannot identify a single request, even on one NIC.
+                        if entries.iter().any(|other| {
+                            other.id != e.id && other.flow == Some(hash)
+                                && other.at.max(e.at).duration_since(other.at.min(e.at)) < Duration::from_secs(10)
+                        }) {
+                            return None;
+                        }
+                        let mut devices = syns.iter()
+                            .filter(|s| s.flow == hash && s.at >= e.at
+                                && s.at.duration_since(e.at) < Duration::from_secs(10))
+                            .map(|s| &s.device);
+                        let first = devices.next()?;
+                        devices.all(|d| d == first).then_some(first)
                     });
-                    let token=if history{None}else{e.socket.as_ref().map(|(key,_)|key)};
+                    let token = if history { None } else { e.socket.as_ref().map(|(key, _)| key) };
                     json!({
                         "egress":device,"resetToken":token,
                         "reserve":e.reserve,"policy":e.policy,"id":e.id,"age":e.at.elapsed().as_secs(),"tag":e.tag,
@@ -392,4 +501,113 @@ fn reserve_reentry_keeps_original_client_and_name() {
     assert_eq!(rows[0]["tag"], "block");
     assert_eq!(rows[0]["reserve"], true);
     assert_eq!(r.lookup("", "").as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn instrument_plain_nodes_only() {
+    let mut cfg = json!({"outbounds":[
+        {"tag":"node-a","protocol":"shadowsocks"},
+        {"tag":"node-b","protocol":"vmess","mux":{"enabled":true}},
+        {"tag":"node-c","protocol":"vless","streamSettings":{"network":"xhttp"}},
+        {"tag":"node-d","protocol":"vless","settings":{"flow":"xtls-rprx-vision"}},
+        {"tag":"node-e","protocol":"trojan","streamSettings":{"sockopt":{"dialerProxy":"hop-abc"}}},
+        {"tag":"node-f","protocol":"vless","streamSettings":{"finalmask":{"tcp":[{}]}}},
+        {"tag":"node-g","protocol":"vless","streamSettings":{"network":"tcp","security":"reality"}},
+        {"tag":"hop-abc","protocol":"socks"},
+        {"tag":"direct","protocol":"freedom"},
+    ]});
+    let original = cfg.clone();
+    instrument(&mut cfg);
+    instrument(&mut cfg);
+    assert!(instrumented(&cfg));
+    let outs = cfg["outbounds"].as_array().unwrap();
+    assert_eq!(outs[0]["streamSettings"]["sockopt"]["dialerProxy"], DIALER);
+    assert_eq!(&outs[1..9], &original["outbounds"].as_array().unwrap()[1..]);
+    assert_eq!(outs.len(), 10);
+}
+
+#[test]
+fn proxy_dials_require_exact_unambiguous_syn_without_reset() {
+    let r = Recent::default();
+    let request = |id: u32| {
+        format!(
+            "[Info] [{id}] app/dispatcher: taking detour [node-{id:024x}] for [tcp:host{id}.example:443]"
+        )
+    };
+    let redirect = |id: u32| {
+        format!(
+            "[Info] [{id}] transport/internet: redirecting request tcp:proxy.example:9443 to trace-egress"
+        )
+    };
+    let open = |id: u32, port: u16| {
+        format!(
+            "[Info] [{id}] proxy/freedom: connection opened to tcp:proxy.example:9443, local endpoint 10.0.0.1:{port}, remote endpoint 192.0.2.1:9443"
+        )
+    };
+    let syn = |port: u16, device: &str| {
+        r.observe(
+            (
+                format!("10.0.0.1:{port}").parse().unwrap(),
+                "192.0.2.1:9443".parse().unwrap(),
+            ),
+            device.to_string(),
+        )
+    };
+    for id in 1..=5 {
+        r.record(&request(id));
+    }
+    for id in 1..=4 {
+        r.record(&redirect(id));
+    }
+    syn(12345, "uplink");
+    syn(12346, "alt");
+    r.record(&open(2, 12346));
+    r.record(&open(1, 12345));
+    r.record(&open(3, 12347));
+    r.record(&open(4, 12345).replace("proxy.example", "unrelated.example"));
+    r.record(&open(5, 12345));
+    let entry = |id: u32| r.lookup(&format!("host{id}.example"), "")[0].clone();
+    assert_eq!(entry(1)["egress"], "uplink");
+    assert_eq!(entry(2)["egress"], "alt");
+    assert!(entry(1)["resetToken"].is_null());
+    assert!(!entry(1).to_string().contains("192.0.2.1"));
+    for id in 3..=5 {
+        assert!(entry(id)["egress"].is_null());
+    }
+    r.record(&request(6));
+    r.record(&redirect(6).replace("proxy.example", "192.0.2.99"));
+    r.record(&open(6, 12345).replace("proxy.example", "192.0.2.99"));
+    assert!(entry(6)["egress"].is_null());
+    r.record(&request(7));
+    r.record(&redirect(7));
+    syn(12349, "alt");
+    r.record(&open(7, 12349));
+    assert_eq!(entry(7)["egress"], "alt");
+    r.record(&request(7));
+    assert!(
+        r.lookup("host7.example", "")
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["egress"].is_null())
+    );
+    r.record(&request(8).replace("tcp:", "udp:"));
+    r.record(&redirect(8));
+    r.record(&open(8, 12345));
+    assert!(entry(8)["egress"].is_null());
+    for id in [9, 10] {
+        r.record(&request(id));
+        r.record(&redirect(id));
+    }
+    syn(12351, "uplink");
+    for id in [9, 10] {
+        r.record(&open(id, 12351));
+    }
+    assert!(entry(9)["egress"].is_null());
+    assert!(entry(10)["egress"].is_null());
+    syn(12345, "second");
+    r.record(&redirect(2));
+    r.record(&open(2, 12346));
+    assert!(entry(1)["egress"].is_null());
+    assert!(entry(2)["egress"].is_null());
 }

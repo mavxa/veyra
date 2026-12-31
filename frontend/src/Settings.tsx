@@ -29,6 +29,7 @@ type Options = {
   available?: number;
   auto_lists?: boolean;
   probe_new?: boolean;
+  auto_pool?: boolean;
   usage?: boolean;
   usage_usb?: boolean;
   resolver?: string;
@@ -196,6 +197,13 @@ export function Settings({
               "Test new subscription servers in the background without switching",
             ),
           ],
+          [
+            "auto_pool",
+            t(
+              "Обновлять пул по расписанию после проверки серверов (нужен перезапуск)",
+              "Apply scheduled pool updates after testing servers (restart required)",
+            ),
+          ],
           ["stable", t("Стабильный автовыбор", "Stable automatic selection")],
           [
             "lan",
@@ -267,6 +275,14 @@ export function Settings({
           />
         </label>
       ))}
+      {!dnsOnly && options.auto_pool && (
+        <span>
+          {t(
+            "Для автовыбора без групп и цепочек. Xray включит локальный HandlerService. За одно обновление можно добавить до пяти серверов. Старые серверы останутся в памяти до перезапуска. Если проверка не пройдёт, новый каталог сохранится, а трафик останется на прежнем пуле.",
+            "For automatic selection without groups or chains. Xray enables the local HandlerService. Each update can add up to five servers. Retired servers stay in memory until restart. If verification fails, Veyra keeps the new catalog and continues using the previous pool.",
+          )}
+        </span>
+      )}
       {dnsOnly ? <>
       <label>
         {t("Локальный DNS · 127.0.0.1:10553", "Local DNS · 127.0.0.1:10553")}
@@ -453,8 +469,8 @@ export function Settings({
       {options.trace && (
         <small>
           {t(
-            "За последнюю минуту администратор видит до 256 решений Xray по домену или IP. Для прямых TCP-соединений можно увидеть интерфейс и прервать отдельный сеанс. В памяти остаются хеши адресов, имена интерфейсов и идентификаторы сокетов. Auto Detect включается отдельно.",
-            "Administrators can look up up to 256 Xray decisions from the last minute by domain or IP. Direct TCP connections may show the interface and allow individual resets. Memory holds address hashes, interface names and socket identifiers. Auto Detect is independent.",
+            "За последнюю минуту администратор видит до 256 решений Xray по домену или IP. Для совместимых TCP-туннелей Xray использует дополнительный обработчик freedom, чтобы определить интерфейс. Прервать можно только отдельное прямое TCP-соединение. В памяти остаются хеши адресов, имена интерфейсов и идентификаторы сокетов. Auto Detect включается отдельно.",
+            "Administrators can look up up to 256 Xray decisions from the last minute by domain or IP. Xray uses an extra freedom dialer to identify the interface for supported TCP tunnels. Only individual direct TCP connections can be reset. Memory holds address hashes, interface names and socket identifiers. Auto Detect is independent.",
           )}
         </small>
       )}

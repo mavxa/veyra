@@ -331,6 +331,9 @@ esac
         assert result == b"403", result
         traced=request("inspect",target="veyra.invalid")
         assert traced["observed"][0]["tag"]=="node-"+one["nodes"][0]["id"], traced
+        assert traced["observed"][0]["resetToken"] is None
+        if mode in ("stream-one", "stream-up", "packet-up", "auto", "hysteria") or variant=="fragment":
+            assert traced["observed"][0]["egress"] is None
         assert request("inspect",target="unrelated.invalid")["observed"]==[]
         if not env.get("VEYRA_TEST_CLIENT"):
             assert "detected" not in request("list")

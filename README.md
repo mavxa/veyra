@@ -51,7 +51,7 @@ Use `subscribe` with name, url and optional device UUID. A device UUID is sent t
 
 Open **Subscriptions** in LuCI. Use **Add another subscription** to enter several names and links, then submit once. Each row has its own QR import, User-Agent and optional device UUID. Use a unique name (letters, digits, spaces, underscores and hyphens, up to 64 UTF-8 bytes). Up to eight named sources share the catalog alongside manual keys. The existing 2,000 profile and storage limits still apply.
 
-Downloads run one at a time. A successful row is committed separately and cleared. Failed rows stay editable for retry. Verify the catalog before retrying after a lost RPC response. Undo reverses one change. Create a catalog backup in Diagnostics before a large batch. Each provider has independent refresh, preview, exclusions and removal. Unpin a server before removing its sole source. The last eligible server cannot be removed. Apply the saved catalog explicitly to change the running pool.
+Downloads run one at a time. A successful row is committed separately and cleared. Failed rows stay editable for retry. Verify the catalog before retrying after a lost RPC response. Undo reverses one change. Create a catalog backup in Diagnostics before a large batch. Each provider has independent refresh, preview, exclusions and removal. Unpin a server before removing its sole source. The last eligible server cannot be removed. Apply manual edits explicitly. Scheduled subscriptions have a separate [automatic update option](#guarded-live-updates).
 
 **Lists → HTTPS lists** includes seven Geo-Aggregator presets. Review the displayed public source and refresh interval before saving. The same validation, rollback and size limits apply to custom URLs and presets.
 
@@ -127,7 +127,9 @@ Settings → Test new subscription servers enables opt-in HTTPS checks of pendin
 
 Stable selection promotes a challenger only after a successful measurement in the current sweep. Skipped batches do not count as failures. A sweep with no new results leaves the current choice alone. If Xray restarted or a live routing change still awaits confirmation, the worker retries instead of changing the selection.
 
-Run `python3 scripts/pool-test.py` with Xray on PATH to verify staged replacement on loopback. The test replaces the selector, rolls back and retries while keeping both generations connected. Keep the old outbound until existing streams have drained. Removing it immediately terminated established TCP on Xray 26.12.22. The lab enables HandlerService only on the test process.
+Run `python3 scripts/pool-test.py` with Xray on PATH to verify staged replacement on loopback. The test replaces the selector, rolls back and retries while keeping both generations connected. Removing an outbound immediately terminated established TCP on Xray 26.12.22.
+
+After a debug build, run `bash scripts/pool-lan.sh` on Linux with Python 3.12+, Xray, OpenSSL, curl, jq, nftables and unprivileged user, network and mount namespaces. The fixture runs a local HTTPS subscription, Xray, two LAN protocols and the real guard. It checks that new traffic changes servers and established TCP and UDP keep their original upstream addresses and ports through a rollback. Repeat with `POOL_FAILURE=interrupted`, `disabled`, `opt-out`, `probe` or `direct` to test an interrupted switch, opting out after or during verification, an unreachable candidate and a guard request routed directly.
 
 Connect, Auto-select and Save and apply without restart send the saved routing table to the running Xray RoutingService. Existing streams keep their original path. This requires a running automatic pool with stable selection enabled at startup and matching loaded outbounds. Changing the pool, adding interfaces or starting with a single pinned node can require a full restart. LuCI saves the selection and prompts for a separate restart when live reload is unavailable.
 
@@ -188,7 +190,9 @@ Use Routing to search, edit or disable an uploaded list. Disabling a list preser
 
 Enable **Show recent Xray decisions in the inspector** in Settings and restart. In Diagnostics, check the exact domain or IP using **Check route**. The rule simulation remains separate from the last eight matching Xray decisions in the previous minute. Recheck to refresh. The snapshot covers all clients, including local SOCKS connections. The device field also filters observed decisions by LAN source IP. Entries without an identified source are excluded from filtered results.
 
-The optional reader consumes Xray info output through a private pipe independently of Auto Detect. It holds at most 256 records in memory, keyed by randomized destination hashes. A private Unix socket serves exact matches. No raw lines, paths or client addresses are saved by this feature. A LuCI administrator can still check for a known destination. Traffic bypassing Xray is invisible. A selected proxy server alone does not establish the physical WAN carrying that tunnel. Direct and interface-bound TCP flows are matched to a short-lived kernel SYN observation. When the match is unambiguous, the interface name and a guarded reset action are shown. Unsupported, UDP, proxied, expired or ambiguous flows remain unconfirmed.
+The optional reader consumes Xray info output through a private pipe independently of Auto Detect. It holds at most 256 records in memory, keyed by randomized destination hashes. A private Unix socket serves exact matches. No raw lines, paths or client addresses are saved by this feature. A LuCI administrator can still check for a known destination. Traffic bypassing Xray is invisible.
+
+The inspector matches Xray's TCP endpoints to an outgoing SYN observed by the kernel. For compatible proxy transports the observer adds a freedom dialer to associate one Xray request ID with the outer TCP socket. **Tunnel TCP SYN** names the local interface used for the handshake. It does not describe the remote proxy's exit network. Tunnel sockets cannot be reset through the inspector. Shared transports, XHTTP, REALITY, custom socket options and chains keep their original dial settings. UDP, ambiguous matches, missed events and unsupported transports show an unconfirmed interface.
 
 ### Interface routing
 
@@ -225,7 +229,13 @@ Open Services → Veyra in LuCI. Keep an independent SSH session and a private c
 
 The LAN guard keeps the last running routing table in RAM until a DNS (if enabled) and HTTPS probe succeeds after a live switch. Repeated probe failures request a restore of that table before the normal direct fallback. A generation check discards stale results. A restored runtime leaves the saved catalog intact for review. This covers compatible live route changes only, not service restarts, invalid external dependencies or every individual destination.
 
-Automatic activation of scheduled HTTPS list updates is off by default. When enabled in Settings, it requires active LAN interception, the control API, matching pre-update routing and compatible loaded nodes. The same guard checks the result. A mismatch leaves changes saved for review. Subscription pool changes still require explicit application.
+Automatic activation of scheduled HTTPS list updates is off by default. When enabled in Settings, it requires active LAN interception, the control API, matching pre-update routing and compatible loaded nodes. The same guard checks the result. A mismatch leaves changes saved for review.
+
+**Apply scheduled pool updates after testing servers** is a separate opt-in setting. Save it and restart once to enable HandlerService on the local Xray API at `127.0.0.1:10990`. Only use this on a trusted router. Local programs with API access can read outbound credentials and change handlers. Turning the setting off stops scheduled activation immediately. Restart to remove HandlerService.
+
+The scheduler requires a healthy LAN, automatic selection, at least two nodes, no groups or chains, and a running pool matching the catalog before refresh. It checks each addition and the fallback through HTTPS, then rechecks the catalog, live configuration, process and opt-in. If a direct, block or unresolved GeoSite rule could intercept the guard request to `www.gstatic.com`, the update stays saved for manual review.
+
+Xray admits new connections through an explicit selector. The previous handlers stay loaded until restart so established TCP and UDP can finish on their own. This also means retired servers can still receive observatory probes. Each update can add at most five nodes. The process can retain up to 96 nodes in total, including at most 16 retired nodes. Reusing a retired ID, exceeding a limit or changing a loaded transport requires a manual restart. A failed check or interrupted switch restores the previous routing and favorites while preserving the downloaded catalog. Scheduled list downloads wait for the next poll when the guard is checking a pool change.
 
 ## Optional Xray geodata in r30
 
@@ -362,7 +372,7 @@ disabling Veyra. The port 53 redirect setting remains independent.
 With local DNS enabled, assign an encrypted resolver in Groups. Restart Veyra
 after editing groups or refreshing their lists to rebuild the private dnsproxy
 upstream file. The default profile supplies bootstrap DNS. Explicit group
-overrides match literal domain suffixes network-wide, independently of serve
+overrides match literal domain suffixes network-wide, independently of server
 pinning. The first override wins for identical suffixes. IP, GeoSite, disabled,
 device and interface lists are skipped. The generated file is limited to 4 MiB.
 Use `PATH="$PWD/backend/target/debug:$PATH" sh scripts/resolver-smoke.sh google-dot group`
@@ -370,5 +380,5 @@ after a debug build to test an override with a separate dnsmasq.
 
 The inspector can query an AdGuard Home UDP listener on IPv4 loopback port 53
 when dnsmasq lists that exact address as an upstream. No AdGuard credentials
-or configuration writes are required. Pointing AdGuard at the local resolve
+or configuration writes are required. Pointing AdGuard at the local resolver
 remains manual. An unavailable listener does not prove a DNS outage.

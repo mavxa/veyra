@@ -438,7 +438,9 @@ export function Inspector({
                   {event.tag !== "block" && (
                     <small>
                       {event.egress
-                        ? t("Интерфейс TCP SYN · ", "TCP SYN interface · ") + event.egress
+                        ? (event.tag.startsWith("node-")
+                            ? t("TCP SYN туннеля · ", "Tunnel TCP SYN · ")
+                            : t("Интерфейс TCP SYN · ", "TCP SYN interface · ")) + event.egress
                         : t("Интерфейс не подтверждён", "Interface unconfirmed")}
                     </small>
                   )}

@@ -110,6 +110,7 @@ mount --bind "$VEYRA_RUN/nsswitch" /etc/nsswitch.conf
 mount --bind "$VEYRA_RUN/hosts" /etc/hosts
 echo DNS redirect OK
 VEYRA_TEST_NS=$(readlink /proc/self/ns/net) VEYRA_TEST_CLIENT="$client" python3 scripts/loopback.py
+VEYRA_TEST_NS=$(readlink /proc/self/ns/net) VEYRA_TEST_CLIENT="$client" VEYRA_TEST_WAN="$wan" python3 scripts/tunnel-test.py
 packages/network block
 for target in '192.0.2.1' '[2001:db8::1]'; do
  if peer curl -q --noproxy '*' -s --max-time 1 "http://$target/";then exit 1;fi

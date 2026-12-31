@@ -315,10 +315,15 @@ try {
       await page.getByLabel("Вес разброса, %").selectOption("150");
       const preflight = page.getByLabel("Проверять новые серверы подписок");
       await preflight.check();
+      const autoPool = page.getByLabel("Обновлять пул по расписанию");
+      assert.equal(await autoPool.isChecked(), false);
+      await autoPool.check();
+      await page.getByText(/Старые серверы останутся в памяти/).waitFor();
       await page.getByLabel("Домены Auto Detect").fill("750");
       await button("Сохранить настройки").click();
       await page.getByText(/Сохранено в UCI/).waitFor();
       assert(await preflight.isChecked());
+      assert(await autoPool.isChecked());
       assert.equal(await page.getByLabel("Домены Auto Detect").inputValue(), "750");
       assert.equal(
         await page.getByLabel("Удержание доступного сервера").inputValue(),
@@ -608,6 +613,7 @@ try {
               (n) => n.name === "FR Paris",
             );
             result.observed = [
+              {id: 41, age: 3, network: "TCP", port: 8443, tag: "node-" + node.id, egress: "wan1"},
               {id: 42, age: 2, network: "TCP", port: 443, tag: "node-" + node.id},
               {id: 43, age: 1, network: "TCP", port: 443, tag: "direct", egress: "wan0", resetToken: "synthetic"},
             ];
@@ -628,6 +634,8 @@ try {
       await page.locator("output", { hasText: "Резерв · FR Paris" }).waitFor();
       await page.getByText("TCP/443 → FR Paris", {exact:false}).waitFor();
       await page.getByText("Интерфейс TCP SYN · wan0").waitFor();
+      await page.getByText("TCP SYN туннеля · wan1").waitFor();
+      assert.equal(await button("Прервать TCP #41").count(), 0);
       await page.getByText("Интерфейс не подтверждён").waitFor();
       page.removeAllListeners("dialog");
       let resetDialog = 0;
@@ -747,6 +755,7 @@ try {
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       }
       const outage = page.getByRole("switch", {name: /Block intercepted traffic/});
+      await page.getByRole("switch", {name: /Apply scheduled pool updates/}).waitFor();
       assert.equal(await outage.isChecked(), false);
       await outage.click();
       await page.getByText(/Stopping Veyra or removing/).waitFor();

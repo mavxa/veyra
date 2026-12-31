@@ -77,7 +77,7 @@ with ExitStack() as stack:
     (path / "selection.json").write_text(json.dumps(dict(id=key,pid=str(core.pid))))
     def restore(pid):
         (path / "pid").write_text(str(pid))
-        subprocess.run(["sh", helper], env=dict(os.environ,VEYRA_RUN=str(path)),check=True,timeout=6)
+        subprocess.run(["sh", helper], env=dict(os.environ,VEYRA_DIR=str(path),VEYRA_RUN=str(path)),check=True,timeout=6)
         return subprocess.check_output(["xray","api","bi","-s",address,"auto"]).split(b"- Selects:")[0]
     api("adrules", path / "active.json")
     assert b"node-" not in restore(0)

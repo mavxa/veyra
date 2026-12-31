@@ -60,31 +60,37 @@ while :; do
  decision=$(jq -c --argjson details true --arg confirm "$confirm" --argjson threshold "$threshold" --argjson started "$started" --argjson profile "$profile" --argjson jitter "$jitter" --argjson loss "$loss" --argjson hold "$((hold*60))" --argjson preferred "$preferred" --slurpfile history ranking.json --arg current "$old" --argjson now "$now" --argjson age "$((now-since))" -f "$base/rank.jq" active.json) || continue
  best=$(echo "$decision" | jq -er '.id') || continue
  [ "$best" != skip ] || continue
- [ -n "$generation" ] && [ "$generation" = "$(cat pid 2>/dev/null || :)" ] || continue
- [ ! -e routing.pending ] || continue
- if "$base/watchdog" offline; then pending=; continue; fi
- reason=$(echo "$decision" | jq -r '.why')
- pending=$(echo "$decision" | jq -r '.pending//empty')
- if [ -n "$best" ];then
-  if xray api bo -s 127.0.0.1:10990 -b auto "node-$best" >/dev/null;then
-   echo "$decision" | jq -c --arg pid "$generation" --argjson threshold "$threshold" --argjson time "$now" '.+{pid:$pid,threshold:$threshold,time:$time}' >selection.tmp
-   mv selection.tmp selection.json
-   if [ "$old" != "$best" ];then
-    echo "$best $now" >choice.tmp
-    mv choice.tmp choice
+ # Serialize the final decision with adrules and guard rollback. An old
+ # sweep cannot pin a retired server after a pool change in the same PID.
+ {
+  flock -n 8 || continue
+  [ "$pool" = "$(jq -c 'if .api and .routing.balancers then [.outbounds[].tag|select(startswith("node-"))|.[5:]] else [] end' active.json)" ] || continue
+  [ -n "$generation" ] && [ "$generation" = "$(cat pid 2>/dev/null || :)" ] || continue
+  [ ! -e routing.pending ] || continue
+  if "$base/watchdog" offline; then pending=; continue; fi
+  reason=$(echo "$decision" | jq -r '.why')
+  pending=$(echo "$decision" | jq -r '.pending//empty')
+  if [ -n "$best" ];then
+   if xray api bo -s 127.0.0.1:10990 -b auto "node-$best" >/dev/null;then
+    echo "$decision" | jq -c --arg pid "$generation" --argjson threshold "$threshold" --argjson time "$now" '.+{pid:$pid,threshold:$threshold,time:$time}' >selection.tmp
+    mv selection.tmp selection.json
+    if [ "$old" != "$best" ];then
+     echo "$best $now" >choice.tmp
+     mv choice.tmp choice
+    fi
+   else
+    pending=
+    reason=error
    fi
   else
-   pending=
-   reason=error
+   xray api bo -s 127.0.0.1:10990 -b auto -r >/dev/null || :
+   rm -f choice selection.json
   fi
- else
-  xray api bo -s 127.0.0.1:10990 -b auto -r >/dev/null || :
-  rm -f choice selection.json
- fi
- if [ "$old" != "$best" ];then
-  [ -n "$best" ] || reason=empty
-  { tail -63 switches 2>/dev/null || :; echo "$now ${old:--} ${best:--} $reason $profile"; } >switches.tmp
-  mv switches.tmp switches
- fi
+  if [ "$old" != "$best" ];then
+   [ -n "$best" ] || reason=empty
+   { tail -63 switches 2>/dev/null || :; echo "$now ${old:--} ${best:--} $reason $profile"; } >switches.tmp
+   mv switches.tmp switches
+  fi
+ } 8<"${VEYRA_DIR:-/etc/veyra}"
  sleep "$((sweep*60-10))"
 done

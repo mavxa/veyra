@@ -11,7 +11,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Configure named group fail-open or block, Xray check interval, stable pool sweep pause, request timeout and hold time.
 - [x] Compare saved and running Xray rules for domains, IPs and source devices.
 - [x] Inspect current leastPing and leastLoad group candidates and reserve decisions on demand.
-- [ ] Inspect actual egress interface and per-connection server. Xray decision history identifies the selected node and the debug observer confirms direct or interface-bound TCP SYN interfaces. Physical proxy-tunnel egress remains unconfirmed.
+- [x] Inspect actual egress interface and per-connection server. Match Xray decisions to kernel TCP SYN observations for direct, interface-bound and supported proxy tunnels. Ambiguous, shared, unsupported and UDP flows keep an unconfirmed interface. Verified on an isolated LAN with two uplinks.
 - [x] Show later matching rules shadowed by a higher-priority rule for an inspected target.
 - [x] Audit enabled lists and manual entries for overlaps, duplicates and device contradictions before saving.
 - [x] Reorder groups in both directions while keeping server searches attached.
@@ -54,7 +54,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Add per-feed User-Agent and HWID, QR import, backups and preview of additions, changes and removals.
 - [x] Preserve favorites across credential rotation and recover missing stars from the previous snapshot.
 - [x] Opt in to guarded live application of validated scheduled HTTPS lists.
-- [ ] Auto-apply verified subscription pool changes without interrupting existing flows. Membership preview, on-demand and opt-in background probes are available. Staged TCP replacement and rollback across two live streams tested on loopback. Live draining remains open.
+- [x] Auto-apply verified subscription pool changes without interrupting existing flows. Opt-in scheduled updates keep retired handlers until restart. Isolated LAN tests cover live TCP and UDP across three pools, failed probes, stale checks, opt-out and an interrupted routing update.
 - [x] Restore previous live routing on failed guard checks after a hot switch.
 
 ## v0.8.0 — Observability
@@ -82,8 +82,3 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Verify package installation and downgrade, catalog backup and restore on OpenWrt x86_64, plus IPv4/IPv6 selective routing in netns.
 - [ ] Verify remaining ARM64 rollback paths including interrupted installation and reboot. Mixed-version rollback after a simulated core-only installation, package cycle and incompatible catalog checks passed on Cudy. r71 ↔ r72 also rejects downgrading a catalog with a mandatory hop. Physical reboot and interrupted APK writes are unverified.
 - [x] Publish supported targets, install guides, limitations, checksums and release notes.
-
-## 2026-12-31. r77 working tree
-
-Кодовая проверка r77 прошла. `cargo fmt`, Clippy `-D warnings`, Rust tests, netns egress/reset fixture, Bun/Vite and Chromium 320–1440 passed on mv-1. The frontend test was run with the pinned local Chromium shell and the Xray path used by CI. Рабочий Cudy не изменялся.
-Release gate r77 остаётся открытым. Physical iPhone Safari, fw4 on hardware, ARM64 reboot and interrupted APK write remain unverified. Stable is blocked by these hardware gates and the still-open live-draining requirement for automatic pool changes.
