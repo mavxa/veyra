@@ -11,6 +11,10 @@ struct History {
     last: BTreeMap<u64, (String, u64)>,
     hours: BTreeMap<u64, Totals>,
     totals: Totals,
+    #[serde(default)]
+    current: Totals,
+    #[serde(default)]
+    week: Totals,
     updated: u64,
     partial: bool,
 }
@@ -18,7 +22,7 @@ struct History {
 impl History {
     fn record(&mut self, now: u64, leases: &str, flows: impl BufRead) -> Result<()> {
         let hour = now / 3600;
-        self.hours.retain(|h, _| *h <= hour && hour - h < 24);
+        self.hours.retain(|h, _| *h <= hour && hour - h < 168);
         let owners: BTreeMap<_, _> = leases
             .lines()
             .filter_map(|line| {
@@ -99,11 +103,30 @@ impl History {
             let value = bucket.entry(mac).or_default();
             *value = value.saturating_add(bytes);
         }
+        // Bound serialized history and discard complete old buckets on overload.
+        let mut size = self.hours.values().map(Totals::len).sum::<usize>();
+        while size > 16384 {
+            size -= self.hours.pop_first().ok_or("devices")?.1.len();
+            self.partial = true;
+        }
+        let known = owners.values().collect::<std::collections::BTreeSet<_>>();
         self.totals.clear();
-        for (mac, bytes) in self.hours.values().flatten() {
-            if owners.values().any(|m| m == mac) {
-                let value = self.totals.entry(mac.clone()).or_default();
-                *value = value.saturating_add(*bytes);
+        self.current.clear();
+        self.week.clear();
+        for (&at, bucket) in &self.hours {
+            for (mac, &bytes) in bucket {
+                if !known.contains(mac) {
+                    continue;
+                }
+                let sum = self.week.entry(mac.clone()).or_default();
+                *sum = sum.saturating_add(bytes);
+                if hour - at < 24 {
+                    let sum = self.totals.entry(mac.clone()).or_default();
+                    *sum = sum.saturating_add(bytes);
+                }
+                if at == hour {
+                    self.current.insert(mac.clone(), bytes);
+                }
             }
         }
         Ok(())
@@ -128,7 +151,7 @@ pub fn sample(dir: &Path, now: u64, archive: Option<&super::archive::Archive>) -
             "veyra-clients.json",
             &mut state.hours,
             now / 3600,
-            (24, 256),
+            (168, 256),
             |s| {
                 s.len() == 17
                     && s.split(':').count() == 6
@@ -174,4 +197,29 @@ fn closed_flows_and_lease_changes() {
     assert_eq!(h.totals["00:11:22:33:44:66"], 0);
     h.record(86400, lease, &b""[..]).unwrap();
     assert!(h.totals.is_empty());
+    assert!(h.current.is_empty());
+    assert_eq!(h.week[mac], 115);
+    h.record(86401, lease, flow.as_bytes()).unwrap();
+    assert_eq!((h.current[mac], h.totals[mac], h.week[mac]), (50, 50, 165));
+    h.record(168 * 3600, lease, &b""[..]).unwrap();
+    assert_eq!(h.week[mac], 50);
+    h.record(192 * 3600, lease, &b""[..]).unwrap();
+    assert!(h.week.is_empty());
+}
+
+#[test]
+fn enforce_client_history_budget() {
+    let mut h = History::default();
+    for hour in 0..100 {
+        h.hours.insert(
+            hour,
+            (0..256)
+                .map(|n| (format!("00:11:22:33:44:{n:02x}"), 1))
+                .collect(),
+        );
+    }
+    h.record(100 * 3600, "", &b""[..]).unwrap();
+    assert!(h.partial);
+    assert_eq!(h.hours.values().map(Totals::len).sum::<usize>(), 16384);
+    assert!(h.hours.contains_key(&99));
 }
