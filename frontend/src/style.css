@@ -1182,3 +1182,10 @@
   background: transparent;
   border: 0;
 }
+
+#veyra .transportEditor .transportToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#veyra .transportEditor .transportToggle input { width: auto; margin: 0; }

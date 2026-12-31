@@ -10,6 +10,10 @@ pub(crate) struct Options {
     pub via: Option<String>,
     pub fingerprint: Option<String>,
     pub mux: u8,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub fragment: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub noise: bool,
 }
 
 pub(crate) type Overrides = BTreeMap<String, Options>;
@@ -24,7 +28,9 @@ pub(crate) fn capabilities(out: &V) -> V {
     let mux = tcp
         && matches!(out["protocol"].as_str(), Some("vmess" | "trojan" | "vless"))
         && out["settings"]["flow"].as_str().is_none_or(str::is_empty);
-    json!({"via":tcp,"tls":tls && out["protocol"]!="hysteria","mux":mux})
+    let fragment = tcp && stream["security"] == "tls";
+    let noise = out["protocol"] == "hysteria" && stream["finalmask"].is_null();
+    json!({"via":tcp,"tls":tls && out["protocol"]!="hysteria","mux":mux,"fragment":fragment,"noise":noise})
 }
 
 fn apply(out: &mut V, options: &Options) -> Result<()> {
@@ -51,6 +57,22 @@ fn apply(out: &mut V, options: &Options) -> Result<()> {
             "tlsSettings"
         };
         stream[key]["fingerprint"] = json!(fp);
+    }
+    if options.fragment {
+        if caps["fragment"] != true || options.via.is_some() {
+            return Err("invalid fragment");
+        }
+        out["streamSettings"]["finalmask"] = json!({"tcp":[{
+            "type":"fragment","settings":{"packets":"tlshello","length":"100-200","delay":1,"maxSplit":8}
+        }]});
+    }
+    if options.noise {
+        if caps["noise"] != true {
+            return Err("invalid noise");
+        }
+        out["streamSettings"]["finalmask"] = json!({"udp":[{
+            "type":"noise","settings":{"noise":[{"rand":"32-64","delay":0}]}
+        }]});
     }
     if let Some(via) = &options.via {
         if caps["via"] != true {

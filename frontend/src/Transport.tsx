@@ -1,11 +1,15 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t } from "./lang";
 
 export type Options = {
   via: string | null;
   fingerprint: string | null;
   mux: number;
+  fragment?: boolean;
+  noise?: boolean;
 };
+
+export type Capabilities = { via: boolean; tls: boolean; mux: boolean; fragment?: boolean; noise?: boolean };
 
 type Server = {
   id: string;
@@ -13,7 +17,7 @@ type Server = {
   source: string;
   enabled: boolean;
   options?: Options;
-  capabilities?: { via: boolean; tls: boolean; mux: boolean };
+  capabilities?: Capabilities;
 };
 
 export function Transport({ node, servers, busy, error, close, save }: {
@@ -36,6 +40,8 @@ export function Transport({ node, servers, busy, error, close, save }: {
     };
   }, []);
   const caps = node.capabilities;
+  const [via, setVia] = useState(node.options?.via ?? "");
+  const [fragment, setFragment] = useState(!!node.options?.fragment);
   const hops = new Map(servers.filter(n => n.enabled && !n.options?.via && n.id !== node.id)
     .map(n => [n.id, n]));
   const isHop = servers.some(n => n.options?.via === node.id);
@@ -47,7 +53,9 @@ export function Transport({ node, servers, busy, error, close, save }: {
         if (busy || !node.enabled) return;
         const fields = new FormData(e.currentTarget);
         if (await save({
-          via: String(fields.get("via") || "") || null,
+          via: via || null,
+          fragment,
+          noise: fields.has("noise"),
           fingerprint: String(fields.get("fp") || "") || null,
           mux: Number(fields.get("mux") || 0),
         })) close();
@@ -58,7 +66,7 @@ export function Transport({ node, servers, busy, error, close, save }: {
         {node.enabled && <>
         {caps?.via && !isHop && <>
           <label htmlFor="veyra-via">{t("Первый узел", "First hop")}</label>
-          <select id="veyra-via" aria-describedby="veyra-via-help" name="via" defaultValue={node.options?.via ?? ""} disabled={busy}>
+          <select id="veyra-via" aria-describedby="veyra-via-help" name="via" value={via} onChange={e => setVia(e.target.value)} disabled={busy || fragment}>
             <option value="">{t("Без цепочки", "No chain")}</option>
             {[...hops.values()].map(n => <option key={n.id} value={n.id}>
               {n.name} · {n.source === "@manual" ? t("Мои ключи", "My keys") : n.source}
@@ -82,6 +90,17 @@ export function Transport({ node, servers, busy, error, close, save }: {
             {[2,4,8,16].map(n => <option key={n}>{n}</option>)}
           </select>
         </label>}
+        {caps?.fragment && <label className="transportToggle">
+          <input type="checkbox" name="fragment" checked={fragment} disabled={busy || !!via}
+            onChange={e => setFragment(e.target.checked)} />
+          {t("Разбивать TLS ClientHello на части", "Fragment TLS ClientHello")}
+        </label>}
+        {caps?.fragment && <small>{t("Доступно без первого узла. Может увеличить задержку подключения.", "Available without a first hop. May increase connection time.")}</small>}
+        {caps?.noise && <label className="transportToggle">
+          <input type="checkbox" name="noise" defaultChecked={!!node.options?.noise} disabled={busy} />
+          {t("Добавить шумовой UDP-пакет", "Add one UDP noise packet")}
+        </label>}
+        {caps?.noise && <small>{t("Дополнительные 32–64 байта при подключении. Некоторые серверы отклоняют такие пакеты.", "Adds 32–64 bytes on connection. Some servers may reject these packets.")}</small>}
         </>}
         {error && <p role="alert">{error}</p>}
         {node.enabled && <button disabled={busy} className="accent">{t("Сохранить соединение", "Save connection")}</button>}

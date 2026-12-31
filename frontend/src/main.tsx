@@ -1,4 +1,4 @@
-import { Transport, type Options } from "./Transport";
+import { Transport, type Options, type Capabilities } from "./Transport";
 import type { GeoStatus } from "./Geodata";
 import { Usage } from "./Usage";
 import { Subscriptions } from "./Subscriptions";
@@ -25,7 +25,7 @@ type NodeRow = {
   xhttpMode?: string;
   xmux?: boolean;
   options?: Options;
-  capabilities?: {via: boolean; mux: boolean; tls: boolean};
+  capabilities?: Capabilities;
   enabled: boolean;
   eligible: boolean;
   reason?: string;
@@ -119,6 +119,8 @@ const errors: Record<string, string> = {
   "missing hop": t("Этот узел нужен для цепочки. Сначала измените маршрут подключения.", "This server is required by a chain. Change the connection first."),
   "transport conflict": t("После обновления у одного узла окажутся разные настройки соединения. Проверьте их перед повтором.", "The updated server would have conflicting connection settings. Review them before retrying."),
   "invalid hop": t("Выберите независимый первый узел.", "Choose an independent first hop."),
+  "invalid fragment": t("Фрагментация доступна только для TLS без цепочки.", "Fragmentation requires a compatible TLS profile without a chain."),
+  "invalid noise": t("Шум доступен только для Hysteria2 без obfs.", "Noise requires Hysteria2 without obfs."),
   "invalid mux": t("Режим Mux недоступен для этого профиля.", "Mux is unavailable for this profile."),
   "invalid fingerprint": t("Профиль не поддерживает этот отпечаток.", "This fingerprint is unavailable for this profile."),
   "source already exists": t("Это имя уже занято.", "Source name already exists."),
@@ -1425,6 +1427,8 @@ function App() {
                           {n.xmux && <small>XMUX</small>}
                           {!!n.options?.mux && <small>Mux × {n.options.mux}</small>}
                           {n.options?.fingerprint && <small>TLS · {n.options.fingerprint}</small>}
+                          {n.options?.fragment && <small>{t("Фрагментация TLS", "TLS fragmentation")}</small>}
+                          {n.options?.noise && <small>{t("Шум UDP", "UDP noise")}</small>}
                           {n.options?.via && <small>{t("Цепочка", "Chain")}</small>}
                           {((n.enabled && n.capabilities && Object.values(n.capabilities).some(Boolean)) || n.options) && (
                             <button type="button" className="editTransport"
