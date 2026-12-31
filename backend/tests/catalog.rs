@@ -350,3 +350,61 @@ fn transport_follows_both_credential_rotations_and_keeps_pinned_hop_private() {
     assert!(cfg["routing"]["balancers"].is_null());
     assert!(!report.to_string().contains("replacement"));
 }
+
+#[test]
+fn chain_snapshot_requires_compatible_reader_and_recovers_missing_profiles() {
+    let mut c = Catalog::default();
+    let body = format!("{}\n{}", key(1), key(2));
+    let put = |body: &str| json!({"name":"A","body":body});
+    c.change("import", &put(&body), 1).unwrap();
+    let report = c.build().unwrap().0;
+    let first = &report["nodes"][0]["id"];
+    let last = &report["nodes"][1]["id"];
+    c.change("transport", &json!({"id":last,"options":{"via":first}}), 2)
+        .unwrap();
+    let saved = serde_json::to_value(&c).unwrap();
+    assert!(saved.get("sources").is_none());
+    let mut c: Catalog = serde_json::from_value(saved).unwrap();
+    c.change("import", &put(&key(1)), 3).unwrap();
+    assert_eq!(c.build().unwrap().0["missingTransport"], json!([last]));
+    let reset = json!({"id":last,"options":{},"missing":true});
+    c.change("import", &put(&body), 4).unwrap();
+    assert_eq!(c.change("transport", &reset, 5), Err("state changed"));
+    assert_eq!(c.build().unwrap().0["nodes"][1]["options"]["via"], *first);
+    c.change("toggle", &json!({"id":last,"enabled":false}), 6)
+        .unwrap();
+    c.change("toggle", &json!({"id":first,"enabled":false}), 7)
+        .unwrap();
+    c.change("transport", &json!({"id":last,"options":{}}), 8)
+        .unwrap();
+    c.change("toggle", &json!({"id":last,"enabled":true}), 9)
+        .unwrap();
+    assert_eq!(c.build().unwrap().1.len(), 1);
+    let saved = serde_json::to_value(&c).unwrap();
+    assert!(saved["sources"].is_object() && saved.get("transport").is_none());
+}
+
+#[test]
+fn rotation_compares_updated_hop_before_merging_with_another_feed() {
+    let mut c = Catalog::default();
+    let old = "trojan://old@one.example:443#A\ntrojan://old@two.example:443#B";
+    let new = old.replace("old", "new");
+    c.change("import", &json!({"name":"A","body":old}), 1)
+        .unwrap();
+    c.change("import", &json!({"name":"B","body":new}), 2)
+        .unwrap();
+    let rows = &c.build().unwrap().0["nodes"];
+    for i in [0, 2] {
+        c.change(
+            "transport",
+            &json!({"id":rows[i+1]["id"],"options":{"via":rows[i]["id"]}}),
+            3,
+        )
+        .unwrap();
+    }
+    c.change("import", &json!({"name":"A","body":new}), 4)
+        .unwrap();
+    let (report, nodes) = c.build().unwrap();
+    assert_eq!(nodes.len(), 3);
+    assert_eq!(report["nodes"][1]["options"]["via"], rows[2]["id"]);
+}

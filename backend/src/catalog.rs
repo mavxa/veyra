@@ -2,10 +2,11 @@ use crate::{Result, V, engine, feed, json, parser};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default, Deserialize)]
 pub struct Catalog {
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default)]
     transport: crate::transport::Overrides,
+    #[serde(alias = "sourcesV2")]
     sources: BTreeMap<String, Source>,
     disabled: BTreeSet<String>,
     selected: Option<String>,
@@ -18,6 +19,30 @@ pub struct Catalog {
     #[serde(default)]
     remote_lists: BTreeMap<String, RemoteList>,
 }
+// Legacy readers ignore unknown fields. Version the required source map when
+// overrides exist, so even an old rollback script cannot drop a required hop.
+impl Serialize for Catalog {
+    fn serialize<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let legacy = self.transport.is_empty();
+        let mut state = serializer.serialize_struct("Catalog", if legacy { 7 } else { 8 })?;
+        if !legacy {
+            state.serialize_field("transport", &self.transport)?;
+        }
+        state.serialize_field(if legacy { "sources" } else { "sourcesV2" }, &self.sources)?;
+        state.serialize_field("disabled", &self.disabled)?;
+        state.serialize_field("selected", &self.selected)?;
+        state.serialize_field("favorites", &self.favorites)?;
+        state.serialize_field("favorite_mode", &self.favorite_mode)?;
+        state.serialize_field("routes", &self.routes)?;
+        state.serialize_field("remote_lists", &self.remote_lists)?;
+        state.end()
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct RemoteList {
     url: String,
@@ -283,6 +308,13 @@ impl Catalog {
                     return Err("state changed");
                 }
                 if options == crate::transport::Options::default() {
+                    if r["missing"] == true
+                        && !self.build()?.0["missingTransport"]
+                            .as_array()
+                            .is_some_and(|ids| ids.iter().any(|v| v == id))
+                    {
+                        return Err("state changed");
+                    }
                     self.transport.remove(id);
                 } else {
                     let report = self.build()?.0;
@@ -518,6 +550,14 @@ impl Catalog {
             }
         }
         transfer(&mut self.disabled);
+        for options in self.transport.values_mut() {
+            if let Some(via) = options.via.as_ref()
+                && !shared.contains(via)
+                && let Some(to) = changes.get(via)
+            {
+                options.via = Some(to.clone());
+            }
+        }
         for (from, to) in &changes {
             if let Some(opts) = self.transport.get(from).cloned() {
                 if self
@@ -533,13 +573,8 @@ impl Catalog {
                 }
             }
         }
-        for options in self.transport.values_mut() {
-            if let Some(via) = options.via.as_ref()
-                && !shared.contains(via)
-                && let Some(to) = changes.get(via)
-            {
-                options.via = Some(to.clone());
-            }
+        if self.transport.len() > 2000 {
+            return Err("total limit");
         }
         if let Some(id) = &mut self.selected
             && !shared.contains(id)
@@ -665,11 +700,21 @@ impl Catalog {
                 rows.push(row);
             }
         }
+        // Retain overrides if a feed temporarily drops a profile. Explicit
+        // removal is required before the profile may return without its hop.
+        let mut missing = self
+            .transport
+            .keys()
+            .map(String::as_str)
+            .collect::<BTreeSet<_>>();
+        for row in &rows {
+            missing.remove(row["id"].as_str().unwrap_or_default());
+        }
         if self.favorite_mode == "only" && !has_favorite {
             return Err("no enabled favorites");
         }
         Ok((
-            json!({"routeVersion":self.route_version(),"remoteLists":self.remote_lists.iter().map(|(name,l)|json!({"name":name,"hours":l.hours,"updated":l.updated})).collect::<Vec<_>>(),"favorites":self.favorites,"favoriteMode":self.favorite_mode,"routes":self.routes,"sources":sources,"nodes":rows,"selected":self.selected,"outbounds":wanted.len()}),
+            json!({"missingTransport":missing,"routeVersion":self.route_version(),"remoteLists":self.remote_lists.iter().map(|(name,l)|json!({"name":name,"hours":l.hours,"updated":l.updated})).collect::<Vec<_>>(),"favorites":self.favorites,"favoriteMode":self.favorite_mode,"routes":self.routes,"sources":sources,"nodes":rows,"selected":self.selected,"outbounds":wanted.len()}),
             crate::transport::assemble(nodes, &wanted, &self.transport)?,
         ))
     }
