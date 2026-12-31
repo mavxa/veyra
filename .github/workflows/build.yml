@@ -35,6 +35,7 @@ jobs:
           VEYRA_TEST_MODE=stream-up VEYRA_TEST_REALITY=1 python3 scripts/loopback.py
           python3 scripts/pool-test.py
           python3 scripts/subscriptions.py
+          python3 scripts/chain-test.py
           sh scripts/rank-test.sh
           sh scripts/watchdog-test.sh
           sh scripts/favorite-test.sh
