@@ -591,7 +591,7 @@ export function Routes({
               "Activity comes from the neighbor table. Reserve DHCP addresses. Selection edits the draft for all traffic from this client. Block and direct domains take priority.",
             )}
           </small>
-          {clients.some((c) => c.observed != null) && (
+          {clients.some((c) => c.observed != null || c.week != null) && (
             <small>
               {t(
                 "Оценка по IPv4 TCP/UDP в памяти роутера. Короткие соединения между замерами могут не учитываться.",
@@ -610,6 +610,13 @@ export function Routes({
                 <small>
                   {t("Текущие соединения", "Tracked connections")} ·{" "}
                   {(c.bytes / 1048576).toFixed(2)} MiB
+                </small>
+              )}
+              {c.week != null && c.sampled && (
+                <small>
+                  {t("Текущий час", "Current hour")} · {((c.hour ?? 0) / 1048576).toFixed(2)} MiB
+                  {" · "}{t("7 дней", "7 days")} · {(c.week / 1048576).toFixed(2)} MiB
+                  {c.partial && t(" · неполные данные", " · partial data")}
                 </small>
               )}
               {c.observed != null && c.sampled && (

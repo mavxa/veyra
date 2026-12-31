@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 export type Client = {
   bytes?: number;
   observed?: number | null;
+  hour?: number | null;
+  week?: number | null;
   sampled?: number;
   partial?: boolean;
   ip: string;
