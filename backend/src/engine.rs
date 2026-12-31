@@ -476,6 +476,9 @@ fn list_rules<'a>(
 }
 
 pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
+    let (hops, nodes): (Vec<_>, Vec<_>) = nodes
+        .into_iter()
+        .partition(|v| v["tag"].as_str().is_some_and(|t| t.starts_with("hop-")));
     if nodes.is_empty() {
         return Err("no eligible servers");
     }
@@ -633,6 +636,10 @@ pub fn config(nodes: Vec<V>, routes: &Routes) -> Result<V> {
     rules.push(json!({"type":"field","network":"tcp,udp","outboundTag":"direct"}));
     cfg["routing"]["domainStrategy"] = json!("AsIs");
     cfg["routing"]["rules"] = json!(rules);
+    cfg["outbounds"]
+        .as_array_mut()
+        .ok_or("outbounds")?
+        .extend(hops);
     Ok(cfg)
 }
 

@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Catalog {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    transport: crate::transport::Overrides,
     sources: BTreeMap<String, Source>,
     disabled: BTreeSet<String>,
     selected: Option<String>,
@@ -271,6 +273,33 @@ impl Catalog {
             return Err("state changed");
         }
         match action {
+            "transport" => {
+                let id = text(r, "id")?;
+                let options: crate::transport::Options =
+                    serde_json::from_value(r["options"].clone()).map_err(|_| "invalid options")?;
+                if let Some(expected) = r.get("expected")
+                    && *expected != json!(self.transport.get(id))
+                {
+                    return Err("state changed");
+                }
+                if options == crate::transport::Options::default() {
+                    self.transport.remove(id);
+                } else {
+                    let report = self.build()?.0;
+                    if !report["nodes"]
+                        .as_array()
+                        .ok_or("nodes")?
+                        .iter()
+                        .any(|n| n["id"] == id && n["enabled"] == true)
+                    {
+                        return Err("not eligible");
+                    }
+                    if self.transport.len() >= 2000 && !self.transport.contains_key(id) {
+                        return Err("total limit");
+                    }
+                    self.transport.insert(id.into(), options);
+                }
+            }
             "unsubscribe" => {
                 let name = text(r, "name")?;
                 let source = self
@@ -489,6 +518,29 @@ impl Catalog {
             }
         }
         transfer(&mut self.disabled);
+        for (from, to) in &changes {
+            if let Some(opts) = self.transport.get(from).cloned() {
+                if self
+                    .transport
+                    .get(to)
+                    .is_some_and(|existing| *existing != opts)
+                {
+                    return Err("transport conflict");
+                }
+                self.transport.insert(to.clone(), opts);
+                if !shared.contains(from) {
+                    self.transport.remove(from);
+                }
+            }
+        }
+        for options in self.transport.values_mut() {
+            if let Some(via) = options.via.as_ref()
+                && !shared.contains(via)
+                && let Some(to) = changes.get(via)
+            {
+                options.via = Some(to.clone());
+            }
+        }
         if let Some(id) = &mut self.selected
             && !shared.contains(id)
             && let Some(to) = changes.get(id)
@@ -560,6 +612,7 @@ impl Catalog {
         let mut has_favorite = false;
         let mut rows = vec![];
         let mut nodes = BTreeMap::new();
+        let mut wanted = BTreeSet::new();
         let mut sources = vec![];
         for (name, s) in &self.sources {
             let profiles = parser::profiles(&s.body)?;
@@ -592,12 +645,21 @@ impl Catalog {
                 row["source"] = json!(name);
                 let favorite = self.favorites.as_ref().is_some_and(|ids| ids.contains(&id));
                 has_favorite |= enabled && favorite;
+                if let Ok(ref out) = result {
+                    row["capabilities"] = crate::transport::capabilities(out);
+                    if let Some(options) = self.transport.get(&id) {
+                        row["options"] = json!(options);
+                    }
+                }
                 if enabled
                     && self
                         .selected
                         .as_ref()
                         .map_or(self.favorite_mode != "only" || favorite, |x| x == &id)
                 {
+                    wanted.insert(id.clone());
+                }
+                if enabled {
                     nodes.insert(id, result?);
                 }
                 rows.push(row);
@@ -607,8 +669,8 @@ impl Catalog {
             return Err("no enabled favorites");
         }
         Ok((
-            json!({"routeVersion":self.route_version(),"remoteLists":self.remote_lists.iter().map(|(name,l)|json!({"name":name,"hours":l.hours,"updated":l.updated})).collect::<Vec<_>>(),"favorites":self.favorites,"favoriteMode":self.favorite_mode,"routes":self.routes,"sources":sources,"nodes":rows,"selected":self.selected,"outbounds":nodes.len()}),
-            nodes.into_values().collect(),
+            json!({"routeVersion":self.route_version(),"remoteLists":self.remote_lists.iter().map(|(name,l)|json!({"name":name,"hours":l.hours,"updated":l.updated})).collect::<Vec<_>>(),"favorites":self.favorites,"favoriteMode":self.favorite_mode,"routes":self.routes,"sources":sources,"nodes":rows,"selected":self.selected,"outbounds":wanted.len()}),
+            crate::transport::assemble(nodes, &wanted, &self.transport)?,
         ))
     }
 }

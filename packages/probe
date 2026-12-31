@@ -40,9 +40,11 @@ else
  pool=$dir/pool
 fi
 jq -ce --argjson ids "$ids" '
- [.outbounds[]|select(.tag as $t|$ids|index($t[5:]))] |to_entries |
+ .outbounds as $all |
+ [$all[]|select(.tag|startswith("node-"))|select(.tag as $t|$ids|index($t[5:]))] |to_entries |
+ [.[].value.streamSettings.sockopt.dialerProxy // empty] as $hops |
  {log:{loglevel:"none"},inbounds:map({listen:"127.0.0.1",port:(21000+.key),tag:.value.tag,protocol:"socks",settings:{auth:"noauth"}}),
- routing:{rules:map({type:"field",inboundTag:[.value.tag],outboundTag:.value.tag})},outbounds:map(.value)}
+ routing:{rules:map({type:"field",inboundTag:[.value.tag],outboundTag:.value.tag})},outbounds:(map(.value) + [$all[] | select(.tag as $tag | $hops | index($tag))])}
 ' "$pool" >"$dir/test.json" || fail inactive
 jq -r '.inbounds[]|[.tag[5:],.port]|@tsv' "$dir/test.json" >"$dir/ports"
 [ -s "$dir/ports" ] || fail inactive

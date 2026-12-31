@@ -665,7 +665,7 @@ fn rpc(input: &V) -> Result<V> {
         "route-upload" => pages::upload(&req),
         "geo" => geo(&req),
         "compare" => detect::compare(&req),
-        action @ ("forget-auto" | "backup" | "restore-backup" | "fetch-list"
+        action @ ("transport" | "forget-auto" | "backup" | "restore-backup" | "fetch-list"
         | "restore-favorites" | "inspect" | "favorites" | "toggle" | "select"
         | "policy" | "refresh" | "unsubscribe" | "subscribe" | "add" | "routes"
         | "rollback") => execute(action, &req),
