@@ -598,12 +598,19 @@ try {
               ],
             };
           }
+          if (action === "reset-flow") {
+            if (args.token !== "synthetic" || !args.confirm) throw Error("invalid reset");
+            return {reset: true};
+          }
           const result = await request(action, args);
           if (action === "inspect") {
             const node = (await request("list", {})).nodes.find(
               (n) => n.name === "FR Paris",
             );
-            result.observed = [{id: 42, age: 2, network: "TCP", port: 443, tag: "node-" + node.id}];
+            result.observed = [
+              {id: 42, age: 2, network: "TCP", port: 443, tag: "node-" + node.id},
+              {id: 43, age: 1, network: "TCP", port: 443, tag: "direct", egress: "wan0", resetToken: "synthetic"},
+            ];
             result.active = {
               ...result.saved,
               shadowed: [],
@@ -620,6 +627,18 @@ try {
       await page.locator("output", { hasText: "Media" }).waitFor();
       await page.locator("output", { hasText: "Резерв · FR Paris" }).waitFor();
       await page.getByText("TCP/443 → FR Paris", {exact:false}).waitFor();
+      await page.getByText("Интерфейс TCP SYN · wan0").waitFor();
+      await page.getByText("Интерфейс не подтверждён").waitFor();
+      page.removeAllListeners("dialog");
+      let resetDialog = 0;
+      page.on("dialog", dialog => {
+        resetDialog += 1;
+        return resetDialog === 1 ? dialog.dismiss() : dialog.accept();
+      });
+      await button("Прервать TCP #43").click();
+      await button("Прервать TCP #43").click();
+      await page.getByText("Соединение #43 прервано.").waitFor();
+      assert.equal(await button("Прервать TCP #43").count(), 0);
       await page.getByText("Перекрытые правила", { exact: false }).click();
       await page
         .locator("output details div", { hasText: "cdn.example.org" })

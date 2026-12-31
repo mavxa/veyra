@@ -400,10 +400,13 @@ table inet handshake {
             assert bound("work.example")==b"200"
             observed=request("inspect",target="work.example")["observed"]
             assert observed and observed[0]["tag"]=="iface-alternate", observed
+            assert observed[0]["egress"]=="alternate", observed
+            assert request("inspect",target="news.example")["observed"][0]["egress"]=="uplink"
             assert any(event["policy"]=="work" and event["tag"]=="iface-alternate" for event in request("decisions"))
             assert os.readlink("/proc/self/ns/net") == os.environ["VEYRA_TEST_NS"]
             subprocess.run(["ip","link","set","alternate","down"],check=True)
             assert bound("work.example")==b"000"
+            assert request("inspect",target="work.example")["observed"][0]["egress"] is None
             assert bound("news.example")==b"404"
             subprocess.run(["ip","link","set","alternate","up"],check=True)
             assert bound("work.example")==b"200"
@@ -413,6 +416,52 @@ table inet handshake {
             assert request("inspect",target="work.example",device="10.77.0.2")["observed"][0]["tag"]=="iface-alternate"
             assert request("inspect",target="work.example",device="10.77.0.3")["observed"]==[]
             print("Interface routing, loss and recovery OK")
+            # Two concurrent requests with the same destination. Leave the
+            # last header open until after the single socket has been reset.
+            # Use a LAN client so the Xray decision is the bound freedom outbound.
+            with subprocess.Popen(["nsenter","-t",client,"-n","--","python3","-u","-c",r"""
+import socket
+def hold():
+    s=socket.create_connection(("198.51.100.2",8081),4)
+    s.sendall(b"GET /bound HTTP/1.1\r\nHost: work.example\r\nX-Hold: ")
+    return s
+a=hold()
+print("first")
+input()
+b=hold()
+print("second")
+input()
+try:
+    assert not a.recv(1)
+except ConnectionResetError:
+    pass
+b.sendall(b"ok\r\n\r\n")
+assert b"200" in b.recv(128)
+"""],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as peer:
+                assert peer.stdout.readline().strip()=="first"
+                def held(skip=None):
+                    for _ in range(40):
+                        events=request("inspect",target="work.example",device="10.77.0.2")["observed"]
+                        if events and events[0].get("resetToken") and events[0]["resetToken"]!=skip:
+                            return events[0]["resetToken"]
+                        time.sleep(.05)
+                    raise AssertionError(events)
+                first=held()
+                peer.stdin.write("\n")
+                peer.stdin.flush()
+                assert peer.stdout.readline().strip()=="second"
+                second=held(first)
+                def reset(token,confirm,ok):
+                    return request("rpc",success=ok,payload=json.dumps(dict(action="reset-flow",token=token,confirm=confirm)))
+                reset(first,False,False)
+                reset("0"*16,True,False)
+                assert reset(first,True,True)["reset"]
+                reset(first,True,False)
+                peer.stdin.write("\n")
+                peer.stdin.flush()
+                assert peer.wait(timeout=6)==0
+            reset(second,True,False)
+            print("Confirmed egress, exact TCP reset, independent stream and stale token OK")
             code = subprocess.check_output(
                 [
                     "nsenter",

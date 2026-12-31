@@ -3,6 +3,7 @@ mod archive;
 mod detect;
 mod devices;
 mod filter;
+mod flow;
 mod groups;
 mod limits;
 mod metrics;
@@ -422,6 +423,9 @@ fn execute(action: &str, r: &V) -> Result<V> {
     {
         return Err("busy");
     }
+    if action == "reset-flow" {
+        return trace::reset(&runtime, r);
+    }
     if action == "forget-auto" {
         let runtime =
             PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
@@ -686,10 +690,10 @@ fn rpc(input: &V) -> Result<V> {
         "route-upload" => pages::upload(&req),
         "geo" => geo(&req),
         "compare" => detect::compare(&req),
-        action @ ("transport" | "forget-auto" | "backup" | "restore-backup" | "fetch-list"
-        | "restore-favorites" | "inspect" | "favorites" | "toggle" | "select"
-        | "policy" | "refresh" | "unsubscribe" | "subscribe" | "add" | "routes"
-        | "rollback") => execute(action, &req),
+        action @ ("reset-flow" | "transport" | "forget-auto" | "backup" | "restore-backup"
+        | "fetch-list" | "restore-favorites" | "inspect" | "favorites" | "toggle"
+        | "select" | "policy" | "refresh" | "unsubscribe" | "subscribe" | "add"
+        | "routes" | "rollback") => execute(action, &req),
         _ => Err("action"),
     }
 }

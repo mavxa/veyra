@@ -188,13 +188,13 @@ Use Routing to search, edit or disable an uploaded list. Disabling a list preser
 
 Enable **Show recent Xray decisions in the inspector** in Settings and restart. In Diagnostics, check the exact domain or IP using **Check route**. The rule simulation remains separate from the last eight matching Xray decisions in the previous minute. Recheck to refresh. The snapshot covers all clients, including local SOCKS connections. The device field also filters observed decisions by LAN source IP. Entries without an identified source are excluded from filtered results.
 
-The optional reader consumes Xray info output through a private pipe independently of Auto Detect. It holds at most 256 records in memory, keyed by randomized destination hashes. A private Unix socket serves exact matches. No raw lines, paths or client addresses are saved by this feature. A LuCI administrator can still check for a known destination. Traffic bypassing Xray is invisible. A selected server or bound interface does not establish that the connection succeeded or identify the physical WAN carrying the tunnel.
+The optional reader consumes Xray info output through a private pipe independently of Auto Detect. It holds at most 256 records in memory, keyed by randomized destination hashes. A private Unix socket serves exact matches. No raw lines, paths or client addresses are saved by this feature. A LuCI administrator can still check for a known destination. Traffic bypassing Xray is invisible. A selected proxy server alone does not establish the physical WAN carrying that tunnel. Direct and interface-bound TCP flows are matched to a short-lived kernel SYN observation. When the match is unambiguous, the interface name and a guarded reset action are shown. Unsupported, UDP, proxied, expired or ambiguous flows remain unconfirmed.
 
 ### Interface routing
 
 In Lists, expand an uploaded list and choose a Linux network device under List destination. Assign either a server group or an interface. The selector excludes loopback and the configured LAN device. Choose an existing routed device such as a configured WireGuard tunnel. Veyra does not create interfaces, routes, firewall permissions or DNS policies. Selecting a physical WAN sends matching connections outside the proxy. The router must already have working routes for that device and accept replies on it.
 
-Use Move up/down to resolve overlapping interface lists. Pins override server groups only. The rule simulation reports the configured binding. Recent Xray decisions can also show which bound outbound was chosen. Missing devices retain their assignment. During active interception, a failed bind does not select another proxy. If the LAN guard disables interception, ordinary system routing applies. Test in isolation with `bash scripts/netns.sh` after a debug build and with Xray on PATH.
+Use Move up/down to resolve overlapping interface lists. Pins override server groups only. The rule simulation reports the configured binding. Recent Xray decisions can also show which bound outbound was chosen. Missing devices retain their assignment. During active interception, a failed bind does not select another proxy. If the LAN guard disables interception, ordinary system routing applies. Test in isolation with `bash scripts/netns.sh` after a debug build and with Xray on PATH. The reset action is offered only for a direct or interface-bound TCP event with a process-owned socket cookie and inode. It requires an explicit confirmation and rechecks the cookie before sending `SOCK_DESTROY`.
 
 ## ARM64 rollback checks
 
@@ -362,7 +362,7 @@ disabling Veyra. The port 53 redirect setting remains independent.
 With local DNS enabled, assign an encrypted resolver in Groups. Restart Veyra
 after editing groups or refreshing their lists to rebuild the private dnsproxy
 upstream file. The default profile supplies bootstrap DNS. Explicit group
-overrides match literal domain suffixes network-wide, independently of server
+overrides match literal domain suffixes network-wide, independently of serve
 pinning. The first override wins for identical suffixes. IP, GeoSite, disabled,
 device and interface lists are skipped. The generated file is limited to 4 MiB.
 Use `PATH="$PWD/backend/target/debug:$PATH" sh scripts/resolver-smoke.sh google-dot group`
@@ -370,5 +370,5 @@ after a debug build to test an override with a separate dnsmasq.
 
 The inspector can query an AdGuard Home UDP listener on IPv4 loopback port 53
 when dnsmasq lists that exact address as an upstream. No AdGuard credentials
-or configuration writes are required. Pointing AdGuard at the local resolver
+or configuration writes are required. Pointing AdGuard at the local resolve
 remains manual. An unavailable listener does not prove a DNS outage.

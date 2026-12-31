@@ -453,8 +453,8 @@ export function Settings({
       {options.trace && (
         <small>
           {t(
-            "Администратор сможет проверить по домену или IP, какой выход выбрал Xray за последнюю минуту. В памяти хранятся хеши адресов и до 256 решений. Auto Detect включается отдельно.",
-            "An administrator can look up the last minute of Xray decisions by domain or IP. Memory holds destination hashes and up to 256 decisions. Auto Detect is independent.",
+            "За последнюю минуту администратор видит до 256 решений Xray по домену или IP. Для прямых TCP-соединений можно увидеть интерфейс и прервать отдельный сеанс. В памяти остаются хеши адресов, имена интерфейсов и идентификаторы сокетов. Auto Detect включается отдельно.",
+            "Administrators can look up up to 256 Xray decisions from the last minute by domain or IP. Direct TCP connections may show the interface and allow individual resets. Memory holds address hashes, interface names and socket identifiers. Auto Detect is independent.",
           )}
         </small>
       )}

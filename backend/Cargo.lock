@@ -459,6 +459,7 @@ name = "veyra"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "libc",
  "percent-encoding",
  "serde",
  "serde_json",

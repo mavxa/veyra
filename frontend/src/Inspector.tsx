@@ -25,7 +25,17 @@ const resolvers: Record<string, string> = {
   "google-dot": "Google · DoT",
 };
 export type Inspection = {
-  observed?: {reserve?: boolean; id: number; age: number; network: string; port: number; tag: string}[];
+  reset?: boolean;
+  observed?: {
+    reserve?: boolean;
+    id: number;
+    age: number;
+    network: string;
+    port: number;
+    tag: string;
+    egress?: string | null;
+    resetToken?: string | null;
+  }[];
   dnsError?: string;
   dnsMs?: number;
   addresses?: Address[];
@@ -96,6 +106,32 @@ export function Inspector({
 }) {
   const [result, set] = useState<Inspection | null>(),
     [busy, wait] = useState(false);
+  const [notice, notify] = useState("");
+  async function resetFlow(id: number, token: string) {
+    if (!window.confirm(t(
+      `Прервать TCP-соединение #${id}? Передача данных по нему остановится.`,
+      `Reset TCP connection #${id}? Transfers on this connection will stop.`,
+    ))) return;
+    wait(true);
+    let reset = false;
+    try {
+      const response = await window.veyraRequest!("reset-flow", { token, confirm: true });
+      reset = response.reset === true;
+    } catch {
+      // A lost response does not establish whether the kernel accepted the reset.
+    } finally {
+      set((current) => current && ({
+        ...current,
+        observed: current.observed?.map((event) =>
+          event.resetToken === token ? { ...event, resetToken: null } : event,
+        ),
+      }));
+      notify(reset
+        ? t(`Соединение #${id} прервано.`, `Connection #${id} reset.`)
+        : t("Сброс не подтверждён. Проверьте маршрут ещё раз. Сеанс мог завершиться, или ядро не поддерживает сброс.", "Reset unconfirmed. Check the route again. The session may have ended or the kernel may lack reset support."));
+      wait(false);
+    }
+  }
   const [answers, remember] = useState<
     { host: string; ip: string; until: number }[]
   >([]);
@@ -190,6 +226,7 @@ export function Inspector({
       onChange={() => set(undefined)}
       onSubmit={async (e) => {
         e.preventDefault();
+        notify("");
         const args = Object.fromEntries(new FormData(e.currentTarget));
         const mode = (e.nativeEvent as SubmitEvent).submitter?.getAttribute(
           "value",
@@ -398,8 +435,25 @@ export function Inspector({
               {result.observed.map((event, index) => (
                 <span key={index}>
                   #{event.id} · {event.age}{t(" с назад", "s ago")} · {event.network}/{event.port} → {event.reserve && t("Резерв · ", "Reserve · ")}{endpoint(event.tag)}
+                  {event.tag !== "block" && (
+                    <small>
+                      {event.egress
+                        ? t("Интерфейс TCP SYN · ", "TCP SYN interface · ") + event.egress
+                        : t("Интерфейс не подтверждён", "Interface unconfirmed")}
+                    </small>
+                  )}
+                  {event.resetToken && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => resetFlow(event.id, event.resetToken!)}
+                    >
+                      {t("Прервать TCP", "Reset TCP")} #{event.id}
+                    </button>
+                  )}
                 </span>
               ))}
+              {notice && <span role="status">{notice}</span>}
             </>
           )}
           {result.aliases !== undefined && (

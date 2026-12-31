@@ -11,7 +11,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Configure named group fail-open or block, Xray check interval, stable pool sweep pause, request timeout and hold time.
 - [x] Compare saved and running Xray rules for domains, IPs and source devices.
 - [x] Inspect current leastPing and leastLoad group candidates and reserve decisions on demand.
-- [ ] Inspect actual egress interface and per-connection server. Optional Xray decision history now identifies selected nodes and interface bindings per connection. Kernel egress confirmation remains open.
+- [ ] Inspect actual egress interface and per-connection server. Xray decision history identifies the selected node and the debug observer confirms direct or interface-bound TCP SYN interfaces. Physical proxy-tunnel egress remains unconfirmed.
 - [x] Show later matching rules shadowed by a higher-priority rule for an inspected target.
 - [x] Audit enabled lists and manual entries for overlaps, duplicates and device contradictions before saving.
 - [x] Reorder groups in both directions while keeping server searches attached.
@@ -44,7 +44,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Restore unchanged LuCI UCI snapshots after failed guarded restarts and offer explicit LAN fail-open or fail-closed behavior while interception rules are installed.
 - [x] Quarantine unstable nodes temporarily and periodically retest them.
 - [x] Add balanced, gaming, streaming, stability, favorites and custom ranking profiles.
-- [ ] Support selective connection resets and verify fw4 on hardware. Isolated guard tests cover nft table loss and LAN device recreation.
+- [ ] Support selective connection resets and verify fw4 on hardware. The debug observer now resets one owned TCP socket after cookie and inode revalidation. Isolated netns tests cover two simultaneous flows, stale reset tokens, nft table loss and LAN device recreation. Hardware fw4 verification remains open.
 
 ## v0.7.0 — Connections and subscriptions
 - [x] Add multiple subscriptions in one form with independent headers, duplicate detection, partial retries and individual removal.
@@ -72,7 +72,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 ## v0.9.0 — LuCI redesign and testing
 - [x] Organize Overview, Servers, Subscriptions, Groups, Routing, Lists, Devices, DNS, Statistics, Diagnostics, Logs and Settings.
 - [x] Check Bootstrap and mavxa palette inheritance in Chromium, Russian and English, 320–1440px widths and keyboard tab activation.
-- [ ] Verify on physical iOS Safari and audit screen reader navigation. Chromium keyboard navigation and accessibility tree checks pass on all twelve sections in Russian and English. Speech output remains unverified.
+- [ ] Verify layout and navigation on physical iOS Safari. Chromium keyboard navigation and accessibility tree checks pass on all twelve sections in Russian and English. The project owner waived the VoiceOver speech check. Speech output has not been tested.
 - [x] Profile catalog reads through 2000 nodes and reject oversized catalogs on ARM64.
 - [x] Verify low-memory behavior and sustained use on real hardware. Cudy ARM64 CLI memory limits and 36 consecutive hourly traffic buckets. See README for scope.
 
@@ -82,3 +82,8 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 - [x] Verify package installation and downgrade, catalog backup and restore on OpenWrt x86_64, plus IPv4/IPv6 selective routing in netns.
 - [ ] Verify remaining ARM64 rollback paths including interrupted installation and reboot. Mixed-version rollback after a simulated core-only installation, package cycle and incompatible catalog checks passed on Cudy. r71 ↔ r72 also rejects downgrading a catalog with a mandatory hop. Physical reboot and interrupted APK writes are unverified.
 - [x] Publish supported targets, install guides, limitations, checksums and release notes.
+
+## 2026-12-31. r77 working tree
+
+Кодовая проверка r77 прошла. `cargo fmt`, Clippy `-D warnings`, Rust tests, netns egress/reset fixture, Bun/Vite and Chromium 320–1440 passed on mv-1. The frontend test was run with the pinned local Chromium shell and the Xray path used by CI. Рабочий Cudy не изменялся.
+Release gate r77 остаётся открытым. Physical iPhone Safari, fw4 on hardware, ARM64 reboot and interrupted APK write remain unverified. Stable is blocked by these hardware gates and the still-open live-draining requirement for automatic pool changes.
