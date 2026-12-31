@@ -171,6 +171,11 @@ with tempfile.TemporaryDirectory() as tmp:
     link = f"vless://{uuid}@127.0.0.1:{port}?type=xhttp&mode={mode}&extra={extra}&security=tls&sni=localhost&path=%2Ftest#DE"
     inbound = server["inbounds"][0]
     stream = inbound["streamSettings"]
+    variant = mode
+    if mode == "salamander":
+        mode = "hysteria"
+    if mode in ("ss2022-128", "ss2022-256"):
+        mode = "shadowsocks"
     if mode in ("httpupgrade","hysteria"):
         stream.pop("xhttpSettings")
         stream["network"] = mode
@@ -182,12 +187,21 @@ with tempfile.TemporaryDirectory() as tmp:
         stream["hysteriaSettings"]={"version":2}
         stream["tlsSettings"]["alpn"]=["h3"]
         link=f"hy2://demo@127.0.0.1:{port}?sni=localhost#DE"
+        if variant == "salamander":
+            stream["finalmask"]={"udp":[{"type":"salamander","settings":{"password":"fixture+demo"}}]}
+            link=link.replace("#DE","&obfs=salamander&obfs-password=fixture%2Bdemo#DE")
     if mode in ("shadowsocks","vmess"):
         inbound["protocol"]=mode
         inbound.pop("streamSettings")
         if mode=="shadowsocks":
             inbound["settings"]={"method":"aes-256-gcm","password":"demo"}
             auth=base64.urlsafe_b64encode(b"aes-256-gcm:demo").decode()
+            if variant.startswith("ss2022-"):
+                bits=int(variant.split("-")[1])
+                key=base64.b64encode(os.urandom(bits//8)).decode()
+                method=f"2022-blake3-aes-{bits}-gcm"
+                inbound["settings"]={"method":method,"password":key}
+                auth=method+":"+quote(key,safe="")
             link=f"ss://{auth}@127.0.0.1:{port}#DE"
         else:
             inbound["settings"]={"clients":[{"id":uuid}]}
@@ -220,6 +234,9 @@ with tempfile.TemporaryDirectory() as tmp:
         link = link.replace("security=tls", f"security=reality&fp=chrome&pbk={public}&sid=12345678")
     pathlib.Path("server.json").write_text(json.dumps(server))
     one = request("add", links=link)
+    assert "fixture" not in json.dumps(one)
+    if variant.startswith("ss2022-"):
+        assert key not in json.dumps(one)
     if mode not in ("httpupgrade","hysteria","vmess","shadowsocks","http","socks5"):
         assert one["nodes"][0]["xmux"] and one["nodes"][0]["xhttpMode"]==mode
     snapshot = pathlib.Path("state/catalog.json")
@@ -310,7 +327,7 @@ esac
         usage=request("usage")["periods"]
         assert sum(usage[0][one["nodes"][0]["id"]]) > 0
         assert sum(request("usage")["periods"][1][one["nodes"][0]["id"]]) >= sum(usage[1][one["nodes"][0]["id"]])
-        print(mode,"loopback OK")
+        print(variant,"loopback OK")
         if client := os.getenv("VEYRA_TEST_CLIENT"):
             pathlib.Path("runtime/health").write_text("active")
             subprocess.run(["nsenter","-t",client,"-n","--","curl","-qs","--noproxy","*","--max-time","4","--resolve","failed.example.org:443:198.51.100.2","https://failed.example.org/"])

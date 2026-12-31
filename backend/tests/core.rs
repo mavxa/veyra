@@ -318,3 +318,20 @@ fn interface_lists() {
     );
     assert_eq!(routes.validate(), Err("invalid group"));
 }
+
+#[test]
+fn reject_incomplete_transport_credentials() {
+    for link in [
+        "ss://2022-blake3-aes-128-gcm:invalid@example.org:443",
+        "ss://2022-blake3-aes-256-gcm:AAAAAAAAAAAAAAAAAAAAAA%3D%3D@example.org:443",
+        "ss://aes-128-gcm:test@example.org:443?security=tls",
+        "hy2://demo@example.org:443?obfs=salamander",
+        "hy2://demo@example.org:443?obfs-password=demo",
+        "hy2://demo@example.org:443?obfs=other&obfs-password=demo",
+        "hy2://demo@example.org:443?obfs=salamander&obfs-password=test%0A",
+        "hy2://demo@example.org:443?allowInsecure=1",
+    ] {
+        let (_, uri) = parser::profiles(link).unwrap().remove(0);
+        assert!(engine::outbound(&uri, "node-test").is_err());
+    }
+}
