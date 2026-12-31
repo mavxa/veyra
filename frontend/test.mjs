@@ -178,6 +178,7 @@ try {
         });
         window.veyra_diagnostics = async () => ({
           counts: [141, 27, 3],
+          decisions: [{id: 42, policy: "Media", network: "TCP", port: 443, age: 3, tag: "iface-wg0"}],
           groupEvents: [
             { time: 1700000000, group: "Media", decision: { state: "reserve", ids: ["abc12345"] } },
           ],
@@ -213,7 +214,7 @@ try {
       await page.locator(".trafficChart").waitFor();
       assert.equal(await page.locator(".trafficChart button").count(), 24);
       await page.getByText("↓ 2.00 MiB · ↑ 1.0 KiB").first().waitFor();
-      await button("Источники").click();
+      await button("Подписки").click();
       await page
         .getByLabel("Ключи", { exact: true })
         .fill(
@@ -253,14 +254,17 @@ try {
       await button("Сбросить поиск").click();
       page.on("dialog", (dialog) => dialog.accept());
       await button("Диагностика").click();
+      await button("Журналы").click();
+      await page.getByText(/Media · TCP\/443 → iface-wg0/).waitFor();
       await page.getByText("sing-box stop").waitFor();
       await page.getByText(/Media · Резерв · abc12345/).waitFor();
+      await page.locator("pre").filter({ hasText: "· TLS" }).first().waitFor();
+      await button("Диагностика").click();
       await page
         .locator(".diag div")
         .filter({ hasText: "dnsmasq → AdGuard Home" })
         .locator('b[data-error="true"]')
         .waitFor();
-      await page.locator("pre").filter({ hasText: "· TLS" }).first().waitFor();
       await page.getByText("Счётчики DNS", { exact: false }).click();
       await page.getByText(/141 · 27 · 3/).waitFor();
       await button("Выключить Veyra").click();
@@ -342,11 +346,20 @@ try {
       await button("Напрямую · sample.example.org").click();
       assert.equal(await directDraft.inputValue(), "sample.example.org");
       await directDraft.fill("");
+      await button("Списки").click();
+      await page.getByText(/Списки по HTTPS/).click();
+      const preset = page.getByLabel("Geo-Aggregator");
+      await preset.selectOption("youtube");
+      assert.equal(await page.getByLabel("Имя HTTPS-списка").inputValue(), "GA-youtube");
+      assert.equal(await page.getByLabel("HTTPS URL").inputValue(), "https://ground-zerro.github.io/Geo-Aggregator/source/y/youtube.txt");
+      await preset.selectOption("");
+      assert.equal(await page.getByLabel("HTTPS URL").inputValue(), "");
       await page.getByLabel("Добавить файл").setInputFiles({
         name: "mixed.txt",
         mimeType: "text/plain",
         buffer: Buffer.from("# list\nexample.org\n192.0.2.0/24\nexample.org"),
       });
+      await button("Маршруты").click();
       await page.getByText("GeoSite · GeoIP").click();
       assert(await page.locator(".geoAssets button").nth(1).isDisabled());
       assert(await page.locator(".geoAssets button").first().isEnabled());
@@ -371,11 +384,13 @@ try {
       await warning.waitFor();
       await de.uncheck();
       await warning.waitFor({ state: "hidden" });
+      await button("Устройства").click();
       await page.getByText(/Устройства DHCP/).click();
       await page.getByText(/Учтено за 24 ч · 3.00 MiB/).waitFor();
       await page
         .getByLabel("Маршрут 192.168.1.9")
         .selectOption("bypass_devices");
+      await button("Списки").click();
       await page
         .locator(".routeFile summary")
         .filter({ hasText: "mixed.txt" })
@@ -387,10 +402,12 @@ try {
       await page.getByLabel("Поиск по спискам").fill("example.org");
       await page.locator(".routeFile pre").waitFor();
       await page.getByLabel("Поиск по спискам").fill("");
+      await button("Маршруты").click();
       await page
         .getByLabel("Через прокси · домены и поддомены")
         .fill("manual.example\n*.manual.example\ncdn.example.org");
       await page.getByLabel("Блокировать · домены").fill("ads.example.org");
+      await button("Группы").click();
       await button("Добавить группу").click();
       await page.getByLabel("Название группы").fill("Media");
       await page.getByLabel("Балансировка").selectOption("roundRobin");
@@ -435,6 +452,7 @@ try {
       await page.getByText("Совпадений нет", { exact: true }).waitFor();
       await filter.fill("MIXED.txt");
       assert.equal(await pair.count(), 1);
+      await button("Маршруты").click();
       await page
         .getByLabel("Блокировать · домены")
         .fill("ads.example.org\ncdn.example.org");
@@ -446,6 +464,7 @@ try {
         .first()
         .waitFor();
       await page.getByLabel("Блокировать · домены").fill("ads.example.org");
+      await button("Списки").click();
       await page.getByLabel("Добавить файл").setInputFiles({
         name: "work.txt",
         mimeType: "text/plain",
@@ -475,6 +494,7 @@ try {
       assert.equal(lines.match(/manual\.example/g)?.length, 1);
       assert(lines.includes("work.txt · #1 wg0"));
       assert(lines.includes("Media") || lines.includes("Backup"));
+      await button("Группы").click();
       await direct.uncheck();
       assert.equal(await diff.count(), 0);
       await direct.check();
@@ -483,6 +503,7 @@ try {
       await page.getByRole("status").waitFor();
       await compare.click();
       await page.getByText("Добавлено +0 · Удалено −0").waitFor();
+      await button("Маршруты").click();
       const domains = page.getByLabel("Через прокси · домены и поддомены");
       await domains.fill("cdn.example.org");
       await compare.click();
@@ -517,8 +538,9 @@ try {
         "cdn.example.org",
       ]);
       assert.deepEqual(cli("list").routes.block, ["ads.example.org"]);
-      await button("Диагностика").click();
+      await button("Журналы").click();
       await button("office.example").click();
+      await page.locator("output", { hasText: "Интерфейс · wg0" }).waitFor();
       assert.equal(
         await page.getByLabel("Домен или IP").inputValue(),
         "office.example",

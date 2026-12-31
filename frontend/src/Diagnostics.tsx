@@ -38,6 +38,7 @@ type Report = {
   adguardDns?: boolean | null;
   lanDns?: boolean | null;
   switches?: string[][];
+  decisions?: { reserve?: boolean; policy: string; tag: string; age: number; id: number; network: string; port: number }[];
   groupEvents?: {
     time: number;
     group: string;
@@ -64,11 +65,13 @@ declare global {
   }
 }
 export function Diagnostics({
+  logs,
   inspectHost,
   running,
   past,
   nodes,
 }: {
+  logs: boolean;
   inspectHost: (host: string) => void;
   running?: boolean;
   past: History;
@@ -142,6 +145,7 @@ export function Diagnostics({
         </p>
       ) : (
         <>
+          {logs ? null : <>
           {[
             [
               "Xray " + report.version,
@@ -211,6 +215,8 @@ export function Diagnostics({
               </pre>
             </details>
           )}
+          </>}
+          {logs && <>
           <h3>{t("Сбои проверок HTTPS", "HTTPS probe failures")}</h3>
           <pre>
             {failures
@@ -250,6 +256,13 @@ export function Diagnostics({
           ) : (
             <p>{t("Пока нет изменений", "No changes yet")}</p>
           )}
+          {!!report.decisions?.length && <>
+            <h3>{t("Решения Xray за минуту", "Xray decisions in the last minute")}</h3>
+            <pre>{report.decisions.map(({policy, tag, age, id, network, port, reserve}) =>
+              "#" + id + " · " + age + t(" с назад", "s ago") + " · " + policy + " · " +
+              (reserve ? t("Резерв · ", "Reserve · ") : "") + network + "/" + port + " → " + (tag.startsWith("node-") ? label(tag.slice(5)) : tag)
+            ).join("\n")}</pre>
+          </>}
           <h3>{t("Переключения групп", "Group failover")}</h3>
           <small>
             {t(
@@ -306,6 +319,7 @@ export function Diagnostics({
             )}
           </small>
           <pre>{report.logs.join("\n") || t("Нет событий", "No events")}</pre>
+          </>}
         </>
       )}
     </section>

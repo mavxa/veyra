@@ -34,6 +34,22 @@ def call(cmd, **args):
 
 
 @contextmanager
+def traced():
+    env = dict(os.environ, VEYRA_TRACE="1", VEYRA_DETECT="0")
+    with sp.Popen([cli,"watch"], stdin=sp.PIPE,env=env) as watch:
+        with sp.Popen(["xray","run","-config","test.json"],stdout=watch.stdin) as client:
+            try:
+                time.sleep(.4)
+                assert client.poll() is None
+                yield client
+            finally:
+                client.terminate()
+                client.wait()
+                watch.stdin.close()
+                watch.wait(timeout=5)
+
+
+@contextmanager
 def run(*cmd):
     p = sp.Popen(cmd, stdout=sp.DEVNULL)
     try:
@@ -138,9 +154,10 @@ with tempfile.TemporaryDirectory() as d:
             probeURL="http://1.1.1.1/health", probeInterval="1s", enableConcurrency=True
         )
 
+        c["log"]={"loglevel":"info"}
         pathlib.Path("run/active.json").write_text(json.dumps(c))
         pathlib.Path("test.json").write_text(json.dumps(c))
-        with run("xray", "run", "-config", "test.json") as client:
+        with traced() as client:
             pathlib.Path("run/pid").write_text(str(client.pid))
             changes = []
             for outage, expected in [
@@ -173,6 +190,16 @@ with tempfile.TemporaryDirectory() as d:
                         break
                 else:
                     raise AssertionError((outage, r.stdout))
+                observed = call("decisions")
+                assert observed and observed[0]["policy"] == "first", observed
+                chosen = observed[0]["tag"]
+                if outage == "none":
+                    assert chosen == "node-" + rows[0]["id"], observed
+                elif outage == "primary":
+                    assert observed[0]["reserve"] and chosen == "node-" + rows[int(r.stdout)-18081]["id"], observed
+                else:
+                    assert chosen == ("direct" if direct else "block"), observed
+                assert ".example" not in json.dumps(observed)
                 live = call("inspect", target="first.example")["active"]
                 if groups[0]["strategy"] in ("random", "roundRobin"):
                     assert (

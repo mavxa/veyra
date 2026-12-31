@@ -19,6 +19,7 @@ struct Event {
     port: u16,
     tag: String,
     policy: Option<String>,
+    reserve: bool,
 }
 
 #[derive(Default)]
@@ -73,7 +74,11 @@ impl Recent {
             .filter(|(at, _)| at.elapsed() < Duration::from_secs(10))
             .map(|(_, key)| key);
         let (tag, dest) = rest.split_once("] for [")?;
-        if !matches!(tag, "direct" | "block")
+        let reserve = tag
+            .strip_prefix("reserve-")
+            .is_some_and(|s| s.parse::<u8>().is_ok_and(|n| n < 32));
+        if !reserve
+            && !matches!(tag, "direct" | "block")
             && !tag
                 .strip_prefix("node-")
                 .is_some_and(|s| s.len() == 24 && s.bytes().all(|b| b.is_ascii_hexdigit()))
@@ -100,8 +105,27 @@ impl Recent {
             port: port.parse().ok()?,
             tag: tag.into(),
             policy,
+            reserve,
         };
         let mut entries = self.entries.lock().ok()?;
+        // Xray loops reserve traffic back through the dispatcher with the
+        // original request ID, but sometimes the second target is a raw IP.
+        if !reserve
+            && event.policy.is_none()
+            && let Some(first) = entries
+                .iter_mut()
+                .rev()
+                .take_while(|e| e.at.elapsed() < Duration::from_secs(2))
+                .find(|e| {
+                    e.id == id
+                        && e.udp == event.udp
+                        && e.port == event.port
+                        && e.tag.starts_with("reserve-")
+                })
+        {
+            first.tag = event.tag;
+            return Some(());
+        }
         if entries.len() == 256 {
             entries.pop_front();
         }
@@ -131,7 +155,7 @@ impl Recent {
                 .take(if history { 32 } else { 8 })
                 .map(|e| {
                     json!({
-                        "policy":e.policy,"id":e.id,"age":e.at.elapsed().as_secs(),"tag":e.tag,
+                        "reserve":e.reserve,"policy":e.policy,"id":e.id,"age":e.at.elapsed().as_secs(),"tag":e.tag,
                         "network":if e.udp {"UDP"} else {"TCP"},"port":e.port
                     })
                 })
@@ -237,4 +261,19 @@ fn named_decisions_keep_order_without_destinations() {
     assert_eq!(rows[0]["id"], 39);
     assert!(!rows.to_string().contains("test.example"));
     assert_eq!(r.lookup("test.example", "").as_array().unwrap().len(), 8);
+}
+
+#[test]
+fn reserve_reentry_keeps_original_client_and_name() {
+    let r = Recent::default();
+    r.record("[Info] [42] proxy/dokodemo: received request for 10.0.0.1:123");
+    r.record("[Info] [42] app/dispatcher: Hit route rule: [Media · domain] so taking detour [reserve-1] for [tcp:test.example:443]").unwrap();
+    r.record("[Info] [43] app/dispatcher: taking detour [direct] for [tcp:192.0.2.3:443]")
+        .unwrap();
+    r.record("[Info] [42] app/dispatcher: taking detour [block] for [tcp:192.0.2.3:443]")
+        .unwrap();
+    let rows = r.lookup("test.example", "10.0.0.1");
+    assert_eq!(rows[0]["tag"], "block");
+    assert_eq!(rows[0]["reserve"], true);
+    assert_eq!(r.lookup("", "").as_array().unwrap().len(), 1);
 }

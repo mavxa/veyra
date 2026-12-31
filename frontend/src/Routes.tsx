@@ -136,6 +136,7 @@ function RouteChanges({
 }
 
 export function Routes({
+  section, showGroups,
   routes,
   servers,
   pinned,
@@ -148,6 +149,8 @@ export function Routes({
   fetchList,
   save,
 }: {
+  section: "groups" | "lists" | "devices" | "routing";
+  showGroups: () => void;
   routes: Rules;
   servers: Member[];
   pinned: boolean;
@@ -160,6 +163,7 @@ export function Routes({
   fetchList: (args: object) => void;
   save: (r: Rules, live: boolean) => void;
 }) {
+  const [category, chooseCategory] = useState("");
   const [pending, set] = useState(false),
     [message, note] = useState("");
   const [failOpen, setFailOpen] = useState(routes.group_fail_open ?? false);
@@ -304,7 +308,7 @@ export function Routes({
     }
   return (
     <>
-      {running && detected && (
+      {section === "routing" && running && detected && (
         <section className="diag">
           <h2>Auto Detect · {detected.length}/{detectLimit}</h2>
           <p>
@@ -376,7 +380,7 @@ export function Routes({
           )}
         </section>
       )}
-      <details className="routeFile">
+      <details hidden={section !== "lists"} className="routeFile">
         <summary>
           {t("Списки по HTTPS", "HTTPS lists")} · {remote.length}/64
         </summary>
@@ -400,13 +404,24 @@ export function Routes({
             }}
           >
             <label>
+              Geo-Aggregator
+              <select value={category} onChange={e => chooseCategory(e.target.value)}>
+                <option value="">{t("Своя ссылка", "Custom URL")}</option>
+                {["Discord", "GitHub", "Netflix", "OpenAI", "Spotify", "Telegram", "YouTube"].map(name =>
+                  <option key={name} value={name.toLowerCase()}>{name}</option>)}
+              </select>
+            </label>
+            <label>
               {t("Имя HTTPS-списка", "HTTPS list name")}
-              <input name="name" required maxLength={100} />
+              <input key={category} defaultValue={category ? "GA-" + category : ""} name="name" required maxLength={100} />
             </label>
             <label>
               HTTPS URL
               <input
-                type="password"
+                key={category}
+                type={category ? "url" : "password"}
+                readOnly={!!category}
+                defaultValue={category ? "https://ground-zerro.github.io/Geo-Aggregator/source/" + category[0] + "/" + category + ".txt" : ""}
                 autoComplete="off"
                 name="url"
                 required
@@ -461,6 +476,7 @@ export function Routes({
           save(next, live);
         }}
       >
+        <div hidden={section !== "routing"}>
         <h2>{t("Выборочная маршрутизация", "Selective routing")}</h2>
         <p>
           {t(
@@ -564,7 +580,8 @@ export function Routes({
             )}
           </p>
         )}
-        <details className="groups">
+        </div>
+        <details hidden={section !== "devices"} className="groups">
           <summary>
             {t("Устройства DHCP", "DHCP clients")} · {clients.length}
           </summary>
@@ -636,6 +653,7 @@ export function Routes({
             </label>
           ))}
         </details>
+        <div hidden={section !== "lists"}>
         <h2>{t("Списки маршрутизации", "Routing lists")}</h2>
         <span>
           {t(
@@ -810,7 +828,16 @@ export function Routes({
               : t("Импорт из Podkop · main", "Import Podkop · main")}
           </button>
         )}
+        </div>
         <span aria-live="polite">{message}</span>
+        <div hidden={section !== "groups"} onInvalidCapture={e => {
+          const input = e.target as HTMLInputElement;
+          if (section !== "groups") {
+            e.preventDefault();
+            showGroups();
+            requestAnimationFrame(() => input.reportValidity());
+          }
+        }}>
         <Groups
           groups={groups}
           change={change}
@@ -855,8 +882,9 @@ export function Routes({
             </p>
           </section>
         )}
-        <h2>{t("Мои правила", "My rules")}</h2>
-        {keys.map((k) => (
+        </div>
+        {(section === "routing" || section === "devices") && <h2>{t("Мои правила", "My rules")}</h2>}
+        {keys.filter(k => k.endsWith("_devices") ? section === "devices" : section === "routing").map((k) => (
           <label key={k}>
             {fields[k]}
             <span>{parse(draft[k]).length}</span>
@@ -869,6 +897,7 @@ export function Routes({
             />
           </label>
         ))}
+        <small>{t("Группы, маршруты, списки и устройства сохраняются вместе. При выходе из этих разделов черновик сбрасывается.", "Groups, routing, lists and devices save together. Leaving these sections discards the draft.")}</small>
         <RouteChanges saved={routes} draft={next} servers={servers} />
         <RouteAudit rules={next} pinned={pinned} />
         <button disabled={pending}>

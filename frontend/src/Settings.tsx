@@ -64,10 +64,12 @@ declare global {
   }
 }
 export function Settings({
+  dnsOnly,
   mode,
   count,
   changeMode,
 }: {
+  dnsOnly: boolean;
   mode: string;
   count: number;
   changeMode: (mode: string) => void;
@@ -120,6 +122,7 @@ export function Settings({
         }
       }}
     >
+      {!dnsOnly && <>
       <h2>
         {t("Избранные серверы", "Favorite servers")} · {count}
       </h2>
@@ -151,7 +154,8 @@ export function Settings({
           "Stable selection discounts favorite latency by 15%. Mode saves immediately. Apply the catalog to activate it. A manual pin takes precedence.",
         )}
       </span>
-      <h2>{t("Локальная сеть", "Local network")}</h2>
+      </>}
+      <h2>{dnsOnly ? t("Настройки DNS","DNS settings") : t("Локальная сеть", "Local network")}</h2>
       <span>
         {options.iface || t("Интерфейс не задан", "No interface configured")}{" "}
         {options.ip}
@@ -238,7 +242,7 @@ export function Settings({
             ),
           ],
         ] as const
-      ).map(([key, title]) => (
+      ).filter(([key]) => (key === "dns") === dnsOnly).map(([key, title]) => (
         <label key={key}>
           {title}
           <input
@@ -261,6 +265,7 @@ export function Settings({
           />
         </label>
       ))}
+      {dnsOnly ? <>
       <label>
         {t("Локальный DNS · 127.0.0.1:10553", "Local DNS · 127.0.0.1:10553")}
         <select value={options.resolver ?? "off"} disabled={saving}
@@ -276,6 +281,7 @@ export function Settings({
       <small>{options.dnsproxy
         ? t("После перезапуска проверьте DNS в инспекторе. Подключение к AdGuard Home или dnsmasq вручную. Кэш 1 МиБ.", "After restart, test in the inspector. Connect to AdGuard Home or dnsmasq manually. 1 MiB cache.")
         : t("Для локального DNS нужен пакет dnsproxy.", "Local DNS requires dnsproxy.")}</small>
+      </> : <>
       <h2>{t("Контроль связи", "Health checks")}</h2>
       <span>
         {options.lan && options.fail_closed ? t(
@@ -466,6 +472,7 @@ export function Settings({
           )}
         </span>
       )}
+      </>}
       <button className="accent" disabled={saving || !options.iface}>
         {t("Сохранить настройки", "Save settings")}
       </button>

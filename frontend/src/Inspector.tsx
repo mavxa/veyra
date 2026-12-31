@@ -25,7 +25,7 @@ const resolvers: Record<string, string> = {
   "google-dot": "Google · DoT",
 };
 export type Inspection = {
-  observed?: {id: number; age: number; network: string; port: number; tag: string}[];
+  observed?: {reserve?: boolean; id: number; age: number; network: string; port: number; tag: string}[];
   dnsError?: string;
   dnsMs?: number;
   addresses?: Address[];
@@ -397,7 +397,7 @@ export function Inspector({
               {!result.observed.length && t("Совпадений нет", "No matches")}
               {result.observed.map((event, index) => (
                 <span key={index}>
-                  #{event.id} · {event.age}{t(" с назад", "s ago")} · {event.network}/{event.port} → {endpoint(event.tag)}
+                  #{event.id} · {event.age}{t(" с назад", "s ago")} · {event.network}/{event.port} → {event.reserve && t("Резерв · ", "Reserve · ")}{endpoint(event.tag)}
                 </span>
               ))}
             </>

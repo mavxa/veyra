@@ -98,11 +98,17 @@ const fallbackLabel = (s: string) =>
   s === "@manual" ? t("Мои ключи", "My keys") : s;
 const tabs = [
   t("Серверы", "Servers"),
-  t("Источники", "Sources"),
+  t("Подписки", "Subscriptions"),
   t("Маршруты", "Routing"),
   t("Настройки", "Settings"),
   t("Диагностика", "Diagnostics"),
   t("Статистика", "Statistics"),
+  t("Обзор", "Overview"),
+  t("Группы", "Groups"),
+  t("Списки", "Lists"),
+  t("Устройства", "Devices"),
+  "DNS",
+  t("Журналы", "Logs"),
 ];
 const errors: Record<string, string> = {
   "empty list": t(
@@ -877,21 +883,21 @@ function App() {
         </div>
       </div>
       <nav aria-label={t("Разделы Veyra", "Veyra sections")}>
-        {tabs.map((t, i) => (
+        {[6,0,1,7,2,8,9,10,5,4,11,3].map((i) => (
           <button
-            key={t}
+            key={i}
             type="button"
             aria-current={page === i ? "page" : undefined}
             aria-pressed={page === i}
             onClick={() => go(i)}
           >
-            {t}
+            {tabs[i]}
           </button>
         ))}
       </nav>
-      <main className="workspace" id="veyra-workspace" tabIndex={-1}>
+      <main aria-labelledby="veyra-heading" className="workspace" id="veyra-workspace" tabIndex={-1}>
         <div className="tools">
-          <h2>{tabs[page]}</h2>
+          <h2 id="veyra-heading" aria-live="polite">{tabs[page]}</h2>
           {page === 0 && (
             <label className="search">
               <Icon path={icons.search} />
@@ -912,7 +918,7 @@ function App() {
           >
             <Icon path={icons.refresh} />
           </button>
-          {window.veyraApply && metrics?.running && page < 4 && (
+          {window.veyraApply && metrics?.running && ![4,5,11].includes(page) && (
             <button
               className="accent"
               disabled={
@@ -965,7 +971,7 @@ function App() {
         <fieldset
           disabled={busy || !request || metrics?.startup === "checking"}
         >
-          {page === 0 ? (
+          {page === 0 || page === 6 ? (
             <>
               <div className="live">
                 <div>
@@ -1114,6 +1120,11 @@ function App() {
                   </span>
                 </div>
               </section>
+              {page === 6 ? (
+                <div className="checks">
+                  {[0, 5, 4].map(i => <button type="button" key={i} onClick={() => go(i)}>{tabs[i]}</button>)}
+                </div>
+              ) : <>
               {missingStars > 0 && (
                 <section className="restoreStars routeFile">
                   <span>
@@ -1444,6 +1455,7 @@ function App() {
                   })}
                 </details>
               ))}
+              </>}
             </>
           ) : page === 1 ? (
             <>
@@ -1635,8 +1647,9 @@ function App() {
             </>
           ) : page === 5 ? (
             <Usage nodes={data.nodes} label={label} />
-          ) : page === 4 ? (
+          ) : page === 4 || page === 11 ? (
             <>
+              <div hidden={page === 11}>
               <Inspector
                 targetRef={inspectTarget}
                 nodes={data.nodes}
@@ -1686,23 +1699,29 @@ function App() {
                   {t("Восстановить копию", "Restore backup")}
                 </button>
               </details>
+              </div>
               <Diagnostics
+                logs={page === 11}
                 inspectHost={(host) => {
                   const input = inspectTarget.current;
                   if (!input) return;
-                  input.scrollIntoView({ block: "center" });
                   if (input.disabled) return;
                   input.value = host;
-                  input.focus();
-                  input.form?.requestSubmit();
+                  go(4);
+                  requestAnimationFrame(() => {
+                    if (!input.isConnected || input.closest("[hidden]")) return;
+                    input.scrollIntoView({ block: "center" });
+                    input.focus();
+                    input.form?.requestSubmit();
+                  });
                 }}
                 past={latency.past}
                 nodes={data.nodes}
                 running={metrics?.running}
               />
             </>
-          ) : page === 3 ? (
-            <Settings
+          ) : page === 3 || page === 10 ? (
+            <Settings dnsOnly={page === 10}
               mode={mode}
               count={enabledFavorites}
               changeMode={(next) => void updateFavorites(favorites, next)}
@@ -1710,6 +1729,8 @@ function App() {
           ) : (
             <>
               <Routes
+                section={page === 7 ? "groups" : page === 8 ? "lists" : page === 9 ? "devices" : "routing"}
+                showGroups={() => go(7)}
                 detected={data.detected}
                 refreshDetected={() => void run("list")}
                 forgetDetected={(host) => void run("forget-auto", { host })}

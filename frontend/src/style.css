@@ -823,7 +823,7 @@
     text-decoration: underline wavy;
   }
   @container (max-width:540px) {
-    & nav button:last-child {
+    & nav button:last-child:nth-child(odd) {
       grid-column: 1/-1;
     }
   }
@@ -1145,3 +1145,5 @@
   display: block;
   margin: 8px 0;
 }
+
+#veyra [hidden] { display: none !important; }

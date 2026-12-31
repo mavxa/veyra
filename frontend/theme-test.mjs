@@ -64,8 +64,8 @@ try {
       const tabs = page
         .getByRole("navigation", { name: "Veyra sections" })
         .getByRole("button");
-      assert.equal(await tabs.count(), 6);
-      for (const name of ["Statistics", "Diagnostics", "Servers"]) {
+      assert.equal(await tabs.count(), 12);
+      for (const name of ["Overview", "Subscriptions", "Groups", "Routing", "Lists", "Devices", "DNS", "Statistics", "Diagnostics", "Logs", "Settings", "Servers"]) {
         const tab = page.getByRole("button", { name, exact: true });
         await tab.focus();
         await page.keyboard.press("Enter");
