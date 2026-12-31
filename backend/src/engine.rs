@@ -458,15 +458,18 @@ impl Routes {
         Ok(())
     }
 }
-// Xray only offers serial or fully parallel probes. Stay within the tested
-// Cudy group size (~58 MiB RSS), reserving more than twice that at startup.
+// Xray only offers serial or fully parallel probes. Keep the 128 MiB floor
+// for the original 66-node budget. Larger pools also need 2 MiB per node.
 fn parallel_probes(count: usize, meminfo: &str) -> bool {
-    count <= 66
-        && meminfo
-            .lines()
-            .find_map(|line| line.strip_prefix("MemAvailable:"))
-            .and_then(|line| line.split_whitespace().next()?.parse::<u64>().ok())
-            .is_some_and(|kib| kib >= 128 * 1024)
+    if count > 96 {
+        return false;
+    }
+    let budget = 128 * 1024 + count.saturating_sub(66) * 2048;
+    meminfo
+        .lines()
+        .find_map(|line| line.strip_prefix("MemAvailable:"))
+        .and_then(|line| line.split_whitespace().next()?.parse::<u64>().ok())
+        .is_some_and(|kib| kib >= budget as u64)
 }
 
 #[test]
@@ -474,6 +477,10 @@ fn probe_budget() {
     let enough = "MemTotal: 260000 kB\nMemAvailable:  131072 kB";
     assert!(parallel_probes(66, enough));
     assert!(!parallel_probes(67, enough));
+    assert!(parallel_probes(68, "MemAvailable: 135168 kB"));
+    assert!(!parallel_probes(68, "MemAvailable: 135167 kB"));
+    assert!(parallel_probes(96, "MemAvailable: 200000 kB"));
+    assert!(!parallel_probes(97, "MemAvailable: 500000 kB"));
     assert!(!parallel_probes(66, "MemAvailable: 131071 kB"));
     assert!(!parallel_probes(2, ""));
 }

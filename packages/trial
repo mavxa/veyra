@@ -42,19 +42,33 @@ restore(){
   if restore_settings;then touch settings.restored;else touch settings.skipped;fi
   rm -f trial.pending/before trial.pending/saved
  fi
- touch trial.restored
+ # Store only the stage and time. Xray output may contain private data.
+ printf '%s %s\n' "$(date +%s)" "$1" >trial.restored
  rmdir trial.pending
  exec veyra recover
 }
 # A supervisor respawn during probation means the candidate did not survive.
-if [ -e trial.pending/started ];then rm trial.pending/started; restore;fi
+if [ -e trial.pending/started ];then rm trial.pending/started; restore respawn;fi
 touch trial.pending/started
+# procd may still be retiring the old process with the same listeners.
+previous=$(cat pid 2>/dev/null || :)
+case "$previous" in ''|*[!0-9]*) ;; *)
+ for i in 1 2 3;do
+  [ "$(cat "/proc/$previous/comm" 2>/dev/null || :)" = xray ] || break
+  sleep 1
+ done;;
+esac
 veyra run &
 core=$!
+reason=timeout
 trap 'kill "$core" 2>/dev/null || :; wait "$core" || :; exit 0' TERM INT
 for i in $(seq 1 45);do
  sleep 1
- kill -0 "$core" 2>/dev/null || break
+ if ! kill -0 "$core" 2>/dev/null;then
+  reason=prepare
+  if [ "$(cat pid 2>/dev/null || :)" = "$core" ];then reason=exit;fi
+  break
+ fi
  if [ "$(cat health 2>/dev/null || :)" = active ] && [ "$(cat pid)" = "$core" ];then
   rm -rf trial.pending
   rm -f settings.before settings.saved settings.pid
@@ -66,4 +80,4 @@ done
 kill "$core" 2>/dev/null || :
 wait "$core" || :
 rm trial.pending/started
-restore
+restore "$reason"

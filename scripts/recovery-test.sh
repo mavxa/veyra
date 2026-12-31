@@ -17,14 +17,20 @@ packages/trial prepare
 kill "$pid"
 wait "$pid" || :
 pid=
-packages/trial start >/dev/null 2>&1 &
+# Simulate a concurrent catalog read as procd starts the candidate.
+exec 9<"$VEYRA_DIR"
+flock -n 9
+packages/trial start 9<&- >/dev/null 2>&1 &
 pid=$!
+sleep 0.3
+flock -u 9
 sleep 1
 jq -e 'any(.routing.rules[]; .domain==["domain:new.example.org"])' "$VEYRA_RUN/active.json" >/dev/null
 kill "$(cat "$VEYRA_RUN/pid")"
 sleep 3
 kill -0 "$pid"
 veyra metrics|jq -e '.startup=="restored" and .running' >/dev/null
+grep -Eq '^[0-9]+ exit$' "$VEYRA_RUN/trial.restored"
 veyra list|jq -e '.routes.proxy==["new.example.org"]' >/dev/null
 jq -e 'all(.routing.rules[]; .domain!=["domain:new.example.org"])' "$VEYRA_RUN/active.json" >/dev/null
 echo 'Previous runtime restored and new catalog preserved'

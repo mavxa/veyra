@@ -374,7 +374,23 @@ fn execute(action: &str, r: &V) -> Result<V> {
     {
         return Err("private directory required");
     }
-    lock.try_lock().map_err(|_| "busy")?;
+    // A concurrent LuCI read must not immediately fail a supervised restart.
+    // Keep RPC requests nonblocking and leave time for the 45 s LAN check.
+    let mut retries = if matches!(action, "run" | "recover") {
+        30
+    } else {
+        0
+    };
+    loop {
+        match lock.try_lock() {
+            Ok(()) => break,
+            Err(std::fs::TryLockError::WouldBlock) if retries > 0 => {
+                retries -= 1;
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            Err(_) => return Err("busy"),
+        }
+    }
     let runtime =
         PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
     if matches!(action, "match" | "dump") {

@@ -14,6 +14,7 @@ if [ "$1" = recover ];then
  touch recovered
  exit 0
 fi
+if [ "$SCENARIO" = prepare ];then exit 1;fi
 echo $$ >pid
 echo new >active.json
 case "$SCENARIO" in
@@ -23,7 +24,7 @@ case "$SCENARIO" in
 esac
 STUB
 chmod +x "$dir/veyra"
-for scenario in crash timeout ok;do
+for scenario in prepare crash timeout ok;do
  echo old >"$dir/active.json"
  rm -f "$dir/health" "$dir/recovered" "$dir/trial.restored"
  packages/trial prepare
@@ -38,7 +39,9 @@ for scenario in crash timeout ok;do
   test ! -e "$dir/recovered"
  else
   test -e "$dir/recovered"
-  test -e "$dir/trial.restored"
+  reason=$scenario
+  if [ "$reason" = crash ];then reason=exit;fi
+  grep -Eq "^[0-9]+ $reason$" "$dir/trial.restored"
  fi
  echo "$scenario OK"
 done
