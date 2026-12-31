@@ -211,6 +211,8 @@ function Icon({ path }: { path: string }) {
   );
 }
 const reasons: Record<string, string> = {
+  "invalid SS key": t("Проверьте длину ключа Shadowsocks 2022.", "Check the Shadowsocks 2022 key length."),
+  "unsupported Hysteria2 obfs": t("Нужен Salamander с паролем или профиль без obfs.", "Use Salamander with a password or a profile without obfs."),
   "unsupported SS": t(
     "Метод или плагин SS не поддерживается",
     "Unsupported SS method or plugin",

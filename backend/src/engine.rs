@@ -39,17 +39,33 @@ pub fn outbound(u: &Url, tag: &str) -> Result<V> {
     let protocol = if hy2 { "hysteria" } else { u.scheme() };
     if protocol == "ss" {
         let method = get("method");
-        if !matches!(
-            method,
-            "aes-128-gcm" | "aes-256-gcm" | "chacha20-ietf-poly1305" | "chacha20-poly1305"
-        ) || !get("plugin").is_empty()
+        if !get("plugin").is_empty()
             || !matches!(get("type"), "" | "tcp")
+            || !matches!(get("security"), "" | "none")
         {
             return Err("unsupported SS");
         }
         let password = percent_decode_str(u.username())
             .decode_utf8()
             .map_err(|_| "password")?;
+        match method {
+            "aes-128-gcm" | "aes-256-gcm" | "chacha20-ietf-poly1305" | "chacha20-poly1305" => {}
+            "2022-blake3-aes-128-gcm" | "2022-blake3-aes-256-gcm" => {
+                use base64::prelude::*;
+                let size = if method == "2022-blake3-aes-128-gcm" {
+                    16
+                } else {
+                    32
+                };
+                if !BASE64_STANDARD
+                    .decode(password.as_bytes())
+                    .is_ok_and(|key| key.len() == size)
+                {
+                    return Err("invalid SS key");
+                }
+            }
+            _ => return Err("unsupported SS"),
+        }
         return Ok(
             json!({"tag":tag,"protocol":"shadowsocks","settings":{"address":host,"port":port,"method":method,"password":password}}),
         );
@@ -88,10 +104,10 @@ pub fn outbound(u: &Url, tag: &str) -> Result<V> {
     };
     if hy2
         && (security != "tls"
-            || !get("obfs").is_empty()
             || !get("pinSHA256").is_empty()
             || !get("mport").is_empty()
-            || matches!(get("insecure"), "1" | "true"))
+            || !matches!(get("insecure"), "" | "0" | "false")
+            || !matches!(get("allowInsecure"), "" | "0" | "false"))
     {
         return Err("unsupported options");
     }
@@ -134,7 +150,18 @@ pub fn outbound(u: &Url, tag: &str) -> Result<V> {
     }
     match net {
         "tcp" => {}
-        "hysteria" => {
+        "hysteria" if hy2 => {
+            match (get("obfs"), get("obfs-password")) {
+                ("" | "none", "") => {}
+                ("salamander", password)
+                    if (4..=256).contains(&password.len())
+                        && !password.chars().any(char::is_control) =>
+                {
+                    stream["finalmask"] =
+                        json!({"udp":[{"type":"salamander","settings":{"password":password}}]});
+                }
+                _ => return Err("unsupported Hysteria2 obfs"),
+            }
             let auth = percent_decode_str(u.username())
                 .decode_utf8()
                 .map_err(|_| "password")?;
