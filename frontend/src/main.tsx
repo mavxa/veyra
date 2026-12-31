@@ -1,6 +1,8 @@
 import { Transport, type Options, type Capabilities } from "./Transport";
 import type { GeoStatus } from "./Geodata";
 import { Usage } from "./Usage";
+import { Events, type RecentEvent } from "./Events";
+import { HolidayButton, Holidays } from "./Holiday";
 import { Brand } from "./Brand";
 import { Connection, sample } from "./Connection";
 import { QuickImport } from "./QuickImport";
@@ -70,6 +72,7 @@ type State = Inspection & {
 declare global {
   interface Window {
     veyraMetrics?: () => Promise<{
+      events?: RecentEvent[];
       settingsRecovery?: "restored" | "skipped" | "unchanged";
       startup?: "checking" | "restored" | "idle";
       reverted?: boolean;
@@ -441,6 +444,7 @@ function App() {
     routes: { block: [], direct: [] },
   });
   const [page, go] = useState(6),
+    [holiday, setHoliday] = usePreference("holiday", false),
     [q, search] = usePreference("search", ""),
     [busy, wait] = useState(false),
     [msg, note] = useState("");
@@ -591,7 +595,13 @@ function App() {
     () => read<{ rates: number[] }>("traffic")?.rates ?? [],
   );
   const [metrics, stats] = useState<ReturnType<typeof sample>>();
+  const checking = useRef(false);
   function recordMetrics(response: Parameters<typeof sample>[0]) {
+    if (response.startup && response.startup !== "checking" && checking.current) {
+      // The trial may have reverted after the new process first appeared.
+      void run("list");
+    }
+    checking.current = response.startup === "checking";
     const observed = performance.now();
     stats(old => sample(response, observed, old));
   }
@@ -709,6 +719,7 @@ function App() {
         await new Promise((resolve) => setTimeout(resolve, 700));
         const m = await window.veyraMetrics!();
         recordMetrics(m);
+        if (!stop && m.startup === "checking") return;
         if (
           m.running !== stop &&
           (!node ||
@@ -860,7 +871,8 @@ function App() {
         <a className="skipLink" href="#veyra-workspace">
           {t("Перейти к содержимому", "Skip to content")}
         </a>
-        <Brand />
+        <Brand holiday={holiday} />
+        {holiday && <Holidays />}
         <div className="headerControls">
           <button
             aria-pressed={automatic}
@@ -985,6 +997,7 @@ function App() {
               {t("Применить и перезапустить", "Apply and restart")}
             </button>
           )}
+          {page === 6 && <HolidayButton on={holiday} toggle={() => setHoliday(!holiday)} />}
         </div>
         {!request && (
           <p>
@@ -1003,11 +1016,11 @@ function App() {
             )}
           </p>
         )}
-        {metrics?.startup === "restored" && (
+        {metrics?.startup === "restored" && [0, 4, 6].includes(page) && (
           <p role="alert">
             {t(
-              "Новый запуск не прошёл проверку. Загружена предыдущая конфигурация Xray. Новый каталог сохранён.",
-              "Startup check failed. The previous Xray configuration was loaded. The new catalog remains saved.",
+              "Xray вернулся к прежней конфигурации. Изменения каталога сохранены.",
+              "Xray reverted to the previous configuration. Catalog changes are saved.",
             )}
           </p>
         )}
@@ -1067,7 +1080,7 @@ function App() {
                   </span>
                 )}
               </div>}
-              <div className="selection">
+              {page === 0 && <div className="selection">
                 <span>
                   {!metrics
                     ? t("Проверяем режим…", "Checking mode…")
@@ -1098,8 +1111,8 @@ function App() {
                     {challenger && decision.other && ` · ${challenger} — ${decision.other.score.toFixed(2)}`}
                   </span>
                 )}
-              </div>
-              {metrics?.running && (
+              </div>}
+              {page === 0 && metrics?.running && (
                 <PoolChanges
                   data={data}
                   latency={latency}
@@ -1191,9 +1204,7 @@ function App() {
                 </div>
               </section>
               {page === 6 ? (
-                <div className="checks">
-                  {[0, 5, 4].map(i => <button type="button" key={i} onClick={() => openFromWorkspace(i)}>{tabs[i]}</button>)}
-                </div>
+                <Events events={metrics?.events} />
               ) : <>
               {data.missingTransport?.map(id => (
                 <div className="checks" key={id}>

@@ -23,6 +23,29 @@ proxy_totals() {
    select(.up!=null and .down!=null)'
 }
 
+recent_events() {
+ # Only transitions and confirmed domain changes. Never pass log lines to LuCI.
+ {
+  tail -40 "$1/watchdog.events" 2>/dev/null || :
+  head -10 "$1/detect.events" 2>/dev/null || :
+  echo
+  if [ -s "$1/trial.restored" ];then
+   head -1 "$1/trial.restored"
+  elif [ -f "$1/trial.restored" ];then
+   date -r "$1/trial.restored" "+%s restored" 2>/dev/null || :
+  fi
+ } | awk '
+  $1 !~ /^[0-9]+$/ || length($1)!=10 { next }
+  NF==11 && $2~/^(offline|dns|proxy|partial|ok)$/ {
+   if ($2!=last && ($2!="ok" || last!="")) print $1,$2
+   last=$2
+  }
+  NF==3 && $2~/^(added|removed)$/ && length($3)<=253 &&
+    $3~/^[a-z0-9][a-z0-9.-]*[.][a-z0-9-]+$/ && $3!~/[.][.]/ { print $1,$2,$3 }
+  NF==2 && $2~/^(restored|prepare|exit|timeout|respawn)$/ { print $1,$2 }
+ '
+}
+
 if [ "$1" = metrics ]; then
  metrics=$(/usr/bin/veyra metrics)
  active=
@@ -51,7 +74,10 @@ if [ "$1" = metrics ]; then
    if .pid==$pid and .id==$id and now-.time<900 then {why,pending,threshold,score,other} else null end
   ' /var/run/veyra/selection.json) || selection=null
  fi
- echo "$metrics" | jq --argjson traffic "${traffic:-null}" --argjson uptime "${uptime:-null}" --argjson selection "${selection:-null}" --argjson pool "$pool" --argjson boot "$boot" --arg id "${active#node-}" '.+{proxyBytes:$traffic,uptimeSeconds:$uptime,selection:$selection,autoPool:$pool,boot:$boot,activeId:($id|if length==24 then . else null end)}'
+ echo "$metrics" | jq --arg recent "$(recent_events /var/run/veyra)" --argjson traffic "${traffic:-null}" --argjson uptime "${uptime:-null}" --argjson selection "${selection:-null}" --argjson pool "$pool" --argjson boot "$boot" --arg id "${active#node-}" '
+  ($recent | split("\n") | map(split(" ") | select(length>=2) |
+    {time:(.[0]|tonumber),kind:.[1],host:.[2]}) | sort_by(-.time) | .[:6]) as $events |
+  .+{events:$events,proxyBytes:$traffic,uptimeSeconds:$uptime,selection:$selection,autoPool:$pool,boot:$boot,activeId:($id|if length==24 then . else null end)}'
  exit
 fi
 check(){ if "$@" >/dev/null 2>&1;then echo true;else echo false;fi; }

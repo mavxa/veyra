@@ -1,57 +1,18 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 #veyra {
-  --bg: var(--mavxa-bg, var(--background-color-high, var(--color-bg, #10131b)));
-  --panel: var(
-    --mavxa-surface,
-    var(--background-color-medium, var(--color-bg-elevated, #191f2c))
-  );
-  --line: var(
-    --mavxa-border,
-    var(--border-color-high, var(--color-border-strong, #30394a))
-  );
-  --ink: var(--mavxa-text, var(--text-color-high, var(--color-text, #eef2ff)));
-  --muted: var(
-    --mavxa-muted,
-    var(--text-color-medium, var(--color-text-secondary, #a3b2cc))
-  );
-  --accent: var(
-    --mavxa-accent,
-    var(--primary-color-high, var(--color-primary, #859cff))
-  );
+  color-scheme: light dark;
+  --bg: var(--v-bg, var(--mavxa-bg, var(--color-bg, var(--background-color-high, light-dark(#f4f7fa, #10131b)))));
+  --panel: var(--v-surface, var(--mavxa-surface, var(--color-bg-elevated, var(--background-color-medium, light-dark(white, #191f2c)))));
+  --line: var(--v-line, var(--mavxa-border, var(--color-border-strong, var(--border-color-high, light-dark(#dce4ea, #30394a)))));
+  --ink: var(--v-text, var(--mavxa-text, var(--color-text, var(--text-color-high, light-dark(#142934, #eef2ff)))));
+  --muted: var(--v-text-2, var(--mavxa-muted, var(--color-text-secondary, var(--text-color-medium, light-dark(#536875, #a3b2cc)))));
+  --accent: var(--v-accent, var(--mavxa-accent, var(--color-primary, var(--primary-color-high, light-dark(#3455c7, #859cff)))));
+  --fill: var(--v-accent-fill, var(--mavxa-fill, var(--accent)));
+  --on-fill: var(--v-accent-fill-ink, var(--mavxa-on-fill, var(--color-text-inverse, var(--bg))));
   background: var(--bg);
   color: var(--ink);
-  font:
-    14px/1.5 system-ui,
-    sans-serif;
+  font: 14px/1.5 system-ui, sans-serif;
   min-height: 90vh;
-  color-scheme: dark;
-  @media (prefers-color-scheme: light) {
-    --bg: var(
-      --mavxa-bg,
-      var(--background-color-high, var(--color-bg, #f4f7fa))
-    );
-    --panel: var(
-      --mavxa-surface,
-      var(--background-color-medium, var(--color-bg-elevated, white))
-    );
-    --line: var(
-      --mavxa-border,
-      var(--border-color-high, var(--color-border-strong, #dce4ea))
-    );
-    --ink: var(
-      --mavxa-text,
-      var(--text-color-high, var(--color-text, #142934))
-    );
-    --muted: var(
-      --mavxa-muted,
-      var(--text-color-medium, var(--color-text-secondary, #536875))
-    );
-    --accent: var(
-      --mavxa-accent,
-      var(--primary-color-high, var(--color-primary, #3455c7))
-    );
-    color-scheme: light;
-  }
   & * {
     box-sizing: border-box;
   }
@@ -92,18 +53,17 @@
     z-index: 20;
     top: 8px;
     left: 8px;
-    transform: translateY(-160%);
+    clip-path: inset(50%);
     padding: 8px 12px;
     border-radius: 8px;
-    background: var(--accent);
-    color: var(--bg);
+    background: var(--fill);
+    color: var(--on-fill);
     font-size: 13px;
     font-weight: 700;
     text-decoration: none;
-    transition: transform 120ms ease;
   }
   & .skipLink:focus-visible {
-    transform: translateY(0);
+    clip-path: none;
   }
   & .brand .fox {
     width: 40px;
@@ -184,8 +144,8 @@
     opacity: 0.5;
   }
   & .accent {
-    background: var(--accent);
-    color: var(--bg);
+    background: var(--fill);
+    color: var(--on-fill);
   }
   & section,
   & form,
@@ -266,8 +226,8 @@
     border-radius: 8px;
   }
   & button.accent:hover:enabled {
-    background: var(--accent);
-    color: var(--bg);
+    background: var(--fill);
+    color: var(--on-fill);
     filter: brightness(1.1);
   }
   & .tools {
@@ -661,8 +621,8 @@
     visibility: hidden;
   }
   & button.accent {
-    background: var(--mavxa-fill, var(--accent));
-    color: var(--mavxa-on-fill, var(--bg));
+    background: var(--fill);
+    color: var(--on-fill);
   }
   & input::placeholder,
   & textarea::placeholder {
@@ -740,6 +700,12 @@
   color-scheme: light;
 }
 :root[data-darkmode="true"]:not([data-color-scheme]) #veyra {
+  color-scheme: dark;
+}
+:root[data-theme="light"] #veyra {
+  color-scheme: light;
+}
+:root[data-theme="dark"] #veyra {
   color-scheme: dark;
 }
 #veyra :is(h2, small, button, input, select, textarea) {
@@ -1329,4 +1295,32 @@
   #veyra .connection {
     gap: 16px;
   }
+}
+
+#veyra .recent h3 {
+  color: var(--ink);
+  font: 650 16px/1.5 system-ui, sans-serif;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+}
+#veyra .recent > div {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#veyra .recent > div + div {
+  border-top: 1px solid var(--line);
+}
+#veyra .recent .domain { color: var(--accent); }
+#veyra .recent .issue { color: light-dark(#af411f, #ff9a70); }
+#veyra .recent .check { color: light-dark(#147550, #61d6ac); }
+#veyra .recent time {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }

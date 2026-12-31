@@ -34,6 +34,8 @@ try {
           sources: [{name: "Demo", manual: false}], outbounds: 1, routes: {}};
       };
       window.veyraMetrics = async () => ({
+        events: [{time: 1700000000, kind: "ok"}, {time: 1699999990, kind: "offline"},
+          {time: 1699999980, kind: "added", host: "example.org"}],
         running, sockets: 1, mode: "active", autoPool: 1, activeId: running ? "1" : null,
         uptimeSeconds: running ? 90061 + counter : null,
         proxyBytes: running ? {up: ++counter * 100, down: counter * 2000} : null,
@@ -49,6 +51,25 @@ try {
     const refresh = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await main.locator(".connectionInfo strong").waitFor();
     assert.equal(await timer.textContent(), "25:01:01");
+    assert.equal(await main.locator(".recent time").count(), 3);
+    assert.match(await main.locator(".recent").innerText(), /Auto Detect added a domain · example.org/);
+    assert.equal(await main.locator(".poolChanges, .selection, .checks").count(), 0);
+    const holiday = button("Holiday decorations");
+    assert.equal(await holiday.getAttribute("aria-pressed"), "false");
+    await holiday.click();
+    await page.locator("#veyra-holidays .garland").waitFor();
+    assert(await holiday.evaluate(el => {
+      const gap = el.parentElement.getBoundingClientRect().right - el.getBoundingClientRect().right;
+      return Math.abs(gap) < 4 && getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)";
+    }));
+    assert(await page.locator(".holiday img").evaluate(el => el.naturalWidth > 0));
+    assert.equal(await page.locator("#veyra-holidays").evaluate(el => getComputedStyle(el).pointerEvents), "none");
+    await page.reload();
+    await page.locator(".santaHat").waitFor();
+    assert.equal(await holiday.getAttribute("aria-pressed"), "true");
+    await holiday.click();
+    await page.locator("#veyra-holidays, .santaHat").waitFor({state: "detached"});
+    await main.locator(".connectionInfo strong").waitFor();
     assert((await page.locator(".release").textContent()).includes(readFileSync("../packages/VERSION","utf8").trim().split("-")[1]));
     await page.addStyleTag({content: ":root{--mavxa-accent:rgb(31, 122, 78)}"});
     for (const [selector, prop] of [[".fox rect", "fill"], [".connectPower", "color"]])

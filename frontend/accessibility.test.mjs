@@ -61,12 +61,15 @@ try {
     await press("Tab");
     await focused(reload);
     await press("Tab");
+    await focused(main.locator(".holiday"));
+    await press("Tab");
     await focused(main.getByRole("button", { name: ru ? "Добавить" : "Add", exact: true }));
     await press("Enter");
     await focused(page.locator("#quick-input"));
     await press("Escape");
     await focused(main.getByRole("button", { name: ru ? "Добавить" : "Add", exact: true }));
-    await main.getByRole("button", { name: ru ? "Серверы" : "Servers" }).press("Enter");
+    await nav.getByRole("button", { name: ru ? "Серверы" : "Servers" }).press("Enter");
+    await skip.press("Enter");
     await focused(main);
     await press("Tab");
     await focused(search);
@@ -102,7 +105,8 @@ try {
 
     await buttons.first().press("Enter");
     const servers = ru ? "Серверы" : "Servers";
-    await main.getByRole("button", { name: servers }).press("Space");
+    await nav.getByRole("button", { name: servers }).press("Space");
+    await skip.press("Enter");
     await focused(page.getByRole("main", { name: servers }));
     await press("Tab");
     await focused(search);
