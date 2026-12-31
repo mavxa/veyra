@@ -24,18 +24,36 @@ jobs:
           rustup default stable
           rustup component add rustfmt clippy rust-src
           rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
-      - name: Verify native Xray and test loopback
+      - name: Verify native Xray
         run: |
           curl -fsSL --connect-timeout 10 --max-time 90 --retry 2 https://github.com/XTLS/Xray-core/releases/download/v26.12.22/Xray-linux-64.zip -o core.zip
           echo "70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e  core.zip" | sha256sum -c
           unzip -q core.zip xray
+      - name: Check Rust and run unit tests
+        run: |
           export PATH="$PWD:$PATH" XRAY="$PWD/xray"
-          (cd backend && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
+          trap 'echo "::error::Failed at line $LINENO (mode ${mode:-default})"' ERR
+          cd backend
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+      - name: Test Xray transports
+        run: |
+          export PATH="$PWD:$PATH" XRAY="$PWD/xray"
+          trap 'echo "::error::Failed at line $LINENO (mode ${mode:-default})"' ERR
           for mode in stream-one stream-up packet-up auto httpupgrade fragment hysteria noise salamander shadowsocks ss2022-128 ss2022-256 vmess socks5 http; do VEYRA_TEST_MODE="$mode" python3 scripts/loopback.py; done
           VEYRA_TEST_MODE=stream-up VEYRA_TEST_REALITY=1 python3 scripts/loopback.py
+      - name: Test pool, subscriptions and chains
+        run: |
+          export PATH="$PWD:$PATH" XRAY="$PWD/xray"
+          trap 'echo "::error::Failed at line $LINENO (mode ${mode:-default})"' ERR
           python3 scripts/pool-test.py
           python3 scripts/subscriptions.py
           python3 scripts/chain-test.py
+      - name: Check OpenWrt helpers
+        run: |
+          export PATH="$PWD:$PATH" XRAY="$PWD/xray"
+          trap 'echo "::error::Failed at line $LINENO (mode ${mode:-default})"' ERR
           sh scripts/rank-test.sh
           sh scripts/watchdog-test.sh
           sh scripts/favorite-test.sh
