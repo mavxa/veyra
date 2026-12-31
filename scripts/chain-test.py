@@ -88,6 +88,9 @@ with tempfile.TemporaryDirectory() as tmp:
     n=call("add",links="trojan://synthetic@example.org:443#TLS")["nodes"][-1]
     call("select",id=n["id"])
     call("transport",id=n["id"],options={"fingerprint":"chrome","mux":4})
+    call("transport","invalid noise",id=n["id"],options={"noise":True})
+    call("transport","invalid fragment",id=n["id"],options={"fragment":True,"via":last})
+    call("transport","invalid fragment",id=last,options={"fragment":True})
     call("transport","invalid mux",id=n["id"],options={"mux":255})
     call("transport","invalid fingerprint",id=n["id"],options={"fingerprint":"unknown"})
     print("Two-hop SOCKS5 + Shadowsocks, missing hop, cycles, pin, TLS and Mux OK")

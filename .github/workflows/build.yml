@@ -31,7 +31,7 @@ jobs:
           unzip -q core.zip xray
           export PATH="$PWD:$PATH" XRAY="$PWD/xray"
           (cd backend && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
-          for mode in stream-one stream-up packet-up auto httpupgrade hysteria salamander shadowsocks ss2022-128 ss2022-256 vmess socks5 http; do VEYRA_TEST_MODE="$mode" python3 scripts/loopback.py; done
+          for mode in stream-one stream-up packet-up auto httpupgrade fragment hysteria noise salamander shadowsocks ss2022-128 ss2022-256 vmess socks5 http; do VEYRA_TEST_MODE="$mode" python3 scripts/loopback.py; done
           VEYRA_TEST_MODE=stream-up VEYRA_TEST_REALITY=1 python3 scripts/loopback.py
           python3 scripts/pool-test.py
           python3 scripts/subscriptions.py

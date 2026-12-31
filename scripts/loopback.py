@@ -172,7 +172,9 @@ with tempfile.TemporaryDirectory() as tmp:
     inbound = server["inbounds"][0]
     stream = inbound["streamSettings"]
     variant = mode
-    if mode == "salamander":
+    if mode == "fragment":
+        mode = "httpupgrade"
+    if mode in ("salamander", "noise"):
         mode = "hysteria"
     if mode in ("ss2022-128", "ss2022-256"):
         mode = "shadowsocks"
@@ -265,6 +267,14 @@ with tempfile.TemporaryDirectory() as tmp:
     request("select",id=one["nodes"][0]["id"])
     request("routes",routes={"proxy":["video.example"],"networks":["192.0.2.1/32","2001:db8::1"],
         "lists":[{"name":"work","interface":"alternate","proxy":["work.example"],"networks":["198.51.100.4/30"]}]})
+    if variant in ("fragment","noise"):
+        request("transport",id=one["nodes"][0]["id"],options={variant:True})
+        profile=json.loads(subprocess.check_output([cli,"probe-pool"]))["outbounds"]
+        chosen=next(x for x in profile if x["tag"]=="node-"+one["nodes"][0]["id"])
+        net="tcp" if variant=="fragment" else "udp"
+        assert chosen["streamSettings"]["finalmask"][net][0]["type"]==variant
+    elif variant=="salamander":
+        request("transport",id=one["nodes"][0]["id"],options={"noise":True},success=False)
     children = []
     try:
         children.append(subprocess.Popen(["xray", "run", "-config", "server.json"]))

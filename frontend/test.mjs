@@ -779,7 +779,12 @@ try {
       const dialog=page.getByRole("dialog");
       await dialog.getByLabel("TLS fingerprint").selectOption("chrome");
       await dialog.getByLabel("Mux concurrency").selectOption("4");
+      const fragment = dialog.getByRole("checkbox",{name:"Fragment TLS ClientHello"});
+      await fragment.check();
+      assert(await dialog.getByLabel("First hop").isDisabled());
+      await fragment.uncheck();
       await dialog.getByLabel("First hop").selectOption({index:1});
+      assert(await fragment.isDisabled());
       assert(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
       await button("Save connection").click();
       await dialog.waitFor({state:"detached"});
