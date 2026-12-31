@@ -204,7 +204,8 @@ try {
           logs: ["sing-box stop"],
         });
       });
-      await page.goto("https://veyra.test/");
+      const panel = width === 390 || width === 1440 ? "http://veyra.test/" : "https://veyra.test/";
+      await page.goto(panel);
       await page.getByText("DE Berlin", { exact: true }).waitFor();
       const button = (name) => page.getByRole("button", { name, exact: true });
       await page.locator(".stability").first().waitFor();
@@ -674,7 +675,7 @@ try {
           }),
         ),
       );
-      await page.route("https://veyra.test/", async (route) =>
+      await page.route(panel, async (route) =>
         route.fulfill({
           contentType: "text/html",
           body: (await Bun.file("dist/index.html").text()).replace(
@@ -710,7 +711,18 @@ try {
       );
       await button("Favorite FR Paris").click();
       await page.locator("summary", { hasText: "Favorites" }).waitFor();
-      await button("Settings").click();
+      for (const section of ["DNS", "Settings"]) {
+        await button(section).click();
+        const form = page.locator(".workspace > fieldset > form.settings");
+        await form.waitFor();
+        const gap = await form.evaluate((el) => {
+          const parent = el.parentElement.getBoundingClientRect();
+          const rect = el.getBoundingClientRect();
+          return Math.max(Math.abs(parent.left - rect.left), Math.abs(rect.right - parent.right));
+        });
+        assert(gap <= 1, section + " should fill the available width at " + width);
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      }
       const outage = page.getByRole("switch", {name: /Block intercepted traffic/});
       assert.equal(await outage.isChecked(), false);
       await outage.click();
@@ -798,6 +810,8 @@ try {
       assert(!cli("list").nodes.find(n=>n.name==="DE Berlin").options);
       await berlinSwitch.check();
       await button("Subscriptions").click();
+      await page.getByLabel("Keys", { exact: true }).waitFor();
+      assert.equal(await page.getByText(/Use HTTPS to enter/).count(), 0);
       await button("Add another subscription").click();
       const inputs = page.getByLabel("Subscription URL", {exact:true});
       const names = page.getByLabel("Name", {exact:true});

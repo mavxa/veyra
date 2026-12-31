@@ -55,6 +55,9 @@ try {
     await focused(skip);
     await press("Enter");
     await focused(main);
+    const heading = main.locator("#veyra-heading");
+    const hasOutline = (locator) => locator.evaluate(el => getComputedStyle(el).outlineStyle !== "none");
+    assert(await hasOutline(heading), "Keyboard focus should mark the section heading");
     await press("Tab");
     await focused(search);
     await press("Tab");
@@ -64,6 +67,8 @@ try {
     await press("Enter");
     await focused(page.getByRole("main", { name: ru ? "Подписки" : "Subscriptions" }));
 
+    await heading.click();
+    assert(!await hasOutline(main), "Mouse clicks should not outline the entire section");
     await skip.focus();
     const buttons = nav.getByRole("button");
     assert.equal(await buttons.count(), 12);

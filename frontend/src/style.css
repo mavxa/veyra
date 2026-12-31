@@ -569,8 +569,11 @@
     padding: 16px 0;
   }
   & .workspace:focus {
+    outline: none;
+  }
+  & .workspace:focus-visible #veyra-heading {
     outline: 2px solid var(--accent);
-    outline-offset: 4px;
+    outline-offset: 2px;
   }
   & .brand {
     padding: 8px 0 12px;
@@ -618,9 +621,6 @@
     width: 7rem;
     flex: 0 0 7rem;
     text-align: right;
-  }
-  & .settings {
-    max-width: 760px;
   }
   & .filters {
     display: grid;
