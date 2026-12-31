@@ -1,3 +1,4 @@
+import { Transport, type Options } from "./Transport";
 import type { GeoStatus } from "./Geodata";
 import { Usage } from "./Usage";
 import { Subscriptions } from "./Subscriptions";
@@ -23,6 +24,8 @@ type NodeRow = {
   transport: string;
   xhttpMode?: string;
   xmux?: boolean;
+  options?: Options;
+  capabilities?: {via: boolean; mux: boolean; tls: boolean};
   enabled: boolean;
   eligible: boolean;
   reason?: string;
@@ -112,6 +115,10 @@ const tabs = [
   t("Журналы", "Logs"),
 ];
 const errors: Record<string, string> = {
+  "missing hop": t("Этот узел нужен для цепочки. Сначала измените маршрут подключения.", "This server is required by a chain. Change the connection first."),
+  "invalid hop": t("Выберите независимый первый узел.", "Choose an independent first hop."),
+  "invalid mux": t("Режим Mux недоступен для этого профиля.", "Mux is unavailable for this profile."),
+  "invalid fingerprint": t("Профиль не поддерживает этот отпечаток.", "This fingerprint is unavailable for this profile."),
   "source already exists": t("Это имя уже занято.", "Source name already exists."),
   "source limit": t("Достигнут лимит подписок.", "Subscription limit reached."),
   "duplicate subscription": t("Эта ссылка уже добавлена.", "This URL already exists."),
@@ -402,6 +409,7 @@ function PoolChanges({
 }
 
 function App() {
+  const [editing, editNode] = useState<NodeRow>();
   const inspectTarget = useRef<HTMLInputElement>(null);
   const [data, set] = useState<State>({
     nodes: [],
@@ -1396,6 +1404,16 @@ function App() {
                           <small>{n.transport}</small>
                           {n.xhttpMode && <small>{n.xhttpMode}</small>}
                           {n.xmux && <small>XMUX</small>}
+                          {!!n.options?.mux && <small>Mux × {n.options.mux}</small>}
+                          {n.options?.fingerprint && <small>TLS · {n.options.fingerprint}</small>}
+                          {n.options?.via && <small>{t("Цепочка", "Chain")}</small>}
+                          {n.enabled && n.capabilities && Object.values(n.capabilities).some(Boolean) && (
+                            <button type="button" className="editTransport"
+                              aria-label={t("Соединение ", "Connection ") + n.name}
+                              onClick={() => {note(""); editNode(n);}}>
+                              {t("Изменить", "Edit")}
+                            </button>
+                          )}
                           {n.reason && (
                             <span>{reasons[n.reason] ?? n.reason}</span>
                           )}
@@ -1745,6 +1763,10 @@ function App() {
           )}
         </fieldset>
       </main>
+      {editing && <Transport node={editing} servers={data.nodes} error={msg} busy={busy}
+        close={() => editNode(undefined)}
+        save={async options => (await run("transport", {id:editing.id, options, expected:editing.options ?? null})) === true}
+      />}
       <div className="undo">
         <span>
           {busy ? t("Проверка…", "Checking\u2026") : "Veyra · alpha 1"}

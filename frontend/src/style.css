@@ -1157,3 +1157,28 @@
   border: 0;
   border-bottom: 1px solid var(--line);
 }
+
+#veyra .transportEditor {
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 0;
+  border-radius: 16px;
+  max-width: min(460px, calc(100vw - 24px));
+  width: 100%;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  overflow: auto;
+  box-shadow: 0 16px 70px #0003;
+}
+#veyra .transportEditor::backdrop { background: #070a1277; }
+#veyra .transportEditor form { margin: 0; border: 0; }
+#veyra .transportEditor select { min-width: 0; max-width: 100%; }
+#veyra .editTransport {
+  min-height: 28px;
+  padding: 2px 6px;
+  font-size: 12px;
+  color: var(--accent);
+  background: transparent;
+  border: 0;
+}

@@ -1,0 +1,86 @@
+import { useEffect, useRef } from "react";
+import { t } from "./lang";
+
+export type Options = {
+  via: string | null;
+  fingerprint: string | null;
+  mux: number;
+};
+
+type Server = {
+  id: string;
+  name: string;
+  source: string;
+  enabled: boolean;
+  options?: Options;
+  capabilities?: { via: boolean; tls: boolean; mux: boolean };
+};
+
+export function Transport({ node, servers, busy, error, close, save }: {
+  node: Server;
+  servers: Server[];
+  busy: boolean;
+  error: string;
+  close: () => void;
+  save: (options: Options) => Promise<boolean>;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const modal = ref.current!;
+    modal.showModal();
+    return () => modal.close();
+  }, []);
+  const caps = node.capabilities;
+  const hops = new Map(servers.filter(n => n.enabled && !n.options?.via && n.id !== node.id)
+    .map(n => [n.id, n]));
+  const isHop = servers.some(n => n.options?.via === node.id);
+  return (
+    <dialog ref={ref} className="transportEditor" aria-labelledby="transport-title"
+      onCancel={e => { if (busy) e.preventDefault(); else close(); }}>
+      <form onSubmit={async e => {
+        e.preventDefault();
+        const fields = new FormData(e.currentTarget);
+        if (await save({
+          via: String(fields.get("via") || "") || null,
+          fingerprint: String(fields.get("fp") || "") || null,
+          mux: Number(fields.get("mux") || 0),
+        })) close();
+      }}>
+        <h2 id="transport-title">{t("Соединение", "Connection")} · {node.name}</h2>
+        <small>{t("Общие настройки для всех копий этого узла. Вступают в силу после перезапуска Veyra.", "Applies to all copies of this server after restarting Veyra.")}</small>
+        {caps?.via && !isHop && <label>
+          {t("Первый узел", "First hop")}
+          <select name="via" defaultValue={node.options?.via ?? ""} disabled={busy}>
+            <option value="">{t("Без цепочки", "No chain")}</option>
+            {[...hops.values()].map(n => <option key={n.id} value={n.id}>
+              {n.name} · {n.source === "@manual" ? t("Мои ключи", "My keys") : n.source}
+            </option>)}
+          </select>
+          <small>{t("Сначала трафик идёт через выбранный узел, затем через этот сервер. Первый узел остаётся отдельным кандидатом в автовыборе. Для постоянной цепочки закрепите конечный сервер.", "Traffic reaches this server through the first hop. That hop remains an independent candidate in automatic mode. Pin the final server to always use the chain.")}</small>
+        </label>}
+        {isHop && <small>{t("Сервер уже используется первым узлом.", "Already used as a first hop.")}</small>}
+        {caps?.tls && <label>
+          {t("Отпечаток TLS", "TLS fingerprint")}
+          <select name="fp" defaultValue={node.options?.fingerprint ?? ""} disabled={busy}>
+            <option value="">{t("Из профиля", "From profile")}</option>
+            {["chrome","firefox","safari","ios","android","edge","random"].map(fp =>
+              <option key={fp}>{fp}</option>)}
+          </select>
+        </label>}
+        {caps?.mux && <label>
+          {t("Потоки Mux", "Mux concurrency")}
+          <select name="mux" defaultValue={node.options?.mux ?? 0} disabled={busy}>
+            <option value="0">{t("Выключено", "Off")}</option>
+            {[2,4,8,16].map(n => <option key={n}>{n}</option>)}
+          </select>
+        </label>}
+        {error && <p role="alert">{error}</p>}
+        <button disabled={busy} className="accent">{t("Сохранить соединение", "Save connection")}</button>
+        {node.options && <button type="button" disabled={busy} onClick={async () => {
+          if (await save({via:null, mux:0, fingerprint:null})) close();
+        }}>{t("Вернуть параметры профиля", "Use profile defaults")}</button>}
+        <button type="button" disabled={busy} onClick={close}>{t("Отмена", "Cancel")}</button>
+      </form>
+    </dialog>
+  );
+}
