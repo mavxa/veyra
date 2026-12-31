@@ -307,3 +307,46 @@ fn route_capacity_and_boundaries() {
         Err("route limit")
     );
 }
+
+#[test]
+fn transport_follows_both_credential_rotations_and_keeps_pinned_hop_private() {
+    let mut c = Catalog::default();
+    let body = "trojan://synthetic-one@first.example.org:443#First\ntrojan://synthetic-two@second.example.org:443#Last";
+    c.change("import", &json!({"name":"A","body":body}), 1)
+        .unwrap();
+    let original = c.build().unwrap().0;
+    let first = &original["nodes"][0]["id"];
+    let last = &original["nodes"][1]["id"];
+    c.change(
+        "transport",
+        &json!({"id":last,"options":{"via":first,"mux":4,"fingerprint":"chrome"}}),
+        2,
+    )
+    .unwrap();
+    c.change("select", &json!({"id":last}), 3).unwrap();
+    c.change(
+        "import",
+        &json!({"name":"A","body":body.replace("synthetic","replacement")}),
+        4,
+    )
+    .unwrap();
+    let (report, nodes) = c.build().unwrap();
+    assert_eq!(report["outbounds"], 1);
+    let next = &report["nodes"][0]["id"];
+    assert_ne!(next, first);
+    assert_ne!(&report["selected"], last);
+    assert_eq!(report["nodes"][1]["options"]["via"], *next);
+    assert_eq!(nodes[0]["mux"]["concurrency"], 4);
+    assert_eq!(
+        nodes[0]["streamSettings"]["tlsSettings"]["fingerprint"],
+        "chrome"
+    );
+    assert_eq!(nodes[1]["tag"], format!("hop-{}", next.as_str().unwrap()));
+    assert_eq!(
+        nodes[0]["streamSettings"]["sockopt"]["dialerProxy"],
+        nodes[1]["tag"]
+    );
+    let cfg = veyra::engine::config(nodes, &c.routes).unwrap();
+    assert!(cfg["routing"]["balancers"].is_null());
+    assert!(!report.to_string().contains("replacement"));
+}

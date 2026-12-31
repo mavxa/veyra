@@ -18,6 +18,14 @@ check '000 0 1 35' '.error=="tls"'
 check '403 1 0.4 0' '.error=="http403"'
 check '000 0 0 60' '.error=="cert"'
 sed -n '/^keep=/,$p' packages/probe >"$dir/history-test"
+# Interactive probes must bring only the required helper, never give it its own inbound.
+sed -n '/^jq -ce --argjson ids /,/^.*>.*test.json.*fail inactive/p' packages/probe >"$dir/select"
+ids='["abc"]'
+pool=$dir/pool
+echo '{"outbounds":[{"tag":"node-abc","streamSettings":{"sockopt":{"dialerProxy":"hop-def"}}},{"tag":"node-def"},{"tag":"hop-def"},{"tag":"hop-ghi"}]}' >"$pool"
+fail(){ exit 1; }
+. "$dir/select"
+jq -e '(.inbounds|map(.tag))==["node-abc"] and (.outbounds|map(.tag))==["node-abc","hop-def"]' "$dir/test.json" >/dev/null
 cd "$dir"
 echo '{"sample":{"ms":12}}' >report
 uci(){ echo 5; }
