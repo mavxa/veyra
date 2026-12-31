@@ -792,7 +792,13 @@ try {
       assert.deepEqual(cli("list").nodes, rotated.nodes);
       await page.locator("summary", {hasText:"Favorites"}).first().click();
       const berlinSwitch=page.getByRole("switch",{name:"DE Berlin",exact:true}).first();
-      if (!(await berlinSwitch.isChecked())) await berlinSwitch.check();
+      // The controlled switch reflects the saved catalog after the RPC returns.
+      async function setBerlinEnabled(enabled) {
+        if (await berlinSwitch.isChecked() !== enabled) await berlinSwitch.click();
+        await berlinSwitch.and(page.locator(enabled ? ":checked:enabled" : ":not(:checked):enabled")).waitFor();
+        assert.equal(cli("list").nodes.find(n => n.id === newId).enabled, enabled);
+      }
+      await setBerlinEnabled(true);
       await button("Connection DE Berlin").first().click();
       const dialog=page.getByRole("dialog");
       await dialog.getByLabel("TLS fingerprint").selectOption("chrome");
@@ -808,13 +814,13 @@ try {
       await dialog.waitFor({state:"detached"});
       const configured = cli("list").nodes.find(n=>n.name==="DE Berlin");
       assert(configured.options.via && configured.options.fingerprint==="chrome" && configured.options.mux===4);
-      await berlinSwitch.uncheck();
+      await setBerlinEnabled(false);
       await button("Connection DE Berlin").first().click();
       assert.equal(await dialog.getByRole("button", { name: "Save connection" }).count(), 0);
       await button("Use profile defaults").click();
       await dialog.waitFor({state:"detached"});
       assert(!cli("list").nodes.find(n=>n.name==="DE Berlin").options);
-      await berlinSwitch.check();
+      await setBerlinEnabled(true);
       await button("Subscriptions").click();
       await page.getByLabel("Keys", { exact: true }).waitFor();
       assert.equal(await page.getByText(/Use HTTPS to enter/).count(), 0);

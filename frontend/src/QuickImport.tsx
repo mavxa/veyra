@@ -87,7 +87,9 @@ export function QuickImport({ names, submit }: Props) {
       onClose={() => {
         change("");
         modal.current?.querySelector("form")?.reset();
-        opener.current?.focus();
+        // Native dialog close normally restores focus before this event fires.
+        // Don't steal it back if the user has already tabbed to the next button.
+        if (document.activeElement === document.body) opener.current?.focus();
       }}>
       <form autoComplete="off" onSubmit={e => { e.preventDefault(); void save(e.currentTarget); }}>
         <h2 id="quick-title">{t("Добавить источник", "Add source")}</h2>
