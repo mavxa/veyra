@@ -14,6 +14,12 @@ Alpha preview for OpenWrt 25.12.2. Download `veyra-preview` from [Actions run 52
 
 Back up the catalog, UCI settings and local overrides. Check [downgrade compatibility](README.md#arm64-rollback-checks) before changing versions. Scheduled pool changes require a restart to enable the local Xray HandlerService. Leave this option off on routers with untrusted local users.
 
+### Verification
+
+- The r79 build passed on the second CI attempt. The first attempt timed out during the XHTTP stream-up test with REALITY. Twelve consecutive local runs on the same commit passed. The timeout remains unexplained.
+- Isolated LAN tests covered nine pool failure scenarios. OpenWrt x86_64 in QEMU passed the r25 → r79 → r25 package cycle, firewall reload and Xray recovery.
+- The physical Cudy firewall reload used core r75 and LuCI r76. Browser checks used the installed LuCI assets and read-only RPC responses from that router. The device stayed on those versions.
+
 ### SHA-256
 
 The APKs are unsigned. Verify the download source and compare both files with these hashes and the artifact's `SHA256SUMS`.
