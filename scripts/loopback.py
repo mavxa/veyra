@@ -278,6 +278,10 @@ esac
         inspected=request("rpc",payload=json.dumps({"action":"inspect","target":"sub.video.example"}))
         assert inspected["saved"]["tag"]=="block"
         assert inspected["active"]["tag"]=="node-"+one["nodes"][0]["id"]
+        assert request("match",target="sub.video.example")["tag"]==inspected["active"]["tag"]
+        dump=request("dump")
+        assert set(dump)=={"rules"} and dump["rules"][-1]["tag"]=="direct"
+        assert all(set(row)<=set(("tag","rule","domain","ip","source","network","ruleTag")) for row in dump["rules"])
         request("rollback")
         result = subprocess.check_output(
             [
@@ -369,6 +373,7 @@ table inet handshake {
             assert bound("work.example")==b"200"
             observed=request("inspect",target="work.example")["observed"]
             assert observed and observed[0]["tag"]=="iface-alternate", observed
+            assert any(event["policy"]=="work" and event["tag"]=="iface-alternate" for event in request("decisions"))
             assert os.readlink("/proc/self/ns/net") == os.environ["VEYRA_TEST_NS"]
             subprocess.run(["ip","link","set","alternate","down"],check=True)
             assert bound("work.example")==b"000"

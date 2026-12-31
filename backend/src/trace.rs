@@ -18,6 +18,7 @@ struct Event {
     udp: bool,
     port: u16,
     tag: String,
+    policy: Option<String>,
 }
 
 #[derive(Default)]
@@ -51,10 +52,18 @@ impl Recent {
             return None;
         }
         let rest = msg.strip_prefix("app/dispatcher: ")?;
-        let rest = if rest.starts_with("Hit route rule: [") {
-            rest.rsplit_once("] so taking detour [")?.1
+        let (policy, rest) = if let Some(hit) = rest.strip_prefix("Hit route rule: [") {
+            let (label, rest) = hit.rsplit_once("] so taking detour [")?;
+            let policy = label.rsplit_once(" · ").and_then(|(name, kind)| {
+                (matches!(kind, "domain" | "source" | "ip")
+                    && !name.is_empty()
+                    && name.len() <= 256
+                    && !name.chars().any(char::is_control))
+                .then(|| name.to_owned())
+            });
+            (policy, rest)
         } else {
-            rest.strip_prefix("taking detour [")?
+            (None, rest.strip_prefix("taking detour [")?)
         };
         let source = self
             .sources
@@ -90,6 +99,7 @@ impl Recent {
             },
             port: port.parse().ok()?,
             tag: tag.into(),
+            policy,
         };
         let mut entries = self.entries.lock().ok()?;
         if entries.len() == 256 {
@@ -100,6 +110,7 @@ impl Recent {
     }
 
     fn lookup(&self, host: &str, device: &str) -> V {
+        let history = host.is_empty() && device.is_empty();
         let source = (!device.trim().is_empty()).then(|| self.hash(device));
         let key = self.hash(host);
         let Ok(entries) = self.entries.lock() else {
@@ -110,11 +121,17 @@ impl Recent {
                 .iter()
                 .rev()
                 .take_while(|e| e.at.elapsed().as_secs() < 60)
-                .filter(|e| e.host == key && (source.is_none() || source == e.source))
-                .take(8)
+                .filter(|e| {
+                    if history {
+                        e.policy.is_some()
+                    } else {
+                        e.host == key && (source.is_none() || source == e.source)
+                    }
+                })
+                .take(if history { 32 } else { 8 })
                 .map(|e| {
                     json!({
-                        "id":e.id,"age":e.at.elapsed().as_secs(),"tag":e.tag,
+                        "policy":e.policy,"id":e.id,"age":e.at.elapsed().as_secs(),"tag":e.tag,
                         "network":if e.udp {"UDP"} else {"TCP"},"port":e.port
                     })
                 })
@@ -151,7 +168,7 @@ pub fn lookup(dir: &Path, host: &str, device: &str) -> Option<V> {
     socket.set_write_timeout(Some(WAIT)).ok()?;
     serde_json::to_writer(&socket, &(host, device)).ok()?;
     socket.shutdown(std::net::Shutdown::Write).ok()?;
-    serde_json::from_reader(socket.take(4096)).ok()
+    serde_json::from_reader(socket.take(32768)).ok()
 }
 
 #[test]
@@ -206,4 +223,18 @@ fn filter_interleaved_sources() {
         assert!(!rows.to_string().contains(ip));
     }
     assert_eq!(r.lookup("test.example", "10.0.0.4"), json!([]));
+}
+
+#[test]
+fn named_decisions_keep_order_without_destinations() {
+    let r = Recent::default();
+    for id in 0..40 {
+        r.record(&format!("[Info] [{id}] app/dispatcher: Hit route rule: [Media · domain] so taking detour [node-{id:024x}] for [tcp:test.example:443]")).unwrap();
+    }
+    let rows = r.lookup("", "");
+    assert_eq!(rows.as_array().unwrap().len(), 32);
+    assert_eq!(rows[0]["policy"], "Media");
+    assert_eq!(rows[0]["id"], 39);
+    assert!(!rows.to_string().contains("test.example"));
+    assert_eq!(r.lookup("test.example", "").as_array().unwrap().len(), 8);
 }

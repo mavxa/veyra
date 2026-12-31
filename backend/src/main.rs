@@ -9,6 +9,7 @@ mod metrics;
 mod pages;
 mod trace;
 mod usage;
+mod watchlist;
 use serde_json::{Value as V, json};
 use std::{
     env,
@@ -371,6 +372,12 @@ fn execute(action: &str, r: &V) -> Result<V> {
     lock.try_lock().map_err(|_| "busy")?;
     let runtime =
         PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
+    if matches!(action, "match" | "dump") {
+        if metrics::read(&runtime)["running"] != true {
+            return Err("inactive");
+        }
+        return watchlist::query(&detect::active(&runtime)?, action, r);
+    }
     if action == "recover" {
         let load = |name: &str| -> Result<V> {
             serde_json::from_slice(&read(
@@ -707,6 +714,17 @@ fn main() {
         }
         return;
     }
+    if action == "decisions" {
+        let dir =
+            PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
+        let events = if metrics::read(&dir)["running"] == true {
+            trace::lookup(&dir, "", "")
+        } else {
+            None
+        };
+        println!("{}", events.unwrap_or_else(|| json!([])));
+        return;
+    }
     if action == "sample-groups" {
         let dir =
             PathBuf::from(env::var_os("VEYRA_RUN").unwrap_or_else(|| "/var/run/veyra".into()));
@@ -736,7 +754,7 @@ fn main() {
         })
     } else if matches!(
         action.as_str(),
-        "recover" | "usage" | "probe-pool" | "run" | "list" | "due" | "check" | "rollback"
+        "dump" | "recover" | "usage" | "probe-pool" | "run" | "list" | "due" | "check" | "rollback"
     ) {
         execute(&action, &V::Null)
     } else {
