@@ -103,7 +103,7 @@ try {
           clients: [
             {
               name: "Laptop",
-              observed: 3145728,
+              observed: 3145728, hour: 1048576, week: 7340032,
               sampled: 1700000000,
               ip: "192.168.1.9",
               mac: "02:00:00:00:00:09",
@@ -397,6 +397,7 @@ try {
       await warning.waitFor({ state: "hidden" });
       await button("Устройства").click();
       await page.getByText(/Устройства DHCP/).click();
+      await page.getByText(/Текущий час · 1.00 MiB · 7 дней · 7.00 MiB/).waitFor();
       await page.getByText(/Учтено за 24 ч · 3.00 MiB/).waitFor();
       await page
         .getByLabel("Маршрут 192.168.1.9")
