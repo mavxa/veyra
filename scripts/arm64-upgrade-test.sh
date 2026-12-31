@@ -79,3 +79,20 @@ cp "$lab/expanded" "$VEYRA_DIR/catalog.json"
 "$bin" check >/dev/null
 "$bin" list | jq -e '(.routes.lists|length)==129' >/dev/null
 echo "Upgrade, downgrade with snapshot and re-upgrade OK"
+
+# The previous release must reject a catalog that requires an unknown hop.
+set -- "$1"/veyra-*.aarch64_cortex-a53.apk "$2"/veyra-*.aarch64_cortex-a53.apk
+oldrev=${1##*-r}
+newrev=${2##*-r}
+if [ "${oldrev%%.*}" -lt 72 ] && [ "${newrev%%.*}" -ge 72 ];then
+ cp "$lab/baseline" "$VEYRA_DIR/catalog.json"
+ echo '{"links":"socks5://example.org:1080"}' | "$bin" add >"$lab/nodes"
+ jq -c '{id:.nodes[0].id,options:{via:.nodes[1].id}}' "$lab/nodes" | "$bin" transport >/dev/null
+ "$bin" check >/dev/null
+ cp "$VEYRA_DIR/catalog.json" "$lab/required-hop"
+ if "$lab/bundle/rollback.sh" --check >/dev/null 2>&1;then echo 'Old build dropped required hop';exit 1;fi
+ cmp "$lab/required-hop" "$VEYRA_DIR/catalog.json"
+ jq -c '{id:.nodes[0].id,options:{}}' "$lab/nodes" | "$bin" transport >/dev/null
+ "$lab/bundle/rollback.sh" --check
+ echo "Downgrade blocked until required hop was explicitly cleared"
+fi
