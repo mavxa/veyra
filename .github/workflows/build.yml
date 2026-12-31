@@ -22,7 +22,7 @@ jobs:
       - name: Configure Rust
         run: |
           rustup default stable
-          rustup component add rustfmt clippy
+          rustup component add rustfmt clippy rust-src
           rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
       - name: Verify native Xray and test loopback
         run: |
@@ -64,20 +64,54 @@ jobs:
         with:
           path: sdk.zst
           key: openwrt-sdk-${{ hashFiles('scripts/fetch-sdk.sh') }}
-      - name: Build APKs
+      - name: Build OpenWrt and experimental Entware packages
         env:
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
         run: |
           cargo build --locked --manifest-path backend/Cargo.toml --release --target x86_64-unknown-linux-musl --target aarch64-unknown-linux-musl
+          bash scripts/build-mipsel.sh
           bash scripts/fetch-sdk.sh
           export STAGING_DIR_HOST=$(realpath openwrt-sdk-*/staging_dir/host)
-          scripts/packages.sh
-          (cd dist && sha256sum *.apk > SHA256SUMS)
+          BUILD_MIPSEL=1 scripts/packages.sh
+          (cd dist && sha256sum *.apk *.ipk > SHA256SUMS && sha256sum -c SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: veyra-preview
+          name: veyra-packages
           path: |
             dist/*.apk
+            dist/*.ipk
             dist/SHA256SUMS
           if-no-files-found: error
+  publish:
+    needs: check
+    if: >-
+      github.event_name == 'push' && github.repository == 'mavxa/veyra' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: v1.0.0')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: veyra-packages
+          path: dist
+      - name: Publish stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          test "$(wc -l < SHA256SUMS)" -eq 10
+          sha256sum -c SHA256SUMS
+          cat > ../notes.md <<'NOTES'
+          Manage Xray subscriptions, select healthy servers and route traffic by site or device in LuCI.
+
+          **OpenWrt** — Download one core for x86_64, aarch64_cortex-a53 or mipsel_24kc and the matching LuCI package. Use APK on 25.12 or IPK on 24.10. Verify SHA256SUMS. Use Xray 26.11.9 or newer. Stock 24.10.5 Xray 25.1.30 failed validation.
+
+          **KeeneticOS / Entware** — Experimental, untested on hardware. Only the veyra-entware IPKs are for Entware. CLI and local SOCKS only, without LuCI, autostart or LAN interception.
+
+          **KeeneticOS / Entware** — На устройствах не проверялось. Для самостоятельных тестов используйте только veyra-entware. Доступны CLI и локальный SOCKS без LuCI, автозапуска и перехвата LAN.
+
+          [Installation](https://github.com/mavxa/veyra/blob/v1.0.0/README.md#installation) · [Установка](https://github.com/mavxa/veyra/blob/v1.0.0/README.ru.md#установка)
+          NOTES
+          gh release create v1.0.0 --target "$GITHUB_SHA" --latest --title "Veyra 1.0.0" --notes-file ../notes.md *.apk *.ipk SHA256SUMS

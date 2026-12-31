@@ -28,10 +28,14 @@ install_pair() {
     if [ "$partial" = core ];then set -- "$1";fi
     apk --root "$root" add --no-scripts --no-commit-hooks --no-network --allow-untrusted --force-non-repository --force-reinstall "$@"
     [ "$partial" != core ] || exit 0
-    rev=${1##*-r}
-    rev=${rev%%.*}
-    case "$2" in *-r"$rev".noarch.apk) ;; *) exit 1;; esac
-    grep -q "app.js?v=$rev'" "$root/www/luci-static/resources/view/veyra.js"
+    version=${1#./veyra-}
+    version=${version%.aarch64_cortex-a53.apk}
+    [ "$2" = "./luci-app-veyra-$version.noarch.apk" ]
+    case "$version" in
+      *_alpha*) cache=${version##*-r} ;;
+      *) cache=$version ;;
+    esac
+    grep -Fq "app.js?v=$cache'" "$root/www/luci-static/resources/view/veyra.js"
     [ -x "$bin" ]
   )
 }
@@ -82,8 +86,11 @@ echo "Upgrade, downgrade with snapshot and re-upgrade OK"
 
 # The previous release must reject a catalog that requires an unknown hop.
 set -- "$1"/veyra-*.aarch64_cortex-a53.apk "$2"/veyra-*.aarch64_cortex-a53.apk
-oldrev=${1##*-r}
-newrev=${2##*-r}
+# Stable releases include the r72 required-hop check even when revisions restart at r1.
+oldrev=72
+newrev=72
+case "$1" in *_alpha*) oldrev=${1##*-r} ;; esac
+case "$2" in *_alpha*) newrev=${2##*-r} ;; esac
 if [ "${oldrev%%.*}" -lt 72 ] && [ "${newrev%%.*}" -ge 72 ];then
  cp "$lab/baseline" "$VEYRA_DIR/catalog.json"
  echo '{"links":"socks5://example.org:1080"}' | "$bin" add >"$lab/nodes"
