@@ -27,8 +27,13 @@ export function Transport({ node, servers, busy, error, close, save }: {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const modal = ref.current!;
+    const opener = document.activeElement;
     modal.showModal();
-    return () => modal.close();
+    return () => {
+      modal.close();
+      // By now the dialog has unmounted and the catalog is enabled again.
+      if (opener instanceof HTMLElement) opener.focus();
+    };
   }, []);
   const caps = node.capabilities;
   const hops = new Map(servers.filter(n => n.enabled && !n.options?.via && n.id !== node.id)
@@ -48,16 +53,16 @@ export function Transport({ node, servers, busy, error, close, save }: {
       }}>
         <h2 id="transport-title">{t("Соединение", "Connection")} · {node.name}</h2>
         <small>{t("Общие настройки для всех копий этого узла. Вступают в силу после перезапуска Veyra.", "Applies to all copies of this server after restarting Veyra.")}</small>
-        {caps?.via && !isHop && <label>
-          {t("Первый узел", "First hop")}
-          <select name="via" defaultValue={node.options?.via ?? ""} disabled={busy}>
+        {caps?.via && !isHop && <>
+          <label htmlFor="veyra-via">{t("Первый узел", "First hop")}</label>
+          <select id="veyra-via" aria-describedby="veyra-via-help" name="via" defaultValue={node.options?.via ?? ""} disabled={busy}>
             <option value="">{t("Без цепочки", "No chain")}</option>
             {[...hops.values()].map(n => <option key={n.id} value={n.id}>
               {n.name} · {n.source === "@manual" ? t("Мои ключи", "My keys") : n.source}
             </option>)}
           </select>
-          <small>{t("Сначала трафик идёт через выбранный узел, затем через этот сервер. Первый узел остаётся отдельным кандидатом в автовыборе. Для постоянной цепочки закрепите конечный сервер.", "Traffic reaches this server through the first hop. That hop remains an independent candidate in automatic mode. Pin the final server to always use the chain.")}</small>
-        </label>}
+          <small id="veyra-via-help">{t("Сначала трафик идёт через выбранный узел, затем через этот сервер. Первый узел остаётся отдельным кандидатом в автовыборе. Для постоянной цепочки закрепите конечный сервер.", "Traffic reaches this server through the first hop. That hop remains an independent candidate in automatic mode. Pin the final server to always use the chain.")}</small>
+        </>}
         {isHop && <small>{t("Сервер уже используется первым узлом.", "Already used as a first hop.")}</small>}
         {caps?.tls && <label>
           {t("Отпечаток TLS", "TLS fingerprint")}

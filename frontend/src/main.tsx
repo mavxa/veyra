@@ -422,6 +422,12 @@ function App() {
     [q, search] = usePreference("search", ""),
     [busy, wait] = useState(false),
     [msg, note] = useState("");
+  const workspace = useRef<HTMLElement>(null);
+  function openFromWorkspace(next: number) {
+    go(next);
+    // The shortcut disappears when the destination replaces the current view.
+    requestAnimationFrame(() => workspace.current?.focus());
+  }
   async function previewSource(name: string) {
     if (!request || busy) return;
     wait(true);
@@ -910,7 +916,7 @@ function App() {
           </button>
         ))}
       </nav>
-      <main aria-labelledby="veyra-heading" className="workspace" id="veyra-workspace" tabIndex={-1}>
+      <main ref={workspace} aria-labelledby="veyra-heading" className="workspace" id="veyra-workspace" tabIndex={-1}>
         <div className="tools">
           <h2 id="veyra-heading" aria-live="polite">{tabs[page]}</h2>
           {page === 0 && (
@@ -1137,7 +1143,7 @@ function App() {
               </section>
               {page === 6 ? (
                 <div className="checks">
-                  {[0, 5, 4].map(i => <button type="button" key={i} onClick={() => go(i)}>{tabs[i]}</button>)}
+                  {[0, 5, 4].map(i => <button type="button" key={i} onClick={() => openFromWorkspace(i)}>{tabs[i]}</button>)}
                 </div>
               ) : <>
               {missingStars > 0 && (
@@ -1171,7 +1177,7 @@ function App() {
                       "Add a subscription URL or a VLESS, Trojan, Shadowsocks, VMess or Hysteria2 key.",
                     )}
                   </p>
-                  <button className="accent" onClick={() => go(1)}>
+                  <button className="accent" onClick={() => openFromWorkspace(1)}>
                     {t("Добавить источник", "Add source")}
                   </button>
                 </section>
