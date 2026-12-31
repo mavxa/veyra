@@ -43,6 +43,7 @@ type Source = {
 };
 type State = Inspection & {
   geo?: GeoStatus;
+  missingTransport?: string[];
   live?: boolean;
   favorites?: string[] | null;
   favoriteMode?: string;
@@ -116,6 +117,7 @@ const tabs = [
 ];
 const errors: Record<string, string> = {
   "missing hop": t("Этот узел нужен для цепочки. Сначала измените маршрут подключения.", "This server is required by a chain. Change the connection first."),
+  "transport conflict": t("После обновления у одного узла окажутся разные настройки соединения. Проверьте их перед повтором.", "The updated server would have conflicting connection settings. Review them before retrying."),
   "invalid hop": t("Выберите независимый первый узел.", "Choose an independent first hop."),
   "invalid mux": t("Режим Mux недоступен для этого профиля.", "Mux is unavailable for this profile."),
   "invalid fingerprint": t("Профиль не поддерживает этот отпечаток.", "This fingerprint is unavailable for this profile."),
@@ -1148,6 +1150,15 @@ function App() {
                   {[0, 5, 4].map(i => <button type="button" key={i} onClick={() => openFromWorkspace(i)}>{tabs[i]}</button>)}
                 </div>
               ) : <>
+              {data.missingTransport?.map(id => (
+                <div className="checks" key={id}>
+                  <span>{t("Сервер пропал из подписки. Его настройки сохранены.", "Server missing from feed. Its connection settings are retained.")} · {id.slice(0,8)}</span>
+                  <button type="button" disabled={busy} onClick={() => {
+                    if (confirm(t("Если сервер вернётся, он сможет подключаться без заданной цепочки. Сбросить настройки?", "If this server returns, it may connect without its chain. Clear its settings?")))
+                      void run("transport", {id, options:{}, missing:true});
+                  }}>{t("Сбросить настройки соединения", "Clear connection settings")}</button>
+                </div>
+              ))}
               {missingStars > 0 && (
                 <section className="restoreStars routeFile">
                   <span>
@@ -1415,7 +1426,7 @@ function App() {
                           {!!n.options?.mux && <small>Mux × {n.options.mux}</small>}
                           {n.options?.fingerprint && <small>TLS · {n.options.fingerprint}</small>}
                           {n.options?.via && <small>{t("Цепочка", "Chain")}</small>}
-                          {n.enabled && n.capabilities && Object.values(n.capabilities).some(Boolean) && (
+                          {((n.enabled && n.capabilities && Object.values(n.capabilities).some(Boolean)) || n.options) && (
                             <button type="button" className="editTransport"
                               aria-label={t("Соединение ", "Connection ") + n.name}
                               onClick={() => {note(""); editNode(n);}}>

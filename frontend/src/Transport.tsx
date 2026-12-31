@@ -44,6 +44,7 @@ export function Transport({ node, servers, busy, error, close, save }: {
       onCancel={e => { if (busy) e.preventDefault(); else close(); }}>
       <form onSubmit={async e => {
         e.preventDefault();
+        if (busy || !node.enabled) return;
         const fields = new FormData(e.currentTarget);
         if (await save({
           via: String(fields.get("via") || "") || null,
@@ -53,6 +54,8 @@ export function Transport({ node, servers, busy, error, close, save }: {
       }}>
         <h2 id="transport-title">{t("Соединение", "Connection")} · {node.name}</h2>
         <small>{t("Общие настройки для всех копий этого узла. Вступают в силу после перезапуска Veyra.", "Applies to all copies of this server after restarting Veyra.")}</small>
+        {!node.enabled && <p>{t("Сервер выключен. Можно сбросить настройки, в том числе недоступный первый узел.", "This server is disabled. You can clear its settings, including an unavailable first hop.")}</p>}
+        {node.enabled && <>
         {caps?.via && !isHop && <>
           <label htmlFor="veyra-via">{t("Первый узел", "First hop")}</label>
           <select id="veyra-via" aria-describedby="veyra-via-help" name="via" defaultValue={node.options?.via ?? ""} disabled={busy}>
@@ -79,8 +82,9 @@ export function Transport({ node, servers, busy, error, close, save }: {
             {[2,4,8,16].map(n => <option key={n}>{n}</option>)}
           </select>
         </label>}
+        </>}
         {error && <p role="alert">{error}</p>}
-        <button disabled={busy} className="accent">{t("Сохранить соединение", "Save connection")}</button>
+        {node.enabled && <button disabled={busy} className="accent">{t("Сохранить соединение", "Save connection")}</button>}
         {node.options && <button type="button" disabled={busy} onClick={async () => {
           if (await save({via:null, mux:0, fingerprint:null})) close();
         }}>{t("Вернуть параметры профиля", "Use profile defaults")}</button>}

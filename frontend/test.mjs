@@ -785,10 +785,13 @@ try {
       await dialog.waitFor({state:"detached"});
       const configured = cli("list").nodes.find(n=>n.name==="DE Berlin");
       assert(configured.options.via && configured.options.fingerprint==="chrome" && configured.options.mux===4);
+      await berlinSwitch.uncheck();
       await button("Connection DE Berlin").first().click();
+      assert.equal(await dialog.getByRole("button", { name: "Save connection" }).count(), 0);
       await button("Use profile defaults").click();
       await dialog.waitFor({state:"detached"});
       assert(!cli("list").nodes.find(n=>n.name==="DE Berlin").options);
+      await berlinSwitch.check();
       await button("Subscriptions").click();
       await button("Add another subscription").click();
       const inputs = page.getByLabel("Subscription URL", {exact:true});
