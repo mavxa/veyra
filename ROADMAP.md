@@ -48,9 +48,9 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 
 ## v0.7.0 — Connections and subscriptions
 - [x] Add multiple subscriptions in one form with independent headers, duplicate detection, partial retries and individual removal.
-- [ ] Add external SOCKS5 and HTTP proxies, extend Shadowsocks, Hysteria2, XHTTP and chain support.
+- [x] Add external SOCKS5 and HTTP proxies, extend Shadowsocks, Hysteria2, XHTTP and chain support.
 - [x] Evaluate PhobosWG, PhobosS5 and OpenWrt tunnel adapters. See README for device and local proxy boundaries.
-- [ ] Expose advanced transport options, mux, TLS fingerprints, fragmentation and noise controls where supported.
+- [x] Expose advanced transport options, mux, TLS fingerprints, fragmentation and noise controls where supported.
 - [x] Add per-feed User-Agent and HWID, QR import, backups and preview of additions, changes and removals.
 - [x] Preserve favorites across credential rotation and recover missing stars from the previous snapshot.
 - [x] Opt in to guarded live application of validated scheduled HTTPS lists.
@@ -72,7 +72,7 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 ## v0.9.0 — LuCI redesign and testing
 - [x] Organize Overview, Servers, Subscriptions, Groups, Routing, Lists, Devices, DNS, Statistics, Diagnostics, Logs and Settings.
 - [x] Check Bootstrap and mavxa palette inheritance in Chromium, Russian and English, 320–1440px widths and keyboard tab activation.
-- [ ] Verify on physical iOS Safari and audit screen reader navigation.
+- [ ] Verify on physical iOS Safari and audit screen reader navigation. Chromium keyboard navigation and accessibility tree checks pass on all twelve sections in Russian and English. Speech output remains unverified.
 - [x] Profile catalog reads through 2000 nodes and reject oversized catalogs on ARM64.
 - [x] Verify low-memory behavior and sustained use on real hardware. Cudy ARM64 CLI memory limits and 36 consecutive hourly traffic buckets. See README for scope.
 
@@ -80,5 +80,5 @@ Milestones describe planned work. Check tasks only after tests pass. Keep old ca
 
 ## v1.0.0 — Stable release
 - [x] Verify package installation and downgrade, catalog backup and restore on OpenWrt x86_64, plus IPv4/IPv6 selective routing in netns.
-- [ ] Verify remaining ARM64 rollback paths including interrupted installation and reboot. Mixed-version rollback after a simulated core-only installation, package cycle and incompatible catalog checks passed on Cudy. Physical reboot and interrupted APK writes are unverified.
+- [ ] Verify remaining ARM64 rollback paths including interrupted installation and reboot. Mixed-version rollback after a simulated core-only installation, package cycle and incompatible catalog checks passed on Cudy. r71 ↔ r72 also rejects downgrading a catalog with a mandatory hop. Physical reboot and interrupted APK writes are unverified.
 - [x] Publish supported targets, install guides, limitations, checksums and release notes.

@@ -7,7 +7,7 @@ Pre-alpha for isolated testing. No Podkop dependency.
 ## Scope
 
 - Local SOCKS on `127.0.0.1:10808`. Optional LAN mode uses an isolated nftables table. Default installations leave LAN traffic untouched.
-- Manual VLESS, Trojan, VMess AEAD (Base64 JSON), Shadowsocks AEAD (SIP002 or legacy Base64) and basic Hysteria2 links, HTTPS feeds, Base64 and compatible Xray JSON. The parser reads legacy and flat settings. The generator targets Xray 26.12.22 and requires TLS or REALITY for VLESS and Trojan. Hysteria2 accepts hy2:// and hysteria2:// with TLS, without obfuscation or port hopping. HTTPUpgrade requires TLS.
+- Manual VLESS, Trojan, VMess AEAD (Base64 JSON), Shadowsocks AEAD (SIP002 or legacy Base64) and Hysteria2 links, HTTPS feeds, Base64 and compatible Xray JSON. The parser reads legacy and flat settings. The generator targets Xray 26.12.22 and requires TLS or REALITY for VLESS and Trojan. Hysteria2 accepts hy2:// and hysteria2:// with TLS and optional Salamander (obfs=salamander with a 4–256 byte obfs-password). Port hopping, certificate pinning and disabling verification are unsupported. HTTPUpgrade requires TLS.
 - XHTTP supports auto, stream-one, stream-up and packet-up, including the splithttp alias. Accepted extra options are listed in backend/src/xhttp.rs. Nested downloadSettings and provider-defined chains are excluded. Server availability still depends on the network and provider.
 - Automatic selection uses Xray leastPing for multiple eligible endpoints. Xray checks up to 66 endpoints concurrently if at least 128 MiB is available at launch. Larger groups and low-memory devices probe sequentially and can time out during startup. Pin a working server if needed. A pinned node takes precedence. Blocked domain suffixes win over direct routes. Local SOCKS uses the proxy. Unmatched LAN connections use direct freedom. Use SOCKS remote DNS to pass domain names.
 - Identical link identities share an outbound and a switch. Per-source filters do not remove a separate manual copy. Changed credentials produce new identities. Use country or name rules to exclude rotating nodes.
@@ -137,7 +137,18 @@ Upload a plain text file in Lists. Use a domain, IP or CIDR per line. Blank line
 
 Stability shows up to 12 recent HTTPS probes. Bar height represents latency relative to the slowest sample on that server. Red bars are failures. The percentage is successful requests, not network packet loss. Hover for timestamps.
 
-Shadowsocks links support AES-128-GCM, AES-256-GCM and ChaCha20-Poly1305 without plugins. VMess uses AEAD with alterId 0. Old non-AEAD VMess and Shadowsocks 2022 are unsupported.
+Shadowsocks links support AES-128-GCM, AES-256-GCM and ChaCha20-Poly1305 without plugins. VMess uses AEAD with alterId 0. Shadowsocks 2022 supports a single standard Base64 key with 2022-blake3-aes-128-gcm (16 bytes) or 2022-blake3-aes-256-gcm (32 bytes). Percent-encode reserved characters in the key. Old non-AEAD VMess is unsupported.
+
+### Per-server connections (r72)
+
+Open **Servers → Edit** on an enabled profile. Identical profiles in multiple feeds share settings. Save, test the node, then restart Veyra to activate the changes. A restart interrupts intercepted streams. Automatic selection uses separate measurements of the running configuration.
+
+- Choose one independent first hop for a TCP, WebSocket or HTTPUpgrade endpoint. Pin the final server to use that chain consistently. Otherwise the first hop can also be selected on its own. A missing required hop prevents activation. Clear the connection settings to release the dependency, including on disabled or missing profiles.
+- TLS and REALITY profiles can override their fingerprint where supported. Mux is opt-in for compatible VMess, Trojan and VLESS profiles without a flow, with 2, 4, 8 or 16 streams. The peer must support it.
+- Optional TLS ClientHello fragmentation is limited to unchained TLS on TCP, WebSocket or HTTPUpgrade. Hysteria2 without obfs can send a single 32–64 byte UDP noise packet. The defaults leave both off. Test server compatibility before applying.
+- Back up the catalog before changing connections. A catalog with overrides uses a versioned source map. Older releases must reject it to avoid silently dropping a required hop. Restore the earlier snapshot or explicitly reset all overrides before downgrading. Run rollback.sh --check first.
+
+Run python3 scripts/chain-test.py with Xray on PATH. The isolated fixture permits the final Shadowsocks endpoint only through the configured SOCKS5 proxy. The loopback modes salamander, ss2022-128, ss2022-256, fragment and noise exercise the corresponding client settings.
 
 ### Server groups
 
@@ -228,7 +239,7 @@ Enable traffic accounting in Settings and restart Veyra once. The Statistics tab
 
 On OpenWrt with jq and BusyBox time, run `sh scripts/catalog-bench.sh` to measure synthetic catalog reads in a temporary directory. It checks 100, 500, 2000 nodes and rejection of 2001. It never starts the proxy engine.
 
-After building the frontend, run `bun theme-test.mjs /path/to/luci-static` in the frontend directory with a local copy of the Bootstrap and mavxa theme stylesheets. The Chromium test checks font-independent layout width, colors and keyboard navigation at 390px with the opposite OS color preference. No router login or subscription is needed.
+After building the frontend, run `bun theme-test.mjs /path/to/luci-static` in the frontend directory with a local copy of the Bootstrap and mavxa theme stylesheets. Run bun accessibility.test.mjs for keyboard focus and accessible names in Chromium with mock LuCI responses in Russian and English. This does not test speech output or physical iOS devices. The theme test checks font-independent layout width, colors and keyboard navigation at 390px with the opposite OS color preference. No router login or subscription is needed.
 
 ### Hybrid interception
 
