@@ -32,3 +32,18 @@ uci(){ echo 5; }
 jq -n '{sample:[range(10)|[now,50]]}' >history.json
 . "$dir/history-test" >/dev/null
 jq -e '(.sample|length)==5 and .sample[-1][1]==12' history.json >/dev/null
+
+[ ! -f ranking.json ]
+generation=7
+echo 7 >pid
+set -- stable
+. "$dir/history-test" >/dev/null
+jq -e '.sample[-1][1]==12' ranking.json >/dev/null
+echo '{"sample":{"ms":999}}' >report
+set -- favorite
+. "$dir/history-test" >/dev/null
+jq -e '.sample[-1][1]==999' history.json >/dev/null
+echo 8 >pid
+set -- stable
+. "$dir/history-test" >/dev/null
+jq -e '.sample|length==1 and .[0][1]==12' ranking.json >/dev/null

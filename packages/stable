@@ -56,7 +56,8 @@ while :; do
  if [ "$last_context" = "$context" ];then confirm=$pending;fi
  pending=
  last_context=$context
- decision=$(jq -c --argjson details true --arg confirm "$confirm" --argjson threshold "$threshold" --argjson started "$started" --argjson profile "$profile" --argjson jitter "$jitter" --argjson loss "$loss" --argjson hold "$((hold*60))" --argjson preferred "$preferred" --slurpfile history history.json --arg current "$old" --argjson now "$now" --argjson age "$((now-since))" -f "$base/rank.jq" active.json) || continue
+ [ -s ranking.json ] || continue
+ decision=$(jq -c --argjson details true --arg confirm "$confirm" --argjson threshold "$threshold" --argjson started "$started" --argjson profile "$profile" --argjson jitter "$jitter" --argjson loss "$loss" --argjson hold "$((hold*60))" --argjson preferred "$preferred" --slurpfile history ranking.json --arg current "$old" --argjson now "$now" --argjson age "$((now-since))" -f "$base/rank.jq" active.json) || continue
  best=$(echo "$decision" | jq -er '.id') || continue
  [ "$best" != skip ] || continue
  [ -n "$generation" ] && [ "$generation" = "$(cat pid 2>/dev/null || :)" ] || continue

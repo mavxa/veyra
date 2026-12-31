@@ -313,7 +313,12 @@ fn launch(action: &str, mut config: V, preferred: V, dir: &Path, lock: File) -> 
             "active.json",
             &serde_json::to_vec(&config).map_err(|_| "config")?,
         )?;
-        for file in ["routing.pending", "routing.previous", "routing.reverted"] {
+        for file in [
+            "routing.pending",
+            "routing.previous",
+            "routing.reverted",
+            "ranking.json",
+        ] {
             let _ = fs::remove_file(runtime.join(file));
         }
         if collect {

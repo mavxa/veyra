@@ -32,7 +32,7 @@ sed -e "s|^cd /var/run/veyra|cd $dir|" -e "s|^base=.*|base=$dir|" packages/stabl
 cp packages/rank.jq "$dir/"
 cat >"$dir/probe" <<'PROBE'
 #!/bin/sh
-jq -n '{a:[[now,10]],b:[[now,200]]}' >history.json
+jq -n '{a:[[now,10]],b:[[now,200]]}' >ranking.json
 if [ -e restart ];then echo 2 >pid;fi
 PROBE
 xray(){ echo "$*" >>calls; }
