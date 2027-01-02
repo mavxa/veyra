@@ -17,17 +17,18 @@ fn config(nodes: &[V], routes: &Routes) -> Result<V> {
             .groups
             .iter()
             .any(|g| g.reserve.is_some() || g.resolver.is_some() || g.strategy != "leastPing")
-        || routes
-            .lists
-            .iter()
-            .any(|l| !l.disabled && l.interface.is_some())
     {
-        return Err("unsupported sing-box group or interface routing");
+        return Err("unsupported sing-box group routing");
     }
     let mut outbounds = nodes.iter().map(outbound).collect::<Result<Vec<_>>>()?;
     // The inspector and both cores must use the same precedence and membership.
     let tags = nodes.iter().map(|n| json!({"tag":n["tag"]})).collect();
     let mut plan = engine::config(tags, routes)?;
+    for out in plan["outbounds"].as_array().ok_or("outbounds")? {
+        if let Some(iface) = out["streamSettings"]["sockopt"]["interface"].as_str() {
+            outbounds.push(json!({"type":"direct","tag":out["tag"],"bind_interface":iface}));
+        }
+    }
     let mut inbounds =
         vec![json!({"type":"mixed","tag":"local","listen":"127.0.0.1","listen_port":11808})];
     if let Ok(ip) = std::env::var("VEYRA_TPROXY_BIND") {
@@ -285,4 +286,34 @@ fn group_pool_excludes_unassigned_nodes() {
     );
     routes.groups[0].strategy = "random".into();
     assert!(config(&nodes, &routes).is_err());
+}
+
+#[test]
+fn interface_lists_share_one_bound_outbound() {
+    let nodes = [
+        json!({"tag":"node-test","protocol":"http","settings":{"address":"127.0.0.1","port":8080}}),
+    ];
+    let routes: Routes = serde_json::from_value(json!({"lists":[
+        {"name":"video","interface":"wan2","proxy":["video.example"],"networks":[]},
+        {"name":"work","interface":"wan2","proxy":[],"networks":["192.0.2.0/24"]}
+    ]}))
+    .unwrap();
+    let cfg = config(&nodes, &routes).unwrap();
+    let bound: Vec<_> = cfg["outbounds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|o| o["tag"] == "iface-wan2")
+        .collect();
+    assert_eq!(bound.len(), 1);
+    assert_eq!(bound[0]["bind_interface"], "wan2");
+    assert_eq!(
+        cfg["route"]["rules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["outbound"] == "iface-wan2")
+            .count(),
+        2
+    );
 }
