@@ -12,7 +12,7 @@ import { Inspector, type Inspection } from "./Inspector";
 import { Diagnostics } from "./Diagnostics";
 import { Routes, type Rules } from "./Routes";
 import { usePreference } from "./history";
-import { t } from "./lang";
+import { lang, t } from "./lang";
 import { read, save } from "./history";
 import { Settings } from "./Settings";
 import { useLatency, type History } from "./useLatency";
@@ -843,7 +843,7 @@ function App() {
   if (filter.sort === "ms") visible.sort((a, b) => ms(a) - ms(b));
   if (filter.sort === "name")
     visible.sort((a, b) =>
-      a.name.localeCompare(b.name, document.documentElement.lang || undefined),
+      a.name.localeCompare(b.name, lang),
     );
   const groups = [{ name: "@favorites" }, ...data.sources]
     .map((source) => ({
@@ -867,7 +867,7 @@ function App() {
     unknown: t("нет данных", "unknown"),
   };
   return (
-    <div className="shell">
+    <div className="shell" lang={lang}>
       <div className="brand">
         <a className="skipLink" href="#veyra-workspace">
           {t("Перейти к содержимому", "Skip to content")}
@@ -1599,7 +1599,7 @@ function App() {
                     </h2>
                     <span>
                       {new Date(s.updated * 1000).toLocaleString(
-                        document.documentElement.lang || undefined,
+                        lang,
                       )}
                     </span>
                     <label>

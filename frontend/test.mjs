@@ -890,6 +890,14 @@ try {
       assert.equal(await inputs.first().inputValue(),"");
       assert(!await page.locator("body").innerText().then(s=>s.includes("mock-")));
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if (width === 1440) {
+        await button("Settings").click();
+        await page.getByLabel("Veyra language").selectOption("ru");
+        await page.locator(".shell[lang=ru]").waitFor();
+        await button("Настройки").click();
+        await page.getByLabel("Язык Veyra").selectOption("auto");
+        await page.locator(".shell[lang=en]").waitFor();
+      }
       await page.close();
       console.log(width, "ok");
     } finally {
