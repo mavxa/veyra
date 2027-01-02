@@ -6,17 +6,50 @@ use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 
 // Only consume outbounds built by Veyra. Provider JSON never reaches the core.
-fn config(nodes: &[V], routes: &V) -> Result<V> {
-    if routes != &json!(Routes::default()) {
-        return Err("sing-box preview requires an empty routing policy");
+fn config(nodes: &[V], routes: &Routes) -> Result<V> {
+    routes.validate()?;
+    if !routes.groups.is_empty()
+        || routes.group_fail_open
+        || !routes.lists.is_empty()
+        || !routes.proxy.is_empty()
+        || !routes.networks.is_empty()
+        || !routes.bypass_devices.is_empty()
+        || !routes.proxy_devices.is_empty()
+    {
+        return Err("unsupported sing-box LAN routing policy");
+    }
+    let mut rules = Vec::new();
+    for (domains, mut rule) in [
+        (&routes.block, json!({"action":"reject"})),
+        (
+            &routes.direct,
+            json!({"action":"route","outbound":"direct"}),
+        ),
+    ] {
+        if domains.is_empty() {
+            continue;
+        }
+        if domains.iter().any(|d| d.starts_with("geosite:")) {
+            return Err("unsupported sing-box geosite");
+        }
+        rule["domain_suffix"] = json!(
+            domains
+                .iter()
+                .map(|d| d.trim_start_matches('.'))
+                .collect::<Vec<_>>()
+        );
+        rules.push(rule);
     }
     if nodes.is_empty() {
         return Err("no eligible servers");
     }
-    let outbounds = nodes.iter().map(outbound).collect::<Result<Vec<_>>>()?;
+    let mut outbounds = nodes.iter().map(outbound).collect::<Result<Vec<_>>>()?;
+    if !routes.direct.is_empty() {
+        outbounds.push(json!({"type":"direct","tag":"direct"}));
+    }
     Ok(json!({"log":{"disabled":true},
         "inbounds":[{"type":"mixed","listen":"127.0.0.1","listen_port":11808}],
-        "route":{"final":outbounds[0]["tag"]},"outbounds":outbounds}))
+        "route":{"rules":rules,"final":outbounds[0]["tag"]},"outbounds":outbounds}))
 }
 
 fn outbound(node: &V) -> Result<V> {
@@ -112,7 +145,7 @@ fn outbound(node: &V) -> Result<V> {
     Ok(out)
 }
 
-pub fn launch(run: bool, nodes: &[V], routes: &V) -> Result<V> {
+pub fn launch(run: bool, nodes: &[V], routes: &Routes) -> Result<V> {
     let config = config(nodes, routes)?;
     if run && nodes.len() != 1 {
         return Err("pin one server before sing-box-run");
@@ -152,7 +185,7 @@ pub fn launch(run: bool, nodes: &[V], routes: &V) -> Result<V> {
 fn reality_keeps_tls_and_rejects_unsupported_options() {
     let url = url::Url::parse("vless://00000000-0000-4000-8000-000000000001@example.org:443?security=reality&sni=example.org&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE&sid=1234").unwrap();
     let mut nodes = [crate::engine::outbound(&url, "node-test").unwrap()];
-    let routes = json!(Routes::default());
+    let routes = Routes::default();
     let cfg = config(&nodes, &routes).unwrap();
     let tls = &cfg["outbounds"][0]["tls"];
     assert_eq!(tls["enabled"], true);
