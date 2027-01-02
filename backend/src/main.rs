@@ -9,7 +9,6 @@ mod limits;
 mod metrics;
 mod pages;
 mod pool;
-mod singbox;
 mod trace;
 mod usage;
 mod watchlist;
@@ -23,7 +22,7 @@ use std::{
     process::{Command, Stdio},
     time::{SystemTime, UNIX_EPOCH},
 };
-use veyra::{catalog::Catalog, engine};
+use veyra::{catalog::Catalog, engine, singbox};
 type Result<T> = std::result::Result<T, &'static str>;
 const MAX: u64 = 12 * 1024 * 1024;
 fn read(input: impl Read) -> Result<Vec<u8>> {
@@ -544,7 +543,7 @@ fn execute_inner(action: &str, r: &V, batch: Option<&mut pool::Batch>) -> Result
     if runtime.join("trial.pending").exists()
         && !matches!(
             action,
-            "list" | "inspect" | "run" | "check" | "usage" | "probe-pool"
+            "list" | "sing-box-list" | "inspect" | "run" | "check" | "usage" | "probe-pool"
         )
     {
         return Err("busy");
@@ -611,7 +610,7 @@ fn execute_inner(action: &str, r: &V, batch: Option<&mut pool::Batch>) -> Result
         {
             op
         }
-        Some("run" | "check") | None => action,
+        Some("run" | "check" | "list") | None => action,
         _ => return Err("unsupported sing-box action or missing separate VEYRA_DIR"),
     };
     let now = SystemTime::now()
@@ -628,10 +627,11 @@ fn execute_inner(action: &str, r: &V, batch: Option<&mut pool::Batch>) -> Result
             }
             return Ok(pool);
         }
+        "sing-box-list" => return catalog.sing_box_list(),
         "sing-box-check" | "sing-box-run" => {
-            let (_, nodes) = catalog.build()?;
+            let (report, nodes) = catalog.build()?;
             drop(lock);
-            return singbox::launch(action == "sing-box-run", &nodes, &catalog.routes);
+            return singbox::launch(action == "sing-box-run", &nodes, &catalog.routes, &report);
         }
         "list" => return Ok(catalog.build()?.0),
         "due" => {
@@ -748,7 +748,7 @@ fn execute_inner(action: &str, r: &V, batch: Option<&mut pool::Batch>) -> Result
     }
     let (mut report, nodes) = catalog.build()?;
     if sing_box {
-        singbox::launch(false, &nodes, &catalog.routes)?;
+        singbox::launch(false, &nodes, &catalog.routes, &report)?;
         if r["preview"] != true {
             commit_catalog(&dir, &lock, &catalog, original.as_deref())?;
         }
@@ -969,6 +969,7 @@ fn main() {
     } else if matches!(
         action.as_str(),
         "sing-box-check"
+            | "sing-box-list"
             | "sing-box-rollback"
             | "sing-box-run"
             | "dump"

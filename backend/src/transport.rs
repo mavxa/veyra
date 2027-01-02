@@ -33,7 +33,7 @@ pub(crate) fn capabilities(out: &V) -> V {
     json!({"via":tcp,"tls":tls && out["protocol"]!="hysteria","mux":mux,"fragment":fragment,"noise":noise})
 }
 
-fn apply(out: &mut V, options: &Options) -> Result<()> {
+pub(crate) fn apply(out: &mut V, options: &Options) -> Result<()> {
     let caps = capabilities(out);
     if options.mux != 0 {
         if caps["mux"] != true || !matches!(options.mux, 2 | 4 | 8 | 16) {

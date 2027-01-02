@@ -28,13 +28,19 @@ Give the TV a streaming group with a backup server, send work traffic through an
 - **See why a site took a route.** Preview the winning rule for a hostname and client IP. Compare it with the running rules and inspect the decision Xray actually made.
 - **Manage several subscriptions together.** Combine feeds and manual links, then filter by country or name. With [scheduled pool updates](docs/reference.md#guarded-live-updates) enabled, Veyra checks new servers before switching. Compatible updates let existing connections finish on the old servers. A full restart interrupts them.
 
-**Engine support** · Veyra 1.0.0 and the OpenWrt service use **Xray-core**. The development CLI can manage a separate **sing-box** catalog. Set `VEYRA_DIR` to a private test directory outside `/etc/veyra`. Use `veyra sing-box-add` with the same JSON as `veyra add`, then `veyra sing-box-check`. For multiple servers, pin one with `veyra sing-box-select` and `{"id":"…"}` on stdin. Run `veyra sing-box-run` for foreground SOCKS and HTTP on `127.0.0.1:11808`. Set domain rules with `veyra sing-box-routes` and JSON such as `{"routes":{"block":["ads.example"],"direct":["example.org"]}}`. Blocks take priority over direct routes. Use `veyra sing-box-rollback` to restore the previous catalog.
+**Engine support** · Veyra 1.0.0 and the OpenWrt service use **Xray-core**. The development CLI can manage a separate **sing-box** catalog. Set `VEYRA_DIR` to a private test directory outside `/etc/veyra`. Use `veyra sing-box-add` with the same JSON as `veyra add`, then `veyra sing-box-check`.
+
+Run `veyra sing-box-list` to see `singBoxError` on each profile, including disabled and unselected entries. A null value means Veyra can translate the profile. Use `veyra sing-box-check` to validate the selected configuration against the installed binary.
+
+With several eligible servers, URLTest probes `https://www.gstatic.com/generate_204` through each proxy every three minutes while active. Set `VEYRA_HEALTH_MINUTES` to 1, 3, 5 or 10 to change the interval. Use favorite mode `all` or `only`. To pin a server, pass `{"id":"…"}` to `veyra sing-box-select`. Pass `{"id":"auto"}` to resume URLTest. If all proxies fail, only explicit direct rules allow direct traffic.
+
+Run `veyra sing-box-run` for foreground SOCKS and HTTP on `127.0.0.1:11808`. Set domain rules with `veyra sing-box-routes` and JSON such as `{"routes":{"block":["ads.example"],"direct":["example.org"]}}`. Blocks take priority over direct routes. Use `veyra sing-box-rollback` to restore the previous catalog.
 
 | Preview checks | Coverage |
 |---|---|
 | sing-box 1.14.13 on Linux | Configs for HTTP, SOCKS5, Shadowsocks, Trojan, VMess, VLESS TLS/REALITY, Hysteria2 without obfuscation, WS, basic gRPC and HTTPUpgrade |
 | OpenWrt ARM64, 1.14.7-pdk-r31 | Catalog edits, rollback and HTTPS over SOCKS through an HTTP proxy. Requires mixed inbound. |
-| Unsupported | LAN rules, geosite, XHTTP, chains, mux, fragmentation, REALITY spiderX and gRPC authority or multi mode. LAN, LuCI and auto selection still use Xray. |
+| Unsupported | LAN rules, geosite, XHTTP, chains, mux, fragmentation, REALITY spiderX and gRPC authority or multi mode. LAN and LuCI still use Xray. |
 
 ### Coming from Podkop or HydraRoute?
 
