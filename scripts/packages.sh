@@ -6,10 +6,11 @@ trap 'rm -rf "$root"' EXIT
 out=${DIST_DIR:-dist}
 mkdir -p "$out"
 version=$(cat packages/VERSION)
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$ ]]
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(_beta[0-9]+)?-r[0-9]+$ ]]
 # opkg expects a gzip-compressed tar containing two nested tarballs.
 ipk(){
  local name=$1 arch=$2 data=$3 depends=$4 description=$5
+ local version=${version/_beta/\~beta}
  local bundle="$root/ipk-$name-$arch"
  mkdir -p "$bundle/meta"
  printf '2.0\n' >"$bundle/debian-binary"
