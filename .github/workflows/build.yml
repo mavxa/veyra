@@ -37,6 +37,12 @@ jobs:
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
+      - name: Test sing-box catalog and loopback
+        run: |
+          curl -fsSL --connect-timeout 10 --max-time 90 --retry 2 https://github.com/SagerNet/sing-box/releases/download/v1.14.13/sing-box-1.14.13-linux-amd64.tar.gz -o sing-box.tar.gz
+          echo "330664c1c5e10594ca2800a92365459afff3edaf1fae23d8231704f9c136bdb6  sing-box.tar.gz" | sha256sum -c
+          tar xzf sing-box.tar.gz --strip-components=1 sing-box-1.14.13-linux-amd64/sing-box
+          PATH="$PWD:$PATH" python3 scripts/singbox.py
       - name: Test Xray transports
         run: |
           export PATH="$PWD:$PATH" XRAY="$PWD/xray"
