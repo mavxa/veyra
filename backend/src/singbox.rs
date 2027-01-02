@@ -12,56 +12,94 @@ use std::process::{Command, Stdio};
 // Only consume outbounds built by Veyra. Provider JSON never reaches the core.
 fn config(nodes: &[V], routes: &Routes) -> Result<V> {
     routes.validate()?;
-    if !routes.groups.is_empty()
-        || routes.group_fail_open
-        || !routes.lists.is_empty()
-        || !routes.proxy.is_empty()
-        || !routes.networks.is_empty()
-        || !routes.bypass_devices.is_empty()
-        || !routes.proxy_devices.is_empty()
+    if routes.group_fail_open
+        || routes
+            .groups
+            .iter()
+            .any(|g| g.reserve.is_some() || g.resolver.is_some() || g.strategy != "leastPing")
+        || routes
+            .lists
+            .iter()
+            .any(|l| !l.disabled && l.interface.is_some())
     {
-        return Err("unsupported sing-box LAN routing policy");
-    }
-    let mut rules = Vec::new();
-    for (domains, mut rule) in [
-        (&routes.block, json!({"action":"reject"})),
-        (
-            &routes.direct,
-            json!({"action":"route","outbound":"direct"}),
-        ),
-    ] {
-        if domains.is_empty() {
-            continue;
-        }
-        if domains.iter().any(|d| d.starts_with("geosite:")) {
-            return Err("unsupported sing-box geosite");
-        }
-        rule["domain_suffix"] = json!(
-            domains
-                .iter()
-                .map(|d| d.trim_start_matches('.'))
-                .collect::<Vec<_>>()
-        );
-        rules.push(rule);
-    }
-    if nodes.is_empty() {
-        return Err("no eligible servers");
+        return Err("unsupported sing-box group or interface routing");
     }
     let mut outbounds = nodes.iter().map(outbound).collect::<Result<Vec<_>>>()?;
-    let target = if nodes.len() == 1 {
-        outbounds[0]["tag"].clone()
-    } else {
-        let tags: Vec<_> = outbounds.iter().map(|out| out["tag"].clone()).collect();
-        outbounds.push(json!({"type":"urltest","tag":"auto","outbounds":tags,
-            "url":engine::PROBE_URL,"interval":engine::probe_interval()}));
-        json!("auto")
-    };
-    if !routes.direct.is_empty() {
-        outbounds.push(json!({"type":"direct","tag":"direct"}));
+    // The inspector and both cores must use the same precedence and membership.
+    let tags = nodes.iter().map(|n| json!({"tag":n["tag"]})).collect();
+    let mut plan = engine::config(tags, routes)?;
+    let mut inbounds =
+        vec![json!({"type":"mixed","tag":"local","listen":"127.0.0.1","listen_port":11808})];
+    if let Ok(ip) = std::env::var("VEYRA_TPROXY_BIND") {
+        engine::tproxy(&mut plan, ip.parse().map_err(|_| "invalid LAN address")?)?;
     }
-    Ok(json!({"log":{"disabled":true},
-        "inbounds":[{"type":"mixed","listen":"127.0.0.1","listen_port":11808}],
-        "route":{"rules":rules,"final":target},"outbounds":outbounds}))
+    if let Ok(ip) = std::env::var("VEYRA_TPROXY6") {
+        engine::tproxy6(&mut plan, ip.parse().map_err(|_| "invalid LAN IPv6")?)?;
+    }
+    for listener in plan["inbounds"]
+        .as_array()
+        .ok_or("listeners")?
+        .iter()
+        .skip(1)
+    {
+        inbounds.push(json!({"type":"tproxy","tag":listener["tag"],"listen":listener["listen"],"listen_port":listener["port"]}));
+    }
+    let mut rules = Vec::new();
+    if inbounds.len() > 1 {
+        rules.push(json!({"action":"sniff","inbound":inbounds[1..].iter().map(|i| &i["tag"]).collect::<Vec<_>>()}));
+    }
+    for rule in plan["routing"]["rules"].as_array().ok_or("routing")? {
+        let target = rule.get("balancerTag").unwrap_or(&rule["outboundTag"]);
+        let mut next = if target == "block" {
+            json!({"action":"reject"})
+        } else {
+            json!({"action":"route","outbound":target})
+        };
+        if let Some(domains) = rule["domain"].as_array() {
+            let suffixes = domains
+                .iter()
+                .map(|d| {
+                    d.as_str()
+                        .and_then(|d| d.strip_prefix("domain:"))
+                        .ok_or("unsupported sing-box geosite")
+                })
+                .collect::<Result<Vec<_>>>()?;
+            next["domain_suffix"] = json!(suffixes);
+        } else if let Some(ips) = rule["ip"].as_array() {
+            if ips
+                .iter()
+                .any(|ip| ip.as_str().is_some_and(|s| s.starts_with("geoip:")))
+            {
+                return Err("unsupported sing-box geoip");
+            }
+            next["ip_cidr"] = json!(ips);
+        } else if rule["source"].is_array() {
+            next["source_ip_cidr"] = rule["source"].clone();
+        } else if rule["inboundTag"] == json!(["local"]) {
+            next["inbound"] = rule["inboundTag"].clone();
+        } else if rule["network"] == "tcp,udp" && target == "direct" {
+            continue;
+        } else {
+            return Err("unsupported sing-box routing rule");
+        }
+        rules.push(next);
+    }
+    for pool in plan["routing"]["balancers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        let tags = if pool["tag"] == "auto" {
+            json!(nodes.iter().map(|n| &n["tag"]).collect::<Vec<_>>())
+        } else {
+            pool["selector"].clone()
+        };
+        outbounds.push(json!({"type":"urltest","tag":pool["tag"],"outbounds":tags,
+            "url":engine::PROBE_URL,"interval":engine::probe_interval()}));
+    }
+    outbounds.push(json!({"type":"direct","tag":"direct"}));
+    Ok(json!({"log":{"disabled":true},"inbounds":inbounds,
+        "route":{"rules":rules,"final":"direct"},"outbounds":outbounds}))
 }
 
 pub(crate) fn outbound(node: &V) -> Result<V> {
@@ -166,7 +204,11 @@ pub fn launch(run: bool, nodes: &[V], routes: &Routes, report: &V) -> Result<V> 
     if nodes.len() > 1 && report["favoriteMode"] == "prefer" {
         return Err("sing-box URLTest requires favorite mode all or only");
     }
-    let config = config(nodes, routes)?;
+    let mut active = routes.clone();
+    if !report["selected"].is_null() {
+        active.groups.clear();
+    }
+    let config = config(nodes, &active)?;
     // A feed can exceed pipe capacity. Keep credentials anonymous across exec.
     let fd = unsafe { libc::memfd_create(c"veyra".as_ptr(), libc::MFD_CLOEXEC) };
     if fd < 0 {
@@ -209,5 +251,38 @@ fn reality_keeps_tls_and_rejects_unsupported_options() {
     assert_eq!(tls["utls"]["fingerprint"], "chrome");
     assert_eq!(tls["reality"]["short_id"], "1234");
     nodes[0]["streamSettings"]["realitySettings"]["spiderX"] = json!("/path");
+    assert!(config(&nodes, &routes).is_err());
+}
+
+#[test]
+fn group_pool_excludes_unassigned_nodes() {
+    let ids = ["1".repeat(24), "2".repeat(24), "3".repeat(24)];
+    let nodes = ids
+        .iter()
+        .map(|id| {
+            json!({"tag":format!("node-{id}"),"protocol":"http",
+        "settings":{"address":"127.0.0.1","port":8080}})
+        })
+        .collect::<Vec<_>>();
+    let mut routes: Routes = serde_json::from_value(json!({
+        "lists":[{"name":"video","proxy":["video.example"],"networks":[]}],
+        "groups":[{"name":"media","lists":["video"],"members":&ids[..2],"strategy":"leastPing"}]
+    }))
+    .unwrap();
+    let cfg = config(&nodes, &routes).unwrap();
+    let pools = cfg["outbounds"].as_array().unwrap();
+    let group = pools.iter().find(|p| p["tag"] == "group-0").unwrap();
+    assert_eq!(
+        group["outbounds"],
+        json!([nodes[0]["tag"], nodes[1]["tag"]])
+    );
+    assert!(
+        cfg["route"]["rules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["outbound"] == "group-0" && r["domain_suffix"] == json!(["video.example"]))
+    );
+    routes.groups[0].strategy = "random".into();
     assert!(config(&nodes, &routes).is_err());
 }

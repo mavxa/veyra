@@ -3,6 +3,7 @@ from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess as sp
 import tempfile
 import time
@@ -42,8 +43,9 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
 import socket
 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
     sock.bind(('1.1.1.1',19999))
-    data, remote = sock.recvfrom(32)
-    sock.sendto(data,remote)
+    for _ in range(2):
+        data, remote = sock.recvfrom(32)
+        sock.sendto(data,remote)
 """],
         wan + ["xray", "run", "-config", "server.json"],
         [cli, "run"],
@@ -76,13 +78,57 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
     else:
         raise AssertionError(rows)
     # The optional dialer also sees UDP but must neither break it nor claim a TCP observation.
-    sp.run(peer + ["python3", "-c", """
+    udp_probe = peer + ["python3", "-c", """
 import socket
 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
     s.settimeout(3)
     s.sendto(b'probe', ('192.0.2.1',9999))
     assert s.recv(32) == b'probe'
-"""], check=True)
+"""]
+    sp.run(udp_probe, check=True)
     rows = call("inspect", target="192.0.2.1", device="10.77.0.2")["observed"]
     assert any(e["network"] == "UDP" and e["egress"] is None for e in rows), rows
     print("Proxy TCP tunnel SYN on uplink, UDP unchanged, no tunnel reset OK")
+
+    # Reuse the isolated client and SS server after releasing both TProxy ports.
+    if shutil.which("sing-box"):
+        proc.terminate()
+        proc.wait(timeout=4)
+        os.environ.pop("VEYRA_TRACE")
+        routes = dict(
+            networks=["192.0.2.1/32", "2001:db8::1/128"],
+            block=["blocked.example"], direct=["direct.example"],
+            bypass_devices=["10.77.0.3"], proxy_devices=["10.77.0.4"],
+            lists=[dict(name=name, proxy=[name+".example"], networks=[]) for name in ("video", "empty")],
+            groups=[dict(name=name, members=[member], lists=[name], strategy="leastPing")
+                    for name, member in [("video", node["id"]), ("empty", "0"*24)]],
+        )
+        call("sing-box-routes", routes=routes)
+        for ip in ("10.77.0.3", "10.77.0.4"):
+            sp.check_call(peer + ["ip", "addr", "add", ip+"/24", "dev", "client0"])
+        core = stack.enter_context(sp.Popen([cli, "sing-box-run"]))
+        stack.callback(core.terminate)
+        time.sleep(.5)
+        for target, source, tag, status in [
+            ("other.example", 2, "direct", "200"),
+            ("video.example", 2, "node-"+node["id"], "403"),
+            ("empty.example", 2, "block", "000"),
+            ("video.example", 3, "direct", "200"),
+            ("other.example", 4, "node-"+node["id"], "403"),
+            ("blocked.example", 3, "block", "000"),
+            ("direct.example", 4, "direct", "200"),
+            ("192.0.2.1", 2, "node-"+node["id"], "403"),
+            ("2001:db8::1", 2, "node-"+node["id"], "403"),
+        ]:
+            device = f"10.77.0.{source}" if ":" not in target else "fd77::2"
+            decision = call("inspect", target=target, device=device)["saved"]
+            assert decision["tag"] == tag, decision
+            resolve = ["--resolve", f"{target}:8081:198.51.100.2"] if target.endswith(".example") else []
+            host = f"[{target}]" if ":" in target else target
+            result = sp.run(peer + ["curl", "-qs", "--noproxy", "*", "--interface", device,
+                "--max-time", "3", "-o", "/dev/null", "-w", "%{http_code}",
+                *resolve,
+                f"http://{host}:8081/"], capture_output=True, text=True)
+            assert core.poll() is None and result.stdout == status, (target, device, result.stdout)
+        sp.run(udp_probe, check=True)
+        print("sing-box TProxy and inspector agree on domains, groups, devices, IPv4 and IPv6")

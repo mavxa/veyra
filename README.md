@@ -39,8 +39,9 @@ Run `veyra sing-box-run` for foreground SOCKS and HTTP on `127.0.0.1:11808`. Set
 | Preview checks | Coverage |
 |---|---|
 | sing-box 1.14.13 on Linux | Configs for HTTP, SOCKS5, Shadowsocks, Trojan, VMess, VLESS TLS/REALITY, Hysteria2 without obfuscation, WS, basic gRPC and HTTPUpgrade |
+| Linux netns | Experimental TProxy for IPv4/IPv6, domain and IP lists, device rules and leastPing groups via URLTest. Empty groups block traffic. Unmatched LAN traffic goes direct. |
 | OpenWrt ARM64, 1.14.7-pdk-r31 | Catalog edits, rollback and HTTPS over SOCKS through an HTTP proxy. Requires mixed inbound. |
-| Unsupported | LAN rules, geosite, XHTTP, chains, mux, fragmentation, REALITY spiderX and gRPC authority or multi mode. LAN and LuCI still use Xray. |
+| Unsupported | Reserve groups, group DNS, group fail-open, interface routes, geosite, geoip, XHTTP, chains, mux, fragmentation, REALITY spiderX and gRPC authority or multi mode. The OpenWrt service and LuCI still use Xray. |
 
 ### Coming from Podkop or HydraRoute?
 
