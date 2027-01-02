@@ -39,9 +39,9 @@
 | Проверки CLI | Результат |
 |---|---|
 | sing-box 1.14.13 на Linux | Проверены конфигурации HTTP, SOCKS5, Shadowsocks, Trojan, VMess, VLESS TLS/REALITY, Hysteria2 без обфускации, WS, базового gRPC и HTTPUpgrade |
-| Linux netns | Экспериментальный TProxy для IPv4/IPv6, доменные и IP-списки, правила устройств и группы leastPing через URLTest. Пустая группа блокирует трафик. Остальной LAN-трафик без совпадений идёт напрямую. |
+| Linux netns | Экспериментальный TProxy для IPv4/IPv6, доменные и IP-списки, правила устройств, привязка к интерфейсу и группы leastPing через URLTest. Пустая группа блокирует трафик. Остальной LAN-трафик без совпадений идёт напрямую. |
 | OpenWrt ARM64, 1.14.7-pdk-r31 | Изменение каталога, откат и HTTPS через SOCKS и HTTP-прокси. Нужен вход mixed. |
-| Ограничения | Пока недоступны резервные группы, групповой DNS, прямой выход при отказе группы, привязка к интерфейсу, geosite, geoip, XHTTP, цепочки, mux, фрагментация, REALITY spiderX и gRPC authority или multi. Служба OpenWrt и LuCI работают с Xray. |
+| Ограничения | Пока недоступны резервные группы, групповой DNS, прямой выход при отказе группы, geosite, geoip, XHTTP, цепочки, mux, фрагментация, REALITY spiderX и gRPC authority или multi. Служба OpenWrt и LuCI работают с Xray. |
 
 ### Переход с Podkop или HydraRoute
 

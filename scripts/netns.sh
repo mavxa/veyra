@@ -110,7 +110,17 @@ mount --bind "$VEYRA_RUN/nsswitch" /etc/nsswitch.conf
 mount --bind "$VEYRA_RUN/hosts" /etc/hosts
 echo DNS redirect OK
 VEYRA_TEST_NS=$(readlink /proc/self/ns/net) VEYRA_TEST_CLIENT="$client" python3 scripts/loopback.py
+if command -v sing-box >/dev/null; then
+  echo 'nameserver 10.77.0.1' >"$VEYRA_RUN/resolv"
+  mount --bind "$VEYRA_RUN/resolv" /etc/resolv.conf
+  dnsmasq --no-daemon --conf-file=/dev/null --no-resolv --no-hosts --bind-interfaces \
+    --listen-address=10.77.0.1,fd77::1 --address=/proxy.test/198.51.100.2 \
+    --address=/veyra.test/192.0.2.77 --user=root --group=root &
+  dns=$!
+  sleep .3
+fi
 VEYRA_TEST_NS=$(readlink /proc/self/ns/net) VEYRA_TEST_CLIENT="$client" VEYRA_TEST_WAN="$wan" python3 scripts/tunnel-test.py
+if command -v sing-box >/dev/null; then kill "$dns"; fi
 packages/network block
 for target in '192.0.2.1' '[2001:db8::1]'; do
  if peer curl -q --noproxy '*' -s --max-time 1 "http://$target/";then exit 1;fi

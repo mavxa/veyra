@@ -22,6 +22,7 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     os.chdir(tmp)
     sp.run(wan + ["ip", "link", "set", "lo", "up"], check=True)
     sp.run(wan + ["ip", "addr", "add", "1.1.1.1/32", "dev", "lo"], check=True)
+    lab = os.environ.copy()
     os.environ.update(VEYRA_RUN=tmp+"/run", VEYRA_DIR=tmp+"/db", VEYRA_TRACE="1")
     server = {
         "inbounds": [
@@ -43,7 +44,7 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
 import socket
 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
     sock.bind(('1.1.1.1',19999))
-    for _ in range(2):
+    for _ in range(3):
         data, remote = sock.recvfrom(32)
         sock.sendto(data,remote)
 """],
@@ -80,9 +81,11 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
     # The optional dialer also sees UDP but must neither break it nor claim a TCP observation.
     udp_probe = peer + ["python3", "-c", """
 import socket
-with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+import sys
+v6 = len(sys.argv) > 1
+with socket.socket(socket.AF_INET6 if v6 else socket.AF_INET, socket.SOCK_DGRAM) as s:
     s.settimeout(3)
-    s.sendto(b'probe', ('192.0.2.1',9999))
+    s.sendto(b'probe', ('2001:db8::1' if v6 else '192.0.2.1',9999))
     assert s.recv(32) == b'probe'
 """]
     sp.run(udp_probe, check=True)
@@ -95,6 +98,8 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         proc.terminate()
         proc.wait(timeout=4)
         os.environ.pop("VEYRA_TRACE")
+        os.environ["VEYRA_DIR"] = tmp+"/singbox"
+        node = call("sing-box-add", links="ss://aes-256-gcm:synthetic@proxy.test:19666")["nodes"][0]
         routes = dict(
             networks=["192.0.2.1/32", "2001:db8::1/128"],
             block=["blocked.example"], direct=["direct.example"],
@@ -103,12 +108,26 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             groups=[dict(name=name, members=[member], lists=[name], strategy="leastPing")
                     for name, member in [("video", node["id"]), ("empty", "0"*24)]],
         )
+        routes["lists"].append(dict(name="work", proxy=["work.example"], networks=[], interface="alternate"))
         call("sing-box-routes", routes=routes)
         for ip in ("10.77.0.3", "10.77.0.4"):
             sp.check_call(peer + ["ip", "addr", "add", ip+"/24", "dev", "client0"])
         core = stack.enter_context(sp.Popen([cli, "sing-box-run"]))
         stack.callback(core.terminate)
         time.sleep(.5)
+        sp.check_call(["nft", "delete", "table", "inet", "fw4"])
+        sp.check_call(["nft", "add", "table", "inet", "fw4"])
+        network = cli.parents[3] / "packages/network"
+        sp.check_call([network, "block"], env=lab)
+        assert core.poll() is None
+        blocked = peer + ["curl", "-qs", "--noproxy", "*", "--max-time", "1", "http://198.51.100.2:8081/"]
+        assert sp.run(blocked, capture_output=True).returncode != 0
+        sp.check_call([network, "renew"], env=lab)
+        for resolver in ("192.0.2.1", "2001:db8::1"):
+            for mode in ("+tcp", "+notcp"):
+                answer = sp.check_output(peer + ["dig", "@"+resolver, "veyra.test", "A",
+                    mode, "+time=2", "+tries=1", "+short"])
+                assert answer.strip() == b"192.0.2.77", answer
         for target, source, tag, status in [
             ("other.example", 2, "direct", "200"),
             ("video.example", 2, "node-"+node["id"], "403"),
@@ -130,5 +149,21 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
                 *resolve,
                 f"http://{host}:8081/"], capture_output=True, text=True)
             assert core.poll() is None and result.stdout == status, (target, device, result.stdout)
+        assert call("inspect", target="work.example")["saved"]["tag"] == "iface-alternate"
+        bound = peer + ["curl", "-qs", "--noproxy", "*", "--max-time", "2",
+                        "--resolve", "work.example:8081:198.51.100.2", "http://work.example:8081/bound"]
+        assert sp.check_output(bound).strip() == b"alternate"
+        sp.check_call(["ip", "link", "set", "alternate", "down"])
+        assert sp.run(bound, capture_output=True).returncode != 0
+        sp.check_call(["ip", "link", "set", "alternate", "up"])
+        assert sp.check_output(bound).strip() == b"alternate"
         sp.run(udp_probe, check=True)
-        print("sing-box TProxy and inspector agree on domains, groups, devices, IPv4 and IPv6")
+        sp.run(udp_probe + ["v6"], check=True)
+        sp.check_call([network, "down"], env=lab)
+        assert not Path(lab["VEYRA_RUN"], "owned").exists()
+        assert sp.run(["nft", "list", "table", "inet", "veyra"], capture_output=True).returncode != 0
+        for family in ("-4", "-6"):
+            assert b"22085" not in sp.check_output(["ip", family, "rule", "show"])
+        sp.check_call([network, "up"], env=lab)
+        assert core.poll() is None and sp.check_output(bound).strip() == b"alternate"
+        print("sing-box dual-stack TProxy, DNS, interface recovery and network restart OK")
