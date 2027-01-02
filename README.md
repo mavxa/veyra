@@ -30,6 +30,8 @@ Give the TV a streaming group with a backup server, send work traffic through an
 
 **Engine support** · Veyra 1.0.0 and the OpenWrt service use **Xray-core**. The development CLI can manage a separate **sing-box** catalog. Set `VEYRA_DIR` to a private test directory outside `/etc/veyra`. Use `veyra sing-box-add` with the same JSON as `veyra add`, then `veyra sing-box-check`.
 
+Run `veyra sing-box-list` to see `singBoxError` on each profile, including disabled and unselected entries. A null value means Veyra can translate the profile. Use `veyra sing-box-check` to validate the selected configuration against the installed binary.
+
 With several eligible servers, URLTest probes `https://www.gstatic.com/generate_204` through each proxy every three minutes while active. Set `VEYRA_HEALTH_MINUTES` to 1, 3, 5 or 10 to change the interval. Use favorite mode `all` or `only`. To pin a server, pass `{"id":"…"}` to `veyra sing-box-select`. Pass `{"id":"auto"}` to resume URLTest. If all proxies fail, only explicit direct rules allow direct traffic.
 
 Run `veyra sing-box-run` for foreground SOCKS and HTTP on `127.0.0.1:11808`. Set domain rules with `veyra sing-box-routes` and JSON such as `{"routes":{"block":["ads.example"],"direct":["example.org"]}}`. Blocks take priority over direct routes. Use `veyra sing-box-rollback` to restore the previous catalog.

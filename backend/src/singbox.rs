@@ -64,16 +64,20 @@ fn config(nodes: &[V], routes: &Routes) -> Result<V> {
         "route":{"rules":rules,"final":target},"outbounds":outbounds}))
 }
 
-fn outbound(node: &V) -> Result<V> {
+pub(crate) fn outbound(node: &V) -> Result<V> {
     let stream = &node["streamSettings"];
-    if !node["mux"].is_null()
-        || !stream["sockopt"].is_null()
-        || !stream["finalmask"].is_null()
+    if !node["mux"].is_null() {
+        return Err("unsupported sing-box mux");
+    }
+    if !stream["finalmask"].is_null() {
+        return Err("unsupported sing-box fragmentation, noise or obfuscation");
+    }
+    if !stream["sockopt"].is_null()
         || node["tag"]
             .as_str()
             .is_some_and(|tag| tag.starts_with("hop-"))
     {
-        return Err("unsupported sing-box transport");
+        return Err("unsupported sing-box hop");
     }
     let s = &node["settings"];
     let mut out = json!({"tag":node["tag"],"type":node["protocol"],"server":s["address"],"server_port":s["port"]});
@@ -128,6 +132,7 @@ fn outbound(node: &V) -> Result<V> {
                 }
                 out["transport"] = json!({"type":"grpc","service_name":grpc["serviceName"]});
             }
+            Some("xhttp") => return Err("unsupported sing-box XHTTP transport"),
             _ => return Err("unsupported sing-box transport"),
         }
         let t = match stream["security"].as_str() {

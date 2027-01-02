@@ -644,6 +644,14 @@ impl Catalog {
     }
 
     pub fn build(&self) -> Result<(V, Vec<V>)> {
+        self.build_inner(false)
+    }
+
+    pub fn sing_box_list(&self) -> Result<V> {
+        Ok(self.build_inner(true)?.0)
+    }
+
+    fn build_inner(&self, check_sing_box: bool) -> Result<(V, Vec<V>)> {
         let mut has_favorite = false;
         let mut rows = vec![];
         let mut nodes = BTreeMap::new();
@@ -666,11 +674,12 @@ impl Catalog {
                     row["xhttpMode"] = settings["mode"].clone();
                     row["xmux"] = json!(settings["extra"]["xmux"].is_object());
                 }
-                let eligible = compatible(&row) && !blocked && result.is_ok();
+                let supported = compatible(&row);
+                let eligible = supported && !blocked && result.is_ok();
                 let enabled = eligible && !self.disabled.contains(&id);
                 row["reason"] = if blocked {
                     json!("excluded")
-                } else if compatible(&row) {
+                } else if supported {
                     json!(result.as_ref().err())
                 } else {
                     row["reason"].clone()
@@ -694,7 +703,20 @@ impl Catalog {
                 {
                     wanted.insert(id.clone());
                 }
-                if enabled {
+                if check_sing_box {
+                    // Inspect even disabled and unselected profiles, without changing eligibility.
+                    row["singBoxError"] = if supported {
+                        let validation = result.and_then(|mut out| {
+                            if let Some(options) = self.transport.get(&id) {
+                                crate::transport::apply(&mut out, options)?;
+                            }
+                            crate::singbox::outbound(&out)
+                        });
+                        json!(validation.err())
+                    } else {
+                        row["reason"].clone()
+                    };
+                } else if enabled {
                     nodes.insert(id, result?);
                 }
                 rows.push(row);
@@ -715,7 +737,11 @@ impl Catalog {
         }
         Ok((
             json!({"missingTransport":missing,"routeVersion":self.route_version(),"remoteLists":self.remote_lists.iter().map(|(name,l)|json!({"name":name,"hours":l.hours,"updated":l.updated})).collect::<Vec<_>>(),"favorites":self.favorites,"favoriteMode":self.favorite_mode,"routes":self.routes,"sources":sources,"nodes":rows,"selected":self.selected,"outbounds":wanted.len()}),
-            crate::transport::assemble(nodes, &wanted, &self.transport)?,
+            if check_sing_box {
+                vec![]
+            } else {
+                crate::transport::assemble(nodes, &wanted, &self.transport)?
+            },
         ))
     }
 }

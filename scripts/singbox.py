@@ -110,6 +110,26 @@ with tempfile.TemporaryDirectory() as tmp, socket.socket() as upstream:
     os.environ["PATH"] = old_path
     assert request("check")["outbounds"] == 51
 
+with tempfile.TemporaryDirectory() as tmp:
+    os.environ.update(VEYRA_DIR=tmp, VEYRA_RUN=tmp + "/run")
+    report = request("add", links="trojan://test-password@localhost:443\n"
+                     "trojan://test-password@localhost:444?type=xhttp\n"
+                     "trojan://test-password@localhost:445")
+    pinned, xhttp, mux = [row["id"] for row in report["nodes"]]
+    request("select", id=pinned)
+    request("transport", id=mux, options={"mux": 2})
+    request("toggle", id=xhttp, enabled=False)
+    catalog = pathlib.Path(tmp) / "catalog.json"
+    before = catalog.read_bytes()
+    rows = request("sing-box-list")["nodes"]
+    errors = {row["id"]: row["singBoxError"] for row in rows}
+    assert errors[pinned] is None
+    assert "XHTTP" in errors[xhttp] and "mux" in errors[mux]
+    assert request("sing-box-check")["ok"]
+    assert request("sing-box-select", False, id=mux)["error"] == errors[mux]
+    assert catalog.read_bytes() == before
+    assert "singBoxError" not in request("list")["nodes"][0]
+
 uid = "00000000-0000-4000-8000-000000000001"
 vmess = {"v": "2", "add": "example.org", "port": "443", "id": uid, "net": "tcp", "tls": "tls"}
 for link in [

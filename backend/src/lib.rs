@@ -6,5 +6,6 @@ type Result<T> = std::result::Result<T, &'static str>;
 pub mod catalog;
 pub mod engine;
 pub mod inspect;
+pub mod singbox;
 mod transport;
 mod xhttp;
