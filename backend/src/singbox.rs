@@ -1,5 +1,7 @@
 use crate::{Result, V, engine::Routes, json};
-use std::io::Write;
+use std::fs::File;
+use std::io::Seek;
+use std::os::fd::FromRawFd;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 
@@ -8,19 +10,28 @@ fn config(nodes: &[V], routes: &V) -> Result<V> {
     if routes != &json!(Routes::default()) {
         return Err("sing-box preview requires an empty routing policy");
     }
-    let [node] = nodes else {
-        return Err("sing-box preview requires one server without hops");
-    };
+    if nodes.is_empty() {
+        return Err("no eligible servers");
+    }
+    let outbounds = nodes.iter().map(outbound).collect::<Result<Vec<_>>>()?;
+    Ok(json!({"log":{"disabled":true},
+        "inbounds":[{"type":"mixed","listen":"127.0.0.1","listen_port":11808}],
+        "route":{"final":outbounds[0]["tag"]},"outbounds":outbounds}))
+}
+
+fn outbound(node: &V) -> Result<V> {
     let stream = &node["streamSettings"];
     if !node["mux"].is_null()
         || !stream["sockopt"].is_null()
         || !stream["finalmask"].is_null()
-        || (!stream.is_null() && stream["network"] != "tcp")
+        || node["tag"]
+            .as_str()
+            .is_some_and(|tag| tag.starts_with("hop-"))
     {
         return Err("unsupported sing-box transport");
     }
     let s = &node["settings"];
-    let mut out = json!({"tag":"proxy","type":node["protocol"],"server":s["address"],"server_port":s["port"]});
+    let mut out = json!({"tag":node["tag"],"type":node["protocol"],"server":s["address"],"server_port":s["port"]});
     match node["protocol"].as_str() {
         Some("http" | "socks") => {
             if !s["user"].is_null() {
@@ -35,6 +46,10 @@ fn config(nodes: &[V], routes: &V) -> Result<V> {
             };
             out["password"] = s["password"].clone();
         }
+        Some("hysteria") => {
+            out["type"] = json!("hysteria2");
+            out["password"] = stream["hysteriaSettings"]["auth"].clone();
+        }
         Some("trojan") => out["password"] = s["password"].clone(),
         Some("vless") => {
             out["uuid"] = s["id"].clone();
@@ -47,6 +62,29 @@ fn config(nodes: &[V], routes: &V) -> Result<V> {
         _ => return Err("unsupported sing-box protocol"),
     }
     if !stream.is_null() {
+        match stream["network"].as_str() {
+            Some("tcp" | "hysteria") => {}
+            Some("ws") => {
+                let ws = &stream["wsSettings"];
+                out["transport"] = json!({"type":"ws","path":ws["path"]});
+                if ws["host"] != "" {
+                    out["transport"]["headers"] = json!({"Host":ws["host"]});
+                }
+            }
+            Some("httpupgrade") => {
+                let http = &stream["httpupgradeSettings"];
+                out["transport"] =
+                    json!({"type":"httpupgrade","path":http["path"],"host":http["host"]});
+            }
+            Some("grpc") => {
+                let grpc = &stream["grpcSettings"];
+                if grpc["multiMode"] == true || grpc["authority"] != "" {
+                    return Err("unsupported sing-box gRPC options");
+                }
+                out["transport"] = json!({"type":"grpc","service_name":grpc["serviceName"]});
+            }
+            _ => return Err("unsupported sing-box transport"),
+        }
         let t = match stream["security"].as_str() {
             Some("tls") => &stream["tlsSettings"],
             Some("reality") => &stream["realitySettings"],
@@ -71,21 +109,24 @@ fn config(nodes: &[V], routes: &V) -> Result<V> {
             out["tls"] = tls;
         }
     }
-    Ok(json!({"log":{"disabled":true},
-        "inbounds":[{"type":"socks","listen":"127.0.0.1","listen_port":11808}],
-        "outbounds":[out],"route":{"final":"proxy"}}))
+    Ok(out)
 }
 
 pub fn launch(run: bool, nodes: &[V], routes: &V) -> Result<V> {
-    let bytes = serde_json::to_vec(&config(nodes, routes)?).map_err(|_| "config")?;
-    // Stay within Linux PIPE_BUF when writing before exec. No secrets on disk or argv.
-    if bytes.len() > libc::PIPE_BUF {
-        return Err("sing-box preview config too large");
+    let config = config(nodes, routes)?;
+    if run && nodes.len() != 1 {
+        return Err("pin one server before sing-box-run");
     }
-    let command = |action: &str| -> Result<Command> {
-        let (reader, mut writer) = std::io::pipe().map_err(|_| "pipe")?;
-        writer.write_all(&bytes).map_err(|_| "pipe")?;
-        drop(writer);
+    // A feed can exceed pipe capacity. Keep credentials anonymous across exec.
+    let fd = unsafe { libc::memfd_create(c"veyra".as_ptr(), libc::MFD_CLOEXEC) };
+    if fd < 0 {
+        return Err("sing-box memfd unavailable");
+    }
+    let mut input = unsafe { File::from_raw_fd(fd) };
+    serde_json::to_writer(&input, &config).map_err(|_| "config")?;
+    let mut command = |action: &str| -> Result<Command> {
+        input.rewind().map_err(|_| "config")?;
+        let reader = input.try_clone().map_err(|_| "config")?;
         let mut cmd = Command::new("sing-box");
         cmd.args([action, "-c", "stdin"])
             .stdin(reader)

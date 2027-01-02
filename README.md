@@ -28,7 +28,13 @@ Give the TV a streaming group with a backup server, send work traffic through an
 - **See why a site took a route.** Preview the winning rule for a hostname and client IP. Compare it with the running rules and inspect the decision Xray actually made.
 - **Manage several subscriptions together.** Combine feeds and manual links, then filter by country or name. With [scheduled pool updates](docs/reference.md#guarded-live-updates) enabled, Veyra checks new servers before switching. Compatible updates let existing connections finish on the old servers. A full restart interrupts them.
 
-**Engine support** · Veyra 1.0.0 and the OpenWrt service use **Xray-core**. The development build includes a **sing-box** CLI preview (tested with 1.14.13). With `sing-box` in PATH, use `veyra sing-box-check`, then `veyra sing-box-run` for foreground SOCKS on `127.0.0.1:11808`. Use a separate `VEYRA_DIR` with one enabled or pinned TCP server and no routing rules, hops or mux. Catalog edits still require Xray. LAN, LuCI and automatic selection remain Xray-only.
+**Engine support** · Veyra 1.0.0 and the OpenWrt service use **Xray-core**. The development CLI can manage a separate **sing-box** catalog. Set `VEYRA_DIR` to a private test directory outside `/etc/veyra`. Use `veyra sing-box-add` with the same JSON as `veyra add`, then `veyra sing-box-check`. For multiple servers, pin one with `veyra sing-box-select` and `{"id":"…"}` on stdin. Run `veyra sing-box-run` for foreground SOCKS and HTTP on `127.0.0.1:11808`. Use `veyra sing-box-rollback` to restore the previous catalog.
+
+| Preview checks | Coverage |
+|---|---|
+| sing-box 1.14.13 on Linux | Configs for HTTP, SOCKS5, Shadowsocks, Trojan, VMess, VLESS TLS/REALITY, Hysteria2 without obfuscation, WS, basic gRPC and HTTPUpgrade |
+| OpenWrt ARM64, 1.14.7-pdk-r31 | Catalog edits, rollback and HTTPS over SOCKS through an HTTP proxy. Requires mixed inbound. |
+| Unsupported | Routing policies, XHTTP, chains, mux, fragmentation, REALITY spiderX and gRPC authority or multi mode. LAN, LuCI and auto selection still use Xray. |
 
 ### Coming from Podkop or HydraRoute?
 

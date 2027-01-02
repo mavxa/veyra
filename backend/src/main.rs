@@ -60,6 +60,22 @@ fn save(dir: &Path, name: &str, data: &[u8]) -> Result<()> {
         .and_then(|_| fs::rename(temp, dir.join(name)))
         .map_err(|_| "commit")
 }
+fn commit_catalog(
+    dir: &Path,
+    lock: &File,
+    catalog: &Catalog,
+    original: Option<&[u8]>,
+) -> Result<Vec<u8>> {
+    let bytes = serde_json::to_vec(catalog).map_err(|_| "encode")?;
+    if original != Some(bytes.as_slice()) {
+        if let Some(old) = original {
+            save(dir, "previous.json", old)?;
+        }
+        save(dir, "catalog.json", &bytes)?;
+        lock.sync_all().map_err(|_| "sync")?;
+    }
+    Ok(bytes)
+}
 fn xray() -> Command {
     let mut command = Command::new("xray");
     if env::var_os("XRAY_LOCATION_ASSET").is_none() {
@@ -581,6 +597,23 @@ fn execute_inner(action: &str, r: &V, batch: Option<&mut pool::Batch>) -> Result
         Some(data) => decode(data)?,
         None => Catalog::default(),
     };
+    let sing_box = action.starts_with("sing-box-");
+    let action = match action.strip_prefix("sing-box-") {
+        Some(
+            op @ ("add" | "select" | "toggle" | "import" | "subscribe" | "refresh" | "unsubscribe"
+            | "policy" | "favorites" | "transport" | "rollback" | "routes"),
+        ) if env::var_os("VEYRA_DIR").is_some()
+            && dir
+                .canonicalize()
+                .is_ok_and(|p| !p.starts_with("/etc/veyra"))
+            && r["live"] != true
+            && r["scheduled"] != true =>
+        {
+            op
+        }
+        Some("run" | "check") | None => action,
+        _ => return Err("unsupported sing-box action or missing separate VEYRA_DIR"),
+    };
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|_| "time")?
@@ -714,6 +747,13 @@ fn execute_inner(action: &str, r: &V, batch: Option<&mut pool::Batch>) -> Result
         }
     }
     let (mut report, nodes) = catalog.build()?;
+    if sing_box {
+        singbox::launch(false, &nodes, &report["routes"])?;
+        if r["preview"] != true {
+            commit_catalog(&dir, &lock, &catalog, original.as_deref())?;
+        }
+        return Ok(report);
+    }
     let mut runtime_routes = catalog.routes.clone();
     if !report["selected"].is_null() {
         runtime_routes.groups.clear();
@@ -794,14 +834,7 @@ fn execute_inner(action: &str, r: &V, batch: Option<&mut pool::Batch>) -> Result
     }
     check(&config)?;
     if r["preview"] != true {
-        let bytes = serde_json::to_vec(&catalog).map_err(|_| "encode")?;
-        if original.as_ref() != Some(&bytes) {
-            if let Some(old) = &original {
-                save(&dir, "previous.json", old)?
-            }
-            save(&dir, "catalog.json", &bytes)?;
-            lock.sync_all().map_err(|_| "sync")?;
-        }
+        let bytes = commit_catalog(&dir, &lock, &catalog, original.as_deref())?;
         if let Some(batch) = batch {
             batch.record(original.as_deref(), &bytes);
         }
@@ -936,6 +969,7 @@ fn main() {
     } else if matches!(
         action.as_str(),
         "sing-box-check"
+            | "sing-box-rollback"
             | "sing-box-run"
             | "dump"
             | "recover"
