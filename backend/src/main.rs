@@ -9,6 +9,7 @@ mod limits;
 mod metrics;
 mod pages;
 mod pool;
+mod singbox;
 mod trace;
 mod usage;
 mod watchlist;
@@ -594,6 +595,11 @@ fn execute_inner(action: &str, r: &V, batch: Option<&mut pool::Batch>) -> Result
             }
             return Ok(pool);
         }
+        "sing-box-check" | "sing-box-run" => {
+            let (report, nodes) = catalog.build()?;
+            drop(lock);
+            return singbox::launch(action == "sing-box-run", &nodes, &report["routes"]);
+        }
         "list" => return Ok(catalog.build()?.0),
         "due" => {
             let names = catalog.due(now);
@@ -929,7 +935,17 @@ fn main() {
         })
     } else if matches!(
         action.as_str(),
-        "dump" | "recover" | "usage" | "probe-pool" | "run" | "list" | "due" | "check" | "rollback"
+        "sing-box-check"
+            | "sing-box-run"
+            | "dump"
+            | "recover"
+            | "usage"
+            | "probe-pool"
+            | "run"
+            | "list"
+            | "due"
+            | "check"
+            | "rollback"
     ) {
         execute(&action, &V::Null)
     } else {

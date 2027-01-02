@@ -28,7 +28,7 @@ Give the TV a streaming group with a backup server, send work traffic through an
 - **See why a site took a route.** Preview the winning rule for a hostname and client IP. Compare it with the running rules and inspect the decision Xray actually made.
 - **Manage several subscriptions together.** Combine feeds and manual links, then filter by country or name. With [scheduled pool updates](docs/reference.md#guarded-live-updates) enabled, Veyra checks new servers before switching. Compatible updates let existing connections finish on the old servers. A full restart interrupts them.
 
-**Engine support** · Veyra runs on **Xray-core** today. **sing-box** is planned as a second engine. There is no release date yet.
+**Engine support** · Veyra 1.0.0 and the OpenWrt service use **Xray-core**. The development build includes a **sing-box** CLI preview (tested with 1.14.13). With `sing-box` in PATH, use `veyra sing-box-check`, then `veyra sing-box-run` for foreground SOCKS on `127.0.0.1:11808`. Use a separate `VEYRA_DIR` with one enabled or pinned TCP server and no routing rules, hops or mux. Catalog edits still require Xray. LAN, LuCI and automatic selection remain Xray-only.
 
 ### Coming from Podkop or HydraRoute?
 
