@@ -97,7 +97,7 @@ with tempfile.TemporaryDirectory() as tmp, socket.socket() as upstream:
     request("sing-box-toggle", id=node["id"], enabled=False)
     assert request("sing-box-select", id=first)["selected"] == first
     assert request("sing-box-rollback")["outbounds"] == 50
-    assert "routing" in request("sing-box-routes", False, routes={"proxy": ["example.org"]})["error"]
+    assert "geosite" in request("sing-box-routes", False, routes={"proxy": ["geosite:test"]})["error"]
     stub = pathlib.Path(tmp, "curl")
     stub.write_text("#!/bin/sh\n/bin/cat >/dev/null\nprintf 'trojan://test-password@example.org:443#First\\n200:\\n'\n")
     stub.chmod(0o700)
@@ -190,7 +190,8 @@ config = json.load(sys.stdin)
 pool, = [o for o in config["outbounds"] if o["type"] == "urltest"]
 assert pool["interval"] == "5m" and pool["url"] == "https://www.gstatic.com/generate_204"
 assert set(pool["outbounds"]) == {o["tag"] for o in config["outbounds"] if o["type"] == "http"}
-assert config["route"]["final"] == pool["tag"]
+assert config["route"]["final"] == "direct"
+assert any(r.get("inbound") == ["local"] and r["outbound"] == pool["tag"] for r in config["route"]["rules"])
 pool.update(url="http://probe.invalid/", interval="1s")
 fd = os.memfd_create("test")
 os.write(fd, json.dumps(config).encode())
