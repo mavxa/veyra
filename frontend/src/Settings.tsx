@@ -72,6 +72,7 @@ const presets = [
   { title: t("Экономный", "Economy"), values: { parallel: 1, list_limit: 64, rule_limit: 20000, detect_limit: 250, event_limit: 50, probe_history: 5 } },
   { title: t("Сбалансированный", "Balanced"), values: { parallel: 5, list_limit: 128, rule_limit: 50000, detect_limit: 1000, event_limit: 250, probe_history: 8 } },
   { title: t("Производительный", "Performance"), values: { parallel: 3, list_limit: 256, rule_limit: 100000, detect_limit: 500, event_limit: 50, probe_history: 5 } },
+  { title: t("Полный", "Full"), values: { parallel: 10, list_limit: 256, rule_limit: 100000, detect_limit: 2000, event_limit: 500, probe_history: 12 } },
 ];
 
 export function Settings({
@@ -101,7 +102,7 @@ export function Settings({
   const { total, available, storage } = options;
   const recommended = total == null || available == null || storage == null ? -1
     : total < 224 || available < 64 || storage < 16 ? 0
-    : total >= 448 && available >= 128 && storage >= 64 ? 2 : 1;
+    : total >= 448 && available >= 128 && storage >= 64 ? (available >= 192 ? 3 : 2) : 1;
   const active = presets.findIndex(({ values }) =>
     Object.entries(values).every(([key, value]) => options[key as keyof Options] === value));
   return (
@@ -475,8 +476,8 @@ export function Settings({
         </select>
       </label>
       <span>
-        {t("Профиль меняет лимиты ниже и число параллельных проверок. В производительном режиме хранится только 5 замеров на сервер и 50 событий.",
-          "Presets adjust the limits below and parallel checks. Performance keeps only 5 samples per server and 50 events.")}{" "}
+        {t("Полный профиль даёт 10 параллельных проверок, 12 замеров на сервер и 500 событий. В производительном режиме хранится только 5 замеров на сервер и 50 событий.",
+          "Full allows 10 parallel checks, 12 samples per server and 500 events. Performance keeps only 5 samples per server and 50 events.")}{" "}
         {t(
           "При остатке менее 32 МиБ рост списков и Auto Detect приостанавливается. Снижение лимитов сохраняет существующие правила. История сокращается при следующей записи.",
           "Below 32 MiB, new rules and detections are paused. Lower limits keep existing rules. History shrinks on the next write.",

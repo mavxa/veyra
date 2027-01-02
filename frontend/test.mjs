@@ -97,8 +97,8 @@ try {
         window.veyraSettings = async () => ({
           iface: "br-lan",
           devices: ["wg0", "wan"],
-          total: 480, available: innerWidth === 390 ? 50 : 170,
-          storage: innerWidth === 320 ? 8 : innerWidth === 768 ? 32 : 80,
+          total: innerWidth === 1440 ? 485 : 480, available: innerWidth === 1440 ? 220 : innerWidth === 390 ? 50 : 170,
+          storage: innerWidth === 320 ? 8 : innerWidth === 768 ? 32 : innerWidth === 1440 ? 94 : 80,
           parallel: 0,
           stable: true,
           ip: "192.168.2.1",
@@ -758,8 +758,11 @@ try {
       }
       const resource = page.getByLabel("Resource profile");
       assert.equal(await resource.inputValue(), "-1");
-      const suggested = width <= 390 ? "Economy" : width === 768 ? "Balanced" : "Performance";
+      const suggested = width <= 390 ? "Economy" : width === 768 ? "Balanced" : width === 1440 ? "Full" : "Performance";
       assert((await resource.textContent()).includes(suggested + " · suggested"));
+      await resource.selectOption("3");
+      assert.equal(await page.getByLabel("Parallel checks").inputValue(), "10");
+      assert.equal(await page.getByLabel("Samples per server").inputValue(), "12");
       await resource.selectOption("2");
       assert.equal(await page.getByLabel("Parallel checks").inputValue(), "3");
       assert.equal(await page.getByLabel("Samples per server").inputValue(), "5");
