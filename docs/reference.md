@@ -308,8 +308,9 @@ Resource presets change the draft until you save. You can edit any value indepen
 | Economy | 1 | 64 | 20000 | 250 | 50 | 5 |
 | Balanced | 5 | 128 | 50000 | 1000 | 250 | 8 |
 | Performance | 3 | 256 | 100000 | 500 | 50 | 5 |
+| Full | 10 | 256 | 100000 | 2000 | 500 | 12 |
 
-The initial recommendation is a heuristic. Economy is suggested below 224 MiB total RAM, 64 MiB available RAM or 16 MiB free on the catalog filesystem. Performance requires at least 448 MiB total, 128 MiB available and 64 MiB free, respectively. Other measured configurations get Balanced. These thresholds do not guarantee throughput or cap the proxy engine's memory. Performance prioritizes short histories while allowing large rule sets.
+The initial recommendation is a heuristic. Economy is suggested below 224 MiB total RAM, 64 MiB available RAM or 16 MiB free on the catalog filesystem. Performance requires at least 448 MiB total, 128 MiB available and 64 MiB free, respectively. With the same total RAM and storage requirements, Full takes precedence at 192 MiB available RAM or more. Recommendations never override saved settings. Other measured configurations get Balanced. These thresholds do not guarantee throughput or cap the proxy engine's memory. Performance prioritizes short histories while allowing large rule sets.
 
 ### Group failover history
 
