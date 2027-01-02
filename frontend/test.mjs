@@ -97,6 +97,8 @@ try {
         window.veyraSettings = async () => ({
           iface: "br-lan",
           devices: ["wg0", "wan"],
+          total: 480, available: innerWidth === 390 ? 50 : 170,
+          storage: innerWidth === 320 ? 8 : innerWidth === 768 ? 32 : 80,
           parallel: 0,
           stable: true,
           ip: "192.168.2.1",
@@ -754,6 +756,15 @@ try {
         assert(gap <= 1, section + " should fill the available width at " + width);
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       }
+      const resource = page.getByLabel("Resource profile");
+      assert.equal(await resource.inputValue(), "-1");
+      const suggested = width <= 390 ? "Economy" : width === 768 ? "Balanced" : "Performance";
+      assert((await resource.textContent()).includes(suggested + " · suggested"));
+      await resource.selectOption("2");
+      assert.equal(await page.getByLabel("Parallel checks").inputValue(), "3");
+      assert.equal(await page.getByLabel("Samples per server").inputValue(), "5");
+      await page.getByLabel("Samples per server").fill("7");
+      assert.equal(await resource.inputValue(), "-1");
       const outage = page.getByRole("switch", {name: /Block intercepted traffic/});
       await page.getByRole("switch", {name: /Apply scheduled pool updates/}).waitFor();
       assert.equal(await outage.isChecked(), false);

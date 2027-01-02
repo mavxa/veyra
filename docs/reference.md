@@ -301,6 +301,16 @@ On the same router there were 36 consecutive nonempty hourly traffic buckets acr
 
 Settings → Router limits controls list count (1–256), total manual and list entries (1–100000, including disabled lists), Auto Detect domains (1–2000), Auto Detect events (1–500), and probe history (5–12 samples per node). Defaults are the maximum values. The limits apply to this router. Existing oversized catalogs can still be read, reduced or restored. New or refreshed lists cannot increase a count past the selected cap. Below 32 MiB MemAvailable the backend pauses growth and new detections. This threshold is an admission check and cannot guarantee enough memory for every configuration. History limits apply on subsequent writes.
 
+Resource presets change the draft until you save. You can edit any value independently. The profile is inferred from the six saved values and does not affect the scoring profile, routes or enabled services.
+
+| Profile | Parallel checks | Lists | Entries | Detected domains | Events | Samples per server |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Economy | 1 | 64 | 20000 | 250 | 50 | 5 |
+| Balanced | 5 | 128 | 50000 | 1000 | 250 | 8 |
+| Performance | 3 | 256 | 100000 | 500 | 50 | 5 |
+
+The initial recommendation is a heuristic. Economy is suggested below 224 MiB total RAM, 64 MiB available RAM or 16 MiB free on the catalog filesystem. Performance requires at least 448 MiB total, 128 MiB available and 64 MiB free, respectively. Other measured configurations get Balanced. These thresholds do not guarantee throughput or cap the proxy engine's memory. Performance prioritizes short histories while allowing large rule sets.
+
 ### Group failover history
 
 Diagnostics shows the last 64 observed changes in named leastPing and leastLoad groups. Xray checks candidates independently. The monitor polls the loopback API every 30 seconds, retains group names and candidate IDs in RAM and distinguishes primary, reserve, block and direct outcomes. It does not record flow destinations. Missing API data is not treated as an outage. Fast changes between polls may be missed. Random and roundRobin do not expose reliable selected candidates through this API and are omitted.

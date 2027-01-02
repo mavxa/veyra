@@ -27,6 +27,8 @@ type Options = {
   event_limit?: number;
   probe_history?: number;
   available?: number;
+  total?: number;
+  storage?: number;
   auto_lists?: boolean;
   probe_new?: boolean;
   auto_pool?: boolean;
@@ -66,6 +68,12 @@ declare global {
     veyraConfigure?: (payload: string) => Promise<Options>;
   }
 }
+const presets = [
+  { title: t("Экономный", "Economy"), values: { parallel: 1, list_limit: 64, rule_limit: 20000, detect_limit: 250, event_limit: 50, probe_history: 5 } },
+  { title: t("Сбалансированный", "Balanced"), values: { parallel: 5, list_limit: 128, rule_limit: 50000, detect_limit: 1000, event_limit: 250, probe_history: 8 } },
+  { title: t("Производительный", "Performance"), values: { parallel: 3, list_limit: 256, rule_limit: 100000, detect_limit: 500, event_limit: 50, probe_history: 5 } },
+];
+
 export function Settings({
   dnsOnly,
   mode,
@@ -90,6 +98,12 @@ export function Settings({
     return (
       <p>{message || t("Загрузка настроек…", "Loading settings\u2026")}</p>
     );
+  const { total, available, storage } = options;
+  const recommended = total == null || available == null || storage == null ? -1
+    : total < 224 || available < 64 || storage < 16 ? 0
+    : total >= 448 && available >= 128 && storage >= 64 ? 2 : 1;
+  const active = presets.findIndex(({ values }) =>
+    Object.entries(values).every(([key, value]) => options[key as keyof Options] === value));
   return (
     <form
       className="settings"
@@ -103,6 +117,8 @@ export function Settings({
               clients: undefined,
               devices: undefined,
               available: undefined,
+              total: undefined,
+              storage: undefined,
             }),
           );
           if (response.error) throw Error();
@@ -446,7 +462,21 @@ export function Settings({
       </span>
       <h2>{t("Лимиты роутера", "Router limits")}</h2>
       <span>
-        {t("Доступно памяти", "Available RAM")} · {options.available ?? "—"} MiB.{" "}
+        {t("Свободно ОЗУ", "Available RAM")} · {available ?? "—"} / {total ?? "—"} MiB.
+        {" "}{t("Свободно на разделе каталога", "Free on catalog filesystem")} · {storage ?? "—"} MiB.
+      </span>
+      <label>
+        {t("Профиль ресурсов", "Resource profile")}
+        <select disabled={saving} value={active} onChange={(e) => set({ ...options, ...presets[Number(e.target.value)].values })}>
+          <option value={-1} disabled>{t("Свои лимиты", "Custom limits")}</option>
+          {presets.map(({ title }, i) => <option key={i} value={i}>
+            {title}{recommended === i ? t(" · рекомендуем", " · suggested") : ""}
+          </option>)}
+        </select>
+      </label>
+      <span>
+        {t("Профиль меняет лимиты ниже и число параллельных проверок. В производительном режиме хранится только 5 замеров на сервер и 50 событий.",
+          "Presets adjust the limits below and parallel checks. Performance keeps only 5 samples per server and 50 events.")}{" "}
         {t(
           "При остатке менее 32 МиБ рост списков и Auto Detect приостанавливается. Снижение лимитов сохраняет существующие правила. История сокращается при следующей записи.",
           "Below 32 MiB, new rules and detections are paused. Lower limits keep existing rules. History shrinks on the next write.",
