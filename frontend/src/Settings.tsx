@@ -1,4 +1,4 @@
-import { t } from "./lang";
+import { changeLanguage, language, t } from "./lang";
 import { useEffect, useState } from "react";
 export type Client = {
   bytes?: number;
@@ -461,6 +461,16 @@ export function Settings({
           "Xray checks groups for failover. Favorites are also checked when pinned. Timeout and hold apply to stable selection in the default pool. The same candidate must improve the score by the chosen percentage and at least 5 ms twice in a row. Two consecutive failures bypass the wait.",
         )}
       </span>
+      <h2>{t("Интерфейс", "Interface")}</h2>
+      <label>
+        {t("Язык Veyra", "Veyra language")}
+        <select value={language} disabled={saving} onChange={(e) => changeLanguage(e.target.value)}>
+          <option value="auto">{t("Как в LuCI", "Follow LuCI")}</option>
+          <option value="ru">Русский</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+      <span>{t("Только в этом браузере.", "Only in this browser.")}</span>
       <h2>{t("Лимиты роутера", "Router limits")}</h2>
       <span>
         {t("Свободно ОЗУ", "Available RAM")} · {available ?? "—"} / {total ?? "—"} MiB.
