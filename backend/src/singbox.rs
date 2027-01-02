@@ -1,4 +1,8 @@
-use crate::{Result, V, engine::Routes, json};
+use crate::{
+    Result, V,
+    engine::{self, Routes},
+    json,
+};
 use std::fs::File;
 use std::io::Seek;
 use std::os::fd::FromRawFd;
@@ -44,12 +48,20 @@ fn config(nodes: &[V], routes: &Routes) -> Result<V> {
         return Err("no eligible servers");
     }
     let mut outbounds = nodes.iter().map(outbound).collect::<Result<Vec<_>>>()?;
+    let target = if nodes.len() == 1 {
+        outbounds[0]["tag"].clone()
+    } else {
+        let tags: Vec<_> = outbounds.iter().map(|out| out["tag"].clone()).collect();
+        outbounds.push(json!({"type":"urltest","tag":"auto","outbounds":tags,
+            "url":engine::PROBE_URL,"interval":engine::probe_interval()}));
+        json!("auto")
+    };
     if !routes.direct.is_empty() {
         outbounds.push(json!({"type":"direct","tag":"direct"}));
     }
     Ok(json!({"log":{"disabled":true},
         "inbounds":[{"type":"mixed","listen":"127.0.0.1","listen_port":11808}],
-        "route":{"rules":rules,"final":outbounds[0]["tag"]},"outbounds":outbounds}))
+        "route":{"rules":rules,"final":target},"outbounds":outbounds}))
 }
 
 fn outbound(node: &V) -> Result<V> {
@@ -145,11 +157,11 @@ fn outbound(node: &V) -> Result<V> {
     Ok(out)
 }
 
-pub fn launch(run: bool, nodes: &[V], routes: &Routes) -> Result<V> {
-    let config = config(nodes, routes)?;
-    if run && nodes.len() != 1 {
-        return Err("pin one server before sing-box-run");
+pub fn launch(run: bool, nodes: &[V], routes: &Routes, report: &V) -> Result<V> {
+    if nodes.len() > 1 && report["favoriteMode"] == "prefer" {
+        return Err("sing-box URLTest requires favorite mode all or only");
     }
+    let config = config(nodes, routes)?;
     // A feed can exceed pipe capacity. Keep credentials anonymous across exec.
     let fd = unsafe { libc::memfd_create(c"veyra".as_ptr(), libc::MFD_CLOEXEC) };
     if fd < 0 {

@@ -1,5 +1,5 @@
 """Synthetic smoke test with xray and sing-box in PATH, after cargo build."""
-import base64, json, os, pathlib, select, shutil, socket, subprocess, tempfile, time
+import base64, http.server, json, os, pathlib, select, shutil, socket, subprocess, sys, tempfile, threading, time
 
 cli = pathlib.Path(__file__).resolve().parents[1] / "backend/target/debug/veyra"
 
@@ -92,7 +92,7 @@ with tempfile.TemporaryDirectory() as tmp, socket.socket() as upstream:
     report = request("sing-box-import", name="test", body=body)
     assert report["outbounds"] == 51
     assert request("sing-box-check")["ok"]
-    assert "one server" in request("sing-box-run", False)["error"]
+    assert "favorite mode" in request("sing-box-favorites", False, ids=[first], mode="prefer")["error"]
     node = next(n for n in report["nodes"] if n["transport"] == "ws")
     request("sing-box-toggle", id=node["id"], enabled=False)
     assert request("sing-box-select", id=first)["selected"] == first
@@ -127,3 +127,82 @@ for link in [
         os.environ.update(VEYRA_DIR=tmp, VEYRA_RUN=tmp + "/run")
         request("sing-box-add", links=link)
         assert request("sing-box-check")["ok"]
+
+# Exercise URLTest against two local HTTP CONNECT proxies. Only the test process
+# substitutes an HTTP probe and a short interval, keeping production defaults intact.
+class Proxy(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        self.send_response_only(200)
+        self.end_headers()
+        self.wfile.write(self.server.label)
+
+    def do_CONNECT(self):
+        if not self.server.online:
+            self.send_error(503)
+            return
+        self.send_response_only(200)
+        self.end_headers()
+        self.connection.settimeout(3)
+        if self.rfile.readline():
+            self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\n" + self.server.label)
+
+
+def proxy(label):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+    server.label = label
+    server.online = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+with tempfile.TemporaryDirectory() as tmp, proxy(b"A") as a, proxy(b"B") as b, proxy(b"D") as direct:
+    os.environ.update(VEYRA_DIR=tmp, VEYRA_RUN=tmp + "/run", VEYRA_HEALTH_MINUTES="5")
+    links = "\n".join(f"http://127.0.0.1:{p.server_port}" for p in (a, b))
+    request("sing-box-add", links=links)
+    request("sing-box-routes", routes={"direct": ["localhost"]})
+    wrapper = pathlib.Path(tmp, "sing-box")
+    wrapper.write_text(f"#!{sys.executable}\n" + """
+import json, os, sys
+config = json.load(sys.stdin)
+pool, = [o for o in config["outbounds"] if o["type"] == "urltest"]
+assert pool["interval"] == "5m" and pool["url"] == "https://www.gstatic.com/generate_204"
+assert set(pool["outbounds"]) == {o["tag"] for o in config["outbounds"] if o["type"] == "http"}
+assert config["route"]["final"] == pool["tag"]
+pool.update(url="http://probe.invalid/", interval="1s")
+fd = os.memfd_create("test")
+os.write(fd, json.dumps(config).encode())
+os.lseek(fd, 0, 0)
+os.dup2(fd, 0)
+""" + f"os.execv({sb!r}, sys.argv)\n")
+    wrapper.chmod(0o700)
+    b.online = False
+    core = subprocess.Popen([cli, "sing-box-run"], env={**os.environ, "PATH": tmp})
+
+    def fetch(host="127.0.0.1"):
+        assert core.poll() is None
+        return subprocess.run(["curl", "-q", "--noproxy", "", "-s", "-m", "2",
+                               "-x", "socks5h://127.0.0.1:11808",
+                               f"http://{host}:{direct.server_port}/"], capture_output=True).stdout
+
+    def expect(label):
+        for _ in range(60):
+            if fetch() == label:
+                return
+            time.sleep(0.1)
+        raise AssertionError(f"URLTest did not select {label}")
+
+    try:
+        expect(b"A")
+        a.online, b.online = False, True
+        expect(b"B")
+        b.online = False
+        assert fetch() == b""
+        assert fetch("localhost") == b"D"
+        a.online = True
+        expect(b"A")
+    finally:
+        core.terminate()
+        core.wait(timeout=5)

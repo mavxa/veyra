@@ -629,9 +629,9 @@ fn execute_inner(action: &str, r: &V, batch: Option<&mut pool::Batch>) -> Result
             return Ok(pool);
         }
         "sing-box-check" | "sing-box-run" => {
-            let (_, nodes) = catalog.build()?;
+            let (report, nodes) = catalog.build()?;
             drop(lock);
-            return singbox::launch(action == "sing-box-run", &nodes, &catalog.routes);
+            return singbox::launch(action == "sing-box-run", &nodes, &catalog.routes, &report);
         }
         "list" => return Ok(catalog.build()?.0),
         "due" => {
@@ -748,7 +748,7 @@ fn execute_inner(action: &str, r: &V, batch: Option<&mut pool::Batch>) -> Result
     }
     let (mut report, nodes) = catalog.build()?;
     if sing_box {
-        singbox::launch(false, &nodes, &catalog.routes)?;
+        singbox::launch(false, &nodes, &catalog.routes, &report)?;
         if r["preview"] != true {
             commit_catalog(&dir, &lock, &catalog, original.as_deref())?;
         }
